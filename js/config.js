@@ -38,6 +38,7 @@ export const ECONOMY = Object.freeze({
 /**
  * Node-Definitionen.
  * cost: Preis des ersten Exemplars; jedes weitere kostet × costGrowth.
+ * Ausnahme: die erste Source und der erste Core sind gratis (priceAt in state.js).
  * upgradeCost: Preis Level 1→2; danach × upgradeGrowth.
  */
 export const NODE_TYPES = Object.freeze({
