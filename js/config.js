@@ -287,3 +287,94 @@ export const CONTRACT_SERIES = deepFreeze({
   /** … bis zu diesem Höchstwert. */
   incomeMax: 0.25,
 });
+
+// ---------------------------------------------------------------------------
+// Casino (Logik in casino.js). Gespielt wird mit Chips, 1 Chip = 1 CR.
+
+/** Gewinnlinien: je Walze die Zeile (0 oben … 2 unten). */
+const LINES_3X3 = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
+const LINES_5X3 = [
+  [1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2],
+  [0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [1, 0, 1, 2, 1],
+];
+
+/**
+ * comebackRate: Anteil jedes Einsatzes, der in den Comeback-Topf fließt. Der Topf
+ * zahlt nur aus, was vorher hineinfloss. Deshalb bleibt `rtp` (Auszahlungsquote
+ * auf lange Sicht, inkl. Topf) bei jeder Spielweise unter 1: Das Casino kann
+ * keine Credits drucken. Beim Ändern von Quoten muss das so bleiben.
+ */
+export const CASINO = deepFreeze({
+  minStake: 10,
+  buyShares: [0.1, 0.25, 0.5],   // Anteil der Credits je Chip-Kauf
+  comeback: {
+    threshold: 0.2,              // zahlt aus, wenn die Chips unter 20 % des Höchststands fallen
+    minShare: 0.05,              // … und der Topf mindestens 5 % des Höchststands enthält
+  },
+  maxGambles: 5,                 // Risiko-Stufen nach einem Slot-Gewinn
+  roulette: { comebackRate: 0.02, rtp: 0.993 },
+  blackjack: { comebackRate: 0.003, rtp: 0.99, dealerStands: 17, naturalPays: 2.5 },
+});
+
+/**
+ * Slots. strips: Walzenstreifen, ein Zeichen je Symbol (SLOT_SYMBOLS), jede
+ * Position ist gleich wahrscheinlich. pays[symbol][anzahl]: Auszahlung je Linie
+ * in Zehnteln des Gesamteinsatzes, gezählt von links. tease: Symbole, bei denen
+ * die letzte Walze langsamer ausläuft (reine Anzeige, ändert kein Ergebnis).
+ */
+export const SLOT_SYMBOLS = deepFreeze({
+  C: { icon: 'cherry', name: 'Kirsche' },
+  L: { icon: 'lemon', name: 'Zitrone' },
+  P: { icon: 'plum', name: 'Pflaume' },
+  B: { icon: 'bell', name: 'Glocke' },
+  R: { icon: 'bar', name: 'BAR' },
+  S: { icon: 'seven', name: 'Sieben' },
+  0: { icon: 'zero', name: 'Bit 0' },
+  1: { icon: 'one', name: 'Bit 1' },
+  W: { icon: 'wave', name: 'Signal' },
+  H: { icon: 'cpu', name: 'Chip' },
+  Z: { icon: 'bolt', name: 'Blitz' },
+  K: { icon: 'kernel', name: 'Kernel' },
+  X: { icon: 'wild', name: 'Wild' },
+  F: { icon: 'portal', name: 'Portal' },
+  '-': { icon: 'blank', name: 'Leer' },
+});
+
+export const SLOTS = deepFreeze({
+  classic: {
+    name: 'Neon Classic', description: '3 Walzen, 5 Linien. Viele kleine Gewinne.',
+    risk: 'niedrig', rtp: 0.95, comebackRate: 0.04,
+    lines: LINES_3X3,
+    strips: ['LCBSCPBRLCLRCPLBCPLCP', 'CBLCPLCPRSLPRCBLCPLBL', 'LPCLPCRBCBLPSLCLPCBPC'],
+    pays: { S: { 3: 1000 }, R: { 3: 300 }, B: { 3: 105 }, P: { 3: 45 }, L: { 3: 25 }, C: { 2: 4, 3: 15 } },
+    tease: 'SR',
+  },
+  stream: {
+    name: 'Datenstrom', description: '5 Walzen, 10 Linien, Wilds und Freispiele mit ×2.',
+    risk: 'mittel', rtp: 0.95, comebackRate: 0.04,
+    lines: LINES_5X3,
+    strips: [
+      'W1H01W0HWK0H1Z01HZ01ZW10KW0F', 'HW10W1ZK1WFHW10ZWH010HZ01X10K',
+      '1WKH0FXHZ0H1Z01WZ01WK0WH101W0', '0WZ1HF01Z0K1HW1KW01W0XZH1W0H1',
+      'H0WHK01Z01WH01H0Z101KW01WFZW',
+    ],
+    pays: {
+      K: { 3: 60, 4: 400, 5: 5000 }, Z: { 3: 30, 4: 150, 5: 1000 }, H: { 3: 19, 4: 75, 5: 400 },
+      W: { 3: 9, 4: 30, 5: 120 }, 1: { 3: 4, 4: 12, 5: 50 }, 0: { 3: 4, 4: 12, 5: 50 },
+    },
+    wild: 'X',
+    /** Zählt überall im Bild. Freispiele lösen keine weiteren Freispiele aus. */
+    scatter: { symbol: 'F', pays: { 3: 20, 4: 100, 5: 500 }, free: { 3: 8, 4: 12, 5: 20 }, multiplier: 2 },
+    tease: '',
+  },
+  jackpot: {
+    name: 'Kernel Jackpot', description: '1 Linie, seltene Treffer, wachsender Jackpot.',
+    risk: 'hoch', rtp: 0.95, comebackRate: 0.04,
+    lines: [[1, 1, 1]],
+    strips: ['ZH-SHZ-H-Z-RZHZ-SR-KZ-R', 'ZS-R-ZRHK-HZ-HZ-S--HZ-R', 'ZH-Z-ZSH-KSZ-HZ-RH-Z-R-'],
+    pays: { K: { 3: 10000 }, S: { 3: 2000 }, R: { 3: 900 }, H: { 3: 380 }, Z: { 2: 30, 3: 150 } },
+    /** Anteil jedes Einsatzes für den Jackpot-Topf; drei `symbol` zahlen ihn zusätzlich aus. */
+    jackpot: { rate: 0.02, symbol: 'K' },
+    tease: 'KSRHZ',
+  },
+});

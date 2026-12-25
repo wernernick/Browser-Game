@@ -6,6 +6,7 @@ import {
   GRID, ECONOMY, NODE_TYPES, AMPLIFIER_MODES, OFFLINE, PRESTIGE,
   META_UPGRADES, REWARD_TYPES, CONTRACTS,
 } from './config.js';
+import { createCasino, sanitizeCasino } from './casino.js';
 
 export const SAVE_VERSION = 1;
 export const STORAGE_KEY = 'nodeflow-infinite-save';
@@ -36,6 +37,7 @@ export function createDefaultState(now = Date.now()) {
       offers: [],                                // Instanzen aus contracts.js
       nextOfferAt: now,
     },
+    casino: createCasino(),                      // Chips und laufende Runde, siehe casino.js
     stats: {
       runCredits: 0,
       lifetimeCredits: 0,
@@ -125,6 +127,7 @@ export function sanitizeState(raw, now = Date.now()) {
     }
     state.contracts.nextOfferAt = num(c.nextOfferAt, now, 0, now + CONTRACTS.cooldownSeconds * 1000);
   }
+  state.casino = sanitizeCasino(raw.casino);     // fehlt in älteren Spielständen
   if (isObject(raw.stats)) {
     for (const key of Object.keys(state.stats)) state.stats[key] = num(raw.stats[key], 0);
     state.stats.totalKernels = Math.floor(state.stats.totalKernels);
@@ -399,7 +402,7 @@ export const canPrestige = (state) => kernelGain(state) > 0;
 
 /**
  * Liefert den Zustand nach dem Reboot (null, wenn nicht möglich). Fabrik,
- * Credits, Grid und Modi werden zurückgesetzt; Kernels, Meta-Upgrades,
+ * Credits, Grid, Modi und Casino-Chips werden zurückgesetzt; Kernels, Meta-Upgrades,
  * Contracts und Lifetime-Statistik bleiben. Die Engine muss danach neu
  * aufgesetzt werden, damit keine alten Pakete weiterfliegen.
  */

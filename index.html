@@ -13,6 +13,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23070b14'/%3E%3Cpath%20d='M9%209h7v14h7'%20fill='none'%20stroke='%2338e8ff'%20stroke-width='3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./casino.css">
 </head>
 <body data-view="factory">
   <div id="app" class="app">
@@ -93,6 +94,7 @@
       <button type="button" class="tab" data-panel="factory" aria-current="page"><span data-icon="factory"></span>Fabrik</button>
       <button type="button" class="tab" data-panel="contracts"><span data-icon="contract"></span>Aufträge <span id="contract-badge" class="badge" hidden></span></button>
       <button type="button" class="tab" data-panel="prestige"><span data-icon="reboot"></span>Reboot</button>
+      <button type="button" class="tab" data-panel="casino"><span data-icon="casino"></span>Casino</button>
     </nav>
   </div>
 
@@ -131,6 +133,23 @@
         <ul id="meta-list" class="card-list"></ul>
       </div>
     </div>
+  </section>
+
+  <!-- Inhalt je Spiel baut js/casino-ui.js -->
+  <section id="casino" class="casino" role="dialog" aria-modal="true" aria-labelledby="casino-title" hidden>
+    <header class="casino-head">
+      <button type="button" id="casino-back" class="btn btn-icon" aria-label="Zurück" data-icon="back"></button>
+      <h2 id="casino-title">Casino</h2>
+      <button type="button" id="casino-close" class="btn btn-icon" aria-label="Casino schließen" data-icon="close"></button>
+    </header>
+    <div class="casino-bank glass">
+      <div><output id="casino-chips" class="casino-chips">0</output> <span class="unit">Chips</span>
+        <div class="casino-sub">Fabrik: <output id="casino-credits">0</output> CR</div></div>
+      <div class="casino-reserve">Comeback-Topf <output id="casino-reserve">0</output></div>
+      <button type="button" id="casino-cashier" class="btn btn-small">Kasse</button>
+    </div>
+    <div id="casino-body" class="casino-body"></div>
+    <footer id="casino-foot" class="casino-foot glass" hidden></footer>
   </section>
 
   <dialog id="offline-modal" class="modal glass" aria-labelledby="offline-title">

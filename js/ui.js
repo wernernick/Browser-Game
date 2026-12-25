@@ -19,6 +19,8 @@ import {
   submitContract,
 } from './contracts.js';
 import { nodeIcon, linkOverlay, icon } from './icons.js';
+import { $, button, create, decimal, formatNumber, setText } from './dom.js';
+import { createCasinoUI } from './casino-ui.js';
 
 const REFRESH_MS = 250;
 const SATURATED_HOLD_MS = 10000;
@@ -36,17 +38,6 @@ const OVERCLOCK_TEXT = 'Mehr Ertrag nur neben einer Source. Neben Bus, Splitter,
 // ---------------------------------------------------------------------------
 // Formatierung
 
-const UNITS = [[1e18, 'Trio'], [1e15, 'Brd'], [1e12, 'Bio'], [1e9, 'Mrd'], [1e6, 'Mio']];
-const whole = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
-
-export function formatNumber(value) {
-  if (value >= 1e21) return value.toExponential(2).replace('.', ',').replace('+', '');
-  for (const [size, unit] of UNITS) {
-    if (value >= size) return `${decimal.format(Math.floor(value / size * 100) / 100)} ${unit}`;
-  }
-  return whole.format(Math.floor(value));
-}
 const formatRate = (v) => (v < 100 ? decimal.format(Math.round(v * 10) / 10) : formatNumber(v));
 const percent = (v) => `${decimal.format(Math.round(v * 1000) / 10)} %`;
 
@@ -62,19 +53,6 @@ function formatDuration(seconds) {
 
 // ---------------------------------------------------------------------------
 // DOM-Hilfen
-
-const $ = (id) => document.getElementById(id);
-
-function setText(el, text) {
-  if (el.textContent !== text) el.textContent = text;
-}
-
-function create(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined) el.textContent = text;
-  return el;
-}
 
 /** Füllt eine <dl> mit [Begriff, Wert]-Paaren, ohne sie neu aufzubauen. */
 function setStats(list, rows) {
@@ -92,12 +70,6 @@ function card(title, text, reward, button) {
   li.append(create('span', 'card-title', title), create('span', 'card-text', text),
     create('span', 'card-reward', reward), button);
   return li;
-}
-
-function button(className, text) {
-  const el = create('button', className, text);
-  el.type = 'button';
-  return el;
 }
 
 /** Startet die Animationsklasse einer Zelle neu. */
@@ -135,6 +107,8 @@ export function createUI(game) {
   let nextRefresh = 0;
   let toastTimer = 0;
   let listKey = null;
+
+  const casino = createCasinoUI(game, { toast, onClose: () => setTab('factory') });
 
   const inContract = () => contract !== null;
   const size = () => (inContract() ? contract.grid.size : game.state.grid.size);
@@ -635,7 +609,8 @@ export function createUI(game) {
   function confirmReboot() {
     const gain = kernelGain(game.state);
     if (gain <= 0) return;
-    setText($('confirm-text'), `Fabrik, Credits und Raster werden zurückgesetzt. Du erhältst ${formatNumber(gain)} Kernels.`);
+    setText($('confirm-text'), `Fabrik, Credits und Raster werden zurückgesetzt. Du erhältst ${formatNumber(gain)} Kernels.`
+      + (game.state.casino.chips > 0 ? ' Auch deine Casino-Chips verfallen.' : ''));
     confirmModal.returnValue = '';
     confirmModal.showModal();
   }
@@ -773,6 +748,7 @@ export function createUI(game) {
     renderContext();
     renderContractBar();
     renderPanel();
+    casino.refresh();
   }
 
   function frame(dt, now) {
@@ -804,6 +780,7 @@ export function createUI(game) {
   for (const tab of document.querySelectorAll('.tab')) {
     tab.addEventListener('click', () => {
       if (tab.dataset.panel === 'factory') closeSheet();
+      else if (tab.dataset.panel === 'casino') { setTab('casino'); casino.open(); }
       else openSheet(tab.dataset.panel);
     });
   }
@@ -846,7 +823,7 @@ export function createUI(game) {
   }
 
   document.addEventListener('keydown', (event) => {
-    if (offlineModal.open || confirmModal.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (casino.isOpen() || offlineModal.open || confirmModal.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape') {
       if (panel) closeSheet();
       else if (selected || tool) { selected = null; tool = null; renderBoard(); refresh(); }
