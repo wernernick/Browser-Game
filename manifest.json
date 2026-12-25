@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "NODEFLOW // INFINITE",
+  "short_name": "NODEFLOW",
+  "description": "Endloses Idle-/Factory-Spiel rund um Datenströme.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "portrait",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%23070b14'/%3E%3Cg%20fill='none'%20stroke='%2338e8ff'%20stroke-width='20'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M150%20150h106v212h106'/%3E%3Crect%20x='108'%20y='108'%20width='84'%20height='84'%20rx='18'%20fill='%230d1626'/%3E%3Crect%20x='320'%20y='320'%20width='84'%20height='84'%20rx='18'%20fill='%230d1626'/%3E%3C/g%3E%3Ccircle%20cx='256'%20cy='256'%20r='30'%20fill='%23b78bff'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%23070b14'/%3E%3Cg%20fill='none'%20stroke='%2338e8ff'%20stroke-width='20'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M150%20150h106v212h106'/%3E%3Crect%20x='108'%20y='108'%20width='84'%20height='84'%20rx='18'%20fill='%230d1626'/%3E%3Crect%20x='320'%20y='320'%20width='84'%20height='84'%20rx='18'%20fill='%230d1626'/%3E%3C/g%3E%3Ccircle%20cx='256'%20cy='256'%20r='30'%20fill='%23b78bff'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

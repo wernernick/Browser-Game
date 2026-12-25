@@ -1,0 +1,167 @@
+// NODEFLOW // INFINITE – zentrale Balancing-Werte und Definitionen.
+// Diese Datei enthält nur Daten: keine DOM-Zugriffe, keine Imports.
+
+/** Richtungen im Uhrzeigersinn. y wächst nach unten. */
+export const DIR = Object.freeze({ N: 0, E: 1, S: 2, W: 3 });
+export const DIR_VECTORS = Object.freeze([
+  Object.freeze({ x: 0, y: -1 }),
+  Object.freeze({ x: 1, y: 0 }),
+  Object.freeze({ x: 0, y: 1 }),
+  Object.freeze({ x: -1, y: 0 }),
+]);
+
+/** Ports relativ zur Blickrichtung `dir`: absolute Seite = (dir + SIDE) % 4. */
+export const SIDE = Object.freeze({ front: 0, right: 1, back: 2, left: 3 });
+
+export const GRID = Object.freeze({
+  startSize: 4,
+  maxSize: 8,
+  /** Preis für die Erweiterung AUF diese Kantenlänge. */
+  expansionCost: Object.freeze({ 5: 500, 6: 5000, 7: 60000, 8: 750000 }),
+});
+
+export const SIM = Object.freeze({
+  tickRate: 20,              // feste Simulationsschritte pro Sekunde
+  maxFrameDt: 0.25,          // dt-Clamping pro Frame in Sekunden
+  packetSpeed: 2,            // Zellen pro Sekunde (ohne Boni)
+  maxPackets: 600,           // Obergrenze gleichzeitig fliegender Pakete
+  maxPacketHops: 64,         // Schutz gegen Leitungskreise
+  incomeWindowSeconds: 10,   // Mittelungsfenster für CR/s (Offline-Basis)
+});
+
+export const ECONOMY = Object.freeze({
+  startCredits: 100,
+  refundRatio: 1,            // volle Erstattung: kein Softlock beim Umbauen
+  maxValue: 1e300,
+});
+
+/**
+ * Node-Definitionen.
+ * cost: Preis des ersten Exemplars; jedes weitere kostet × costGrowth.
+ * upgradeCost: Preis Level 1→2; danach × upgradeGrowth.
+ */
+export const NODE_TYPES = Object.freeze({
+  source: Object.freeze({
+    name: 'Source', description: 'Erzeugt kontinuierlich Datenpakete.',
+    cost: 15, costGrowth: 1.6, upgradeCost: 40, upgradeGrowth: 2.2, maxLevel: 10,
+    inputs: Object.freeze([]), outputs: Object.freeze(['front']), rotatable: true,
+    rate: 1,                 // Pakete/Sek. auf Level 1
+    ratePerLevel: 0.5,
+    value: 1,                // CR je Paket
+  }),
+  bus: Object.freeze({
+    name: 'Bus', description: 'Leitet Pakete in eine Richtung weiter.',
+    cost: 2, costGrowth: 1.12, upgradeCost: 0, upgradeGrowth: 1, maxLevel: 1,
+    inputs: Object.freeze(['back', 'left', 'right']), outputs: Object.freeze(['front']), rotatable: true,
+  }),
+  splitter: Object.freeze({
+    name: 'Splitter', description: 'Verteilt Pakete abwechselnd auf zwei Ausgänge.',
+    cost: 40, costGrowth: 1.5, upgradeCost: 0, upgradeGrowth: 1, maxLevel: 1,
+    inputs: Object.freeze(['back']), outputs: Object.freeze(['front', 'right']), rotatable: true,
+  }),
+  merger: Object.freeze({
+    name: 'Merger', description: 'Führt Datenströme zu einem zusammen.',
+    cost: 40, costGrowth: 1.5, upgradeCost: 0, upgradeGrowth: 1, maxLevel: 1,
+    inputs: Object.freeze(['back', 'left', 'right']), outputs: Object.freeze(['front']), rotatable: true,
+  }),
+  amplifier: Object.freeze({
+    name: 'Amplifier', description: 'Erhöht den Wert durchlaufender Pakete.',
+    cost: 100, costGrowth: 2.5, upgradeCost: 250, upgradeGrowth: 4, maxLevel: 5,
+    inputs: Object.freeze(['back']), outputs: Object.freeze(['front']), rotatable: true,
+  }),
+  overclocker: Object.freeze({
+    name: 'Overclocker', description: 'Beschleunigt die vier angrenzenden Nodes.',
+    cost: 250, costGrowth: 2.5, upgradeCost: 400, upgradeGrowth: 3, maxLevel: 5,
+    inputs: Object.freeze([]), outputs: Object.freeze([]), rotatable: false,
+    boost: 0.25,             // +25 % auf Level 1; mehrere Overclocker addieren sich
+    boostPerLevel: 0.1,
+  }),
+  core: Object.freeze({
+    name: 'Core', description: 'Sammelt Pakete und schreibt Credits gut.',
+    cost: 50, costGrowth: 3, upgradeCost: 500, upgradeGrowth: 4, maxLevel: 5,
+    inputs: Object.freeze(['front', 'right', 'back', 'left']), outputs: Object.freeze([]), rotatable: false,
+    valuePerLevel: 0.25,     // +25 % Ertrag je Level über 1
+  }),
+});
+
+/**
+ * Amplifier-Betriebsarten (node.mode).
+ * Effektiver Faktor bzw. Summand = base + perLevel × (level − 1).
+ */
+export const AMPLIFIER_MODES = Object.freeze({
+  x2:  Object.freeze({ label: '×2', op: 'mul', base: 2, perLevel: 0.25, unlockCost: 0 }),
+  add: Object.freeze({ label: '+X', op: 'add', base: 3, perLevel: 2,    unlockCost: 400 }),
+  x3:  Object.freeze({ label: '×3', op: 'mul', base: 3, perLevel: 0.35, unlockCost: 2500 }),
+});
+
+export const OFFLINE = Object.freeze({
+  efficiency: 0.5,           // Anteil der Online-Rate
+  maxEfficiency: 0.9,
+  capSeconds: 4 * 3600,
+  maxCapSeconds: 24 * 3600,
+  minReportSeconds: 60,      // darunter keine Offline-Übersicht
+});
+
+export const PRESTIGE = Object.freeze({
+  threshold: 1e6,            // Credits im Lauf, ab denen ein Reboot möglich ist
+  baseKernels: 5,            // Kernels insgesamt bei lifetimeCredits = threshold
+  exponent: 0.5,
+  multiplierPerKernel: 0.05, // zählt alle je verdienten Kernels
+});
+
+/** Meta-Upgrades, bezahlt mit Kernels. Kosten = floor(cost × growth^level). */
+export const META_UPGRADES = Object.freeze({
+  income:  Object.freeze({ name: 'Datenkompression', description: '+25 % Ertrag',              cost: 2, growth: 1.8, maxLevel: 20, perLevel: 0.25 }),
+  speed:   Object.freeze({ name: 'Taktfrequenz',     description: '+10 % Produktionstempo',    cost: 3, growth: 2,   maxLevel: 10, perLevel: 0.1 }),
+  seed:    Object.freeze({ name: 'Startkapital',     description: '+500 CR nach dem Reboot',   cost: 1, growth: 2,   maxLevel: 10, perLevel: 500 }),
+  offline: Object.freeze({ name: 'Standby-Puffer',   description: '+2 h Offline-Deckel',       cost: 2, growth: 2,   maxLevel: 8,  perLevel: 7200 }),
+  daemon:  Object.freeze({ name: 'Hintergrunddienst', description: '+5 % Offline-Rate',        cost: 3, growth: 2,   maxLevel: 8,  perLevel: 0.05 }),
+});
+
+/** Dauerhafte Contract-Boni (Summe aller Rewards je Art, gedeckelt). */
+export const REWARD_TYPES = Object.freeze({
+  income:   Object.freeze({ label: 'Ertrag',           max: 1e6 }),
+  speed:    Object.freeze({ label: 'Produktionstempo', max: 1 }),
+  offline:  Object.freeze({ label: 'Offline-Rate',     max: 0.25 }),
+  discount: Object.freeze({ label: 'Baukosten-Rabatt', max: 0.3 }),
+});
+
+export const CONTRACTS = Object.freeze({
+  maxOffers: 3,
+  cooldownSeconds: 300,
+  unlockLifetimeCredits: 250,
+});
+
+/**
+ * Contract-Vorlagen (Startsatz, contracts.js darf skalieren und ergänzen).
+ * goal.type 'rate'  = Pakete/Sek. am Core, 'value' = CR je Paket.
+ * maxNodes zählt nur selbst platzierte Nodes, nicht die in `fixed`.
+ * sourceRate ersetzt im Test-Grid NODE_TYPES.source.rate.
+ */
+export const CONTRACT_TEMPLATES = Object.freeze([
+  {
+    id: 'link-up', name: 'Erste Verbindung', gridSize: 3, sourceRate: 2, maxNodes: 3,
+    allowed: ['bus'],
+    fixed: [{ x: 0, y: 1, type: 'source', dir: DIR.E }, { x: 2, y: 1, type: 'core', dir: DIR.N }],
+    goal: { type: 'rate', target: 2, tolerance: 0.1 },
+    reward: { type: 'income', amount: 0.05 },
+  },
+  {
+    id: 'twin-feed', name: 'Doppelspeisung', gridSize: 3, sourceRate: 2, maxNodes: 4,
+    allowed: ['bus', 'merger'],
+    fixed: [
+      { x: 0, y: 0, type: 'source', dir: DIR.E }, { x: 0, y: 2, type: 'source', dir: DIR.E },
+      { x: 2, y: 1, type: 'core', dir: DIR.N },
+    ],
+    goal: { type: 'rate', target: 4, tolerance: 0.2 },
+    reward: { type: 'speed', amount: 0.03 },
+  },
+  {
+    id: 'boost-six', name: 'Signalverstärkung', gridSize: 4, sourceRate: 2, maxNodes: 4,
+    allowed: ['bus', 'amplifier'],
+    fixed: [{ x: 0, y: 1, type: 'source', dir: DIR.E }, { x: 3, y: 1, type: 'core', dir: DIR.N }],
+    goal: { type: 'value', target: 6, tolerance: 0 },
+    amplifierModes: ['x2', 'x3'],
+    reward: { type: 'discount', amount: 0.02 },
+  },
+].map(Object.freeze));
