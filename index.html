@@ -12,8 +12,26 @@
   <meta name="apple-mobile-web-app-title" content="NODEFLOW">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23070b14'/%3E%3Cpath%20d='M9%209h7v14h7'%20fill='none'%20stroke='%2338e8ff'%20stroke-width='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./casino.css">
+  <!-- Version: Bei jeder Veröffentlichung ALLE ?v=… in dieser Datei auf dieselbe neue
+       Zahl setzen und neue Module in die Import-Map eintragen. Sonst mischt der
+       Browser-Cache alte und neue Dateien. -->
+  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="stylesheet" href="./casino.css?v=2">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/casino-ui.js": "./js/casino-ui.js?v=2",
+      "./js/casino.js": "./js/casino.js?v=2",
+      "./js/config.js": "./js/config.js?v=2",
+      "./js/contracts.js": "./js/contracts.js?v=2",
+      "./js/dom.js": "./js/dom.js?v=2",
+      "./js/engine.js": "./js/engine.js?v=2",
+      "./js/icons.js": "./js/icons.js?v=2",
+      "./js/state.js": "./js/state.js?v=2",
+      "./js/ui.js": "./js/ui.js?v=2"
+    }
+  }
+  </script>
 </head>
 <body data-view="factory">
   <div id="app" class="app">
@@ -180,6 +198,6 @@
     import { mountIcons } from './js/icons.js';
     mountIcons(document);
   </script>
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>
