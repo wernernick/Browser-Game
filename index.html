@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>NODEFLOW // INFINITE</title>
+  <meta name="description" content="Endloses Idle-/Factory-Spiel rund um Datenströme.">
+  <meta name="theme-color" content="#070b14">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NODEFLOW">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%23070b14'/%3E%3Cpath%20d='M9%209h7v14h7'%20fill='none'%20stroke='%2338e8ff'%20stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body data-view="factory">
+  <div id="app" class="app">
+
+    <header class="hud glass">
+      <div class="hud-main">
+        <span class="hud-icon" data-icon="credits"></span>
+        <div>
+          <output id="credits" class="hud-credits">0</output> <span class="unit">CR</span>
+          <div class="hud-sub"><output id="income-rate">0</output> CR/s</div>
+        </div>
+      </div>
+      <div class="hud-side" title="Kernels">
+        <span class="hud-icon" data-icon="kernel"></span>
+        <output id="kernels">0</output>
+      </div>
+    </header>
+
+    <div class="status factory-only">
+      <span class="chip">Raster <b id="grid-size">4×4</b></span>
+      <span class="chip chip-amp" title="So oft wird ein Paket höchstens verstärkt">
+        <span data-icon="amp"></span> Limit <b id="amp-limit">2</b> je Paket
+      </span>
+      <button type="button" id="expand-button" class="btn btn-small">
+        <span data-icon="expand"></span> <span id="expand-label">2.000 CR</span>
+      </button>
+    </div>
+
+    <section class="contract-bar glass contract-only" aria-label="Auftrag">
+      <div class="contract-head">
+        <h2 id="contract-title">Auftrag</h2>
+        <button type="button" id="contract-exit" class="btn btn-icon" aria-label="Zurück zur Fabrik" data-icon="close"></button>
+      </div>
+      <p id="contract-goal"></p>
+      <div class="contract-stats">
+        <span class="chip">Rate <b id="contract-rate">0</b>/s</span>
+        <span class="chip">Wert <b id="contract-value">0</b></span>
+        <span class="chip">Nodes <b id="contract-nodes">0/0</b></span>
+        <span class="chip chip-amp">Limit <b>∞</b></span>
+      </div>
+      <p id="contract-feedback" class="feedback" role="status" hidden></p>
+      <div class="btn-row">
+        <button type="button" id="contract-reset" class="btn">Zurücksetzen</button>
+        <button type="button" id="contract-check" class="btn btn-primary">Lösung prüfen</button>
+      </div>
+    </section>
+
+    <main class="board-wrap" id="board-wrap">
+      <div id="board" class="board" style="--size:4">
+        <div id="cells" class="cells"></div>
+        <div id="packets" class="packet-layer" aria-hidden="true"></div>
+      </div>
+    </main>
+
+    <section id="context" class="context glass" aria-live="polite">
+      <div class="context-text">
+        <strong id="context-title">Bauen</strong>
+        <span id="context-info">Node unten wählen, dann ein Feld antippen.</span>
+      </div>
+      <div id="context-actions" class="context-actions">
+        <button type="button" id="node-upgrade" class="btn btn-small" hidden><span data-icon="upgrade"></span> <span id="node-upgrade-label"></span></button>
+        <button type="button" id="node-details" class="btn btn-icon" aria-label="Details" data-icon="info" hidden></button>
+      </div>
+    </section>
+
+    <nav id="palette" class="palette" aria-label="Werkzeuge">
+      <button type="button" class="tool" data-tool="source" data-type="source" aria-pressed="false"><span data-node-icon="source"></span><span class="tool-name">Source</span><span class="tool-cost" data-cost="source"></span></button>
+      <button type="button" class="tool" data-tool="bus" data-type="bus" aria-pressed="false"><span data-node-icon="bus"></span><span class="tool-name">Bus</span><span class="tool-cost" data-cost="bus"></span></button>
+      <button type="button" class="tool" data-tool="splitter" data-type="splitter" aria-pressed="false"><span data-node-icon="splitter"></span><span class="tool-name">Splitter</span><span class="tool-cost" data-cost="splitter"></span></button>
+      <button type="button" class="tool" data-tool="merger" data-type="merger" aria-pressed="false"><span data-node-icon="merger"></span><span class="tool-name">Merger</span><span class="tool-cost" data-cost="merger"></span></button>
+      <button type="button" class="tool" data-tool="amplifier" data-type="amplifier" aria-pressed="false"><span data-node-icon="amplifier"></span><span class="tool-name">Amplifier</span><span class="tool-cost" data-cost="amplifier"></span></button>
+      <button type="button" class="tool" data-tool="overclocker" data-type="overclocker" aria-pressed="false"><span data-node-icon="overclocker"></span><span class="tool-name">Overclock</span><span class="tool-cost" data-cost="overclocker"></span></button>
+      <button type="button" class="tool" data-tool="core" data-type="core" aria-pressed="false"><span data-node-icon="core"></span><span class="tool-name">Core</span><span class="tool-cost" data-cost="core"></span></button>
+      <button type="button" class="tool tool-erase" data-tool="erase" aria-pressed="false"><span data-icon="erase"></span><span class="tool-name">Entfernen</span></button>
+    </nav>
+
+    <nav class="tabs glass factory-only" aria-label="Bereiche">
+      <button type="button" class="tab" data-panel="factory" aria-current="page"><span data-icon="factory"></span>Fabrik</button>
+      <button type="button" class="tab" data-panel="contracts"><span data-icon="contract"></span>Aufträge <span id="contract-badge" class="badge" hidden></span></button>
+      <button type="button" class="tab" data-panel="prestige"><span data-icon="reboot"></span>Reboot</button>
+    </nav>
+  </div>
+
+  <div id="sheet-backdrop" class="backdrop" hidden></div>
+  <section id="sheet" class="sheet glass" role="dialog" aria-labelledby="sheet-title" hidden>
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button type="button" id="sheet-close" class="btn btn-icon" aria-label="Schließen" data-icon="close"></button>
+    </div>
+    <div class="sheet-body">
+
+      <div id="panel-node" class="panel" hidden>
+        <p id="node-description"></p>
+        <p id="node-effect" class="note"></p>
+        <dl id="node-stats" class="stats"></dl>
+        <div id="node-modes" class="segmented" role="group" aria-label="Amplifier-Art" hidden></div>
+        <div class="btn-row">
+          <button type="button" id="node-rotate" class="btn"><span data-icon="rotate"></span> Drehen</button>
+          <button type="button" id="sheet-upgrade" class="btn btn-primary"><span data-icon="upgrade"></span> <span id="sheet-upgrade-label">Upgrade</span></button>
+          <button type="button" id="node-remove" class="btn btn-danger"><span data-icon="erase"></span> <span id="node-remove-label">Entfernen</span></button>
+        </div>
+      </div>
+
+      <div id="panel-contracts" class="panel" hidden>
+        <p id="contract-status" class="note"></p>
+        <ul id="contract-list" class="card-list"></ul>
+        <h3>Dauerhafte Boni</h3>
+        <dl id="bonus-list" class="stats"></dl>
+      </div>
+
+      <div id="panel-prestige" class="panel" hidden>
+        <p>Ein Reboot setzt Fabrik, Credits, Raster und Amplifier-Arten zurück. Kernels, Meta-Upgrades und Auftrags-Boni bleiben.</p>
+        <dl id="prestige-stats" class="stats"></dl>
+        <button type="button" id="prestige-button" class="btn btn-danger btn-wide" disabled><span data-icon="reboot"></span> System-Reboot</button>
+        <h3>Meta-Upgrades</h3>
+        <ul id="meta-list" class="card-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="offline-modal" class="modal glass" aria-labelledby="offline-title">
+    <h2 id="offline-title">Offline-Ertrag</h2>
+    <p class="modal-big"><span id="offline-earned">0</span> <span class="unit">CR</span></p>
+    <dl class="stats">
+      <dt>Abwesend</dt><dd id="offline-elapsed"></dd>
+      <dt>Angerechnet</dt><dd id="offline-counted"></dd>
+      <dt>Offline-Rate</dt><dd id="offline-rate"></dd>
+    </dl>
+    <p id="offline-capped" class="note" hidden>Der Offline-Deckel wurde erreicht.</p>
+    <form method="dialog"><button class="btn btn-primary btn-wide">Weiter</button></form>
+  </dialog>
+
+  <dialog id="confirm-modal" class="modal glass" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Bist du sicher?</h2>
+    <p id="confirm-text"></p>
+    <form method="dialog" class="btn-row">
+      <button class="btn" value="cancel">Abbrechen</button>
+      <button class="btn btn-danger" value="ok">Bestätigen</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast glass" role="status" hidden></div>
+  <noscript><p class="noscript">NODEFLOW braucht JavaScript.</p></noscript>
+
+  <script type="module">
+    import { mountIcons } from './js/icons.js';
+    mountIcons(document);
+  </script>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
