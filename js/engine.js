@@ -99,6 +99,16 @@ class Topology {
     return this.at(cell.x + DIR_VECTORS[dir].x, cell.y + DIR_VECTORS[dir].y);
   }
 
+  /** Führt mindestens eine Leitung von einer Source bis zu einem Core? */
+  hasSourceToCore() {
+    const reached = new Set(this.list.filter((cell) => cell.type === 'source'));
+    for (const cell of reached) {              // wächst beim Durchlaufen, je Zelle nur einmal
+      if (cell.type === 'core') return true;
+      for (const dir of cell.links) reached.add(this.neighbor(cell, dir));
+    }
+    return false;
+  }
+
   findFeeders(cell) {
     const isFed = (dir) => {
       const other = this.neighbor(cell, dir);
@@ -426,8 +436,9 @@ export class Factory {
 
     // Nach dem Laden sind die Leitungen leer. Bis das Messfenster einmal voll
     // ist, gilt der gespeicherte Wert; sonst kostet kurzes Öffnen Offline-Ertrag.
+    // Eine abgebaute oder unterbrochene Fabrik verliert ihn sofort.
     const live = sim.creditsPerSecond;
-    if (this.savedRate > 0 && this.isWarmedUp()) this.savedRate = 0;
+    if (this.savedRate > 0 && (this.isWarmedUp() || !sim.topology.hasSourceToCore())) this.savedRate = 0;
     state.stats.incomeRate = Math.max(this.savedRate, live);
     return earned;
   }
