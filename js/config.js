@@ -129,40 +129,154 @@ export const REWARD_TYPES = Object.freeze({
 
 export const CONTRACTS = Object.freeze({
   maxOffers: 3,
-  cooldownSeconds: 300,
+  cooldownSeconds: 300,        // Abstand zwischen zwei neuen Aufträgen
   unlockLifetimeCredits: 250,
+  curatedBeforeRepeat: 3,      // so viele kuratierte Lösungen, bis Serienaufträge kommen
+  warmupSeconds: 20,           // Einschwingzeit vor der Messung
+  measureSeconds: 20,          // Messfenster der Prüfung
 });
 
+/** Alle Teile einer Vorlage samt Untervorlagen einfrieren. */
+function deepFreeze(value) {
+  if (value !== null && typeof value === 'object') Object.values(value).forEach(deepFreeze);
+  return Object.freeze(value);
+}
+
+const source = (x, y, dir = DIR.E) => ({ x, y, type: 'source', dir });
+const core = (x, y) => ({ x, y, type: 'core', dir: DIR.N });
+
 /**
- * Contract-Vorlagen (Startsatz, contracts.js darf skalieren und ergänzen).
- * goal.type 'rate'  = Pakete/Sek. am Core, 'value' = CR je Paket.
+ * Kuratierte Aufträge, jeder einmalig, in Reihenfolge ihrer Meilensteine.
+ * unlockAt = Lifetime-Credits, ab denen der Auftrag angeboten werden kann.
+ * goal.type: 'rate'  = Pakete/Sek. am Core (target ± tolerance),
+ *            'value' = CR je Paket (jedes ankommende Paket, exakt target),
+ *            'both'  = Rate wie 'rate' und zusätzlich goal.value je Paket.
  * maxNodes zählt nur selbst platzierte Nodes, nicht die in `fixed`.
  * sourceRate ersetzt im Test-Grid NODE_TYPES.source.rate.
+ * amplifierModes: im Test-Grid wählbar, unabhängig von den Freischaltungen.
  */
-export const CONTRACT_TEMPLATES = Object.freeze([
+export const CONTRACT_TEMPLATES = deepFreeze([
   {
-    id: 'link-up', name: 'Erste Verbindung', gridSize: 3, sourceRate: 2, maxNodes: 3,
-    allowed: ['bus'],
-    fixed: [{ x: 0, y: 1, type: 'source', dir: DIR.E }, { x: 2, y: 1, type: 'core', dir: DIR.N }],
+    id: 'link-up', name: 'Erste Verbindung', unlockAt: 250,
+    gridSize: 3, sourceRate: 2, maxNodes: 3, allowed: ['bus'],
+    fixed: [source(0, 1), core(2, 1)],
     goal: { type: 'rate', target: 2, tolerance: 0.1 },
     reward: { type: 'income', amount: 0.05 },
   },
   {
-    id: 'twin-feed', name: 'Doppelspeisung', gridSize: 3, sourceRate: 2, maxNodes: 4,
-    allowed: ['bus', 'merger'],
-    fixed: [
-      { x: 0, y: 0, type: 'source', dir: DIR.E }, { x: 0, y: 2, type: 'source', dir: DIR.E },
-      { x: 2, y: 1, type: 'core', dir: DIR.N },
-    ],
+    id: 'twin-feed', name: 'Doppelspeisung', unlockAt: 500,
+    gridSize: 3, sourceRate: 2, maxNodes: 4, allowed: ['bus', 'merger'],
+    fixed: [source(0, 0), source(0, 2), core(2, 1)],
     goal: { type: 'rate', target: 4, tolerance: 0.2 },
     reward: { type: 'speed', amount: 0.03 },
   },
   {
-    id: 'boost-six', name: 'Signalverstärkung', gridSize: 4, sourceRate: 2, maxNodes: 4,
-    allowed: ['bus', 'amplifier'],
-    fixed: [{ x: 0, y: 1, type: 'source', dir: DIR.E }, { x: 3, y: 1, type: 'core', dir: DIR.N }],
+    id: 'boost-six', name: 'Signalverstärkung', unlockAt: 1000,
+    gridSize: 4, sourceRate: 2, maxNodes: 4, allowed: ['bus', 'amplifier'],
+    fixed: [source(0, 1), core(3, 1)],
     goal: { type: 'value', target: 6, tolerance: 0 },
     amplifierModes: ['x2', 'x3'],
     reward: { type: 'discount', amount: 0.02 },
   },
-].map(Object.freeze));
+  {
+    id: 'overclock', name: 'Übertaktung', unlockAt: 3000,
+    gridSize: 3, sourceRate: 2, maxNodes: 2, allowed: ['bus', 'overclocker'],
+    fixed: [source(0, 1), core(2, 1)],
+    goal: { type: 'rate', target: 2.5, tolerance: 0.1 },
+    reward: { type: 'income', amount: 0.08 },
+  },
+  {
+    id: 'order', name: 'Reihenfolge zählt', unlockAt: 8000,
+    gridSize: 3, sourceRate: 2, maxNodes: 3, allowed: ['bus', 'amplifier'],
+    fixed: [source(0, 0), core(2, 2)],
+    goal: { type: 'value', target: 8, tolerance: 0 },
+    amplifierModes: ['x2', 'add'],
+    reward: { type: 'offline', amount: 0.03 },
+  },
+  {
+    id: 'throttle', name: 'Drossel', unlockAt: 20000,
+    gridSize: 4, sourceRate: 2, maxNodes: 3, allowed: ['bus', 'splitter'],
+    fixed: [source(0, 1), core(3, 1)],
+    goal: { type: 'rate', target: 1, tolerance: 0.1 },
+    reward: { type: 'speed', amount: 0.05 },
+  },
+  {
+    id: 'quarter', name: 'Viertellast', unlockAt: 60000,
+    gridSize: 4, sourceRate: 2, maxNodes: 4, allowed: ['bus', 'splitter'],
+    fixed: [source(0, 0), core(3, 0)],
+    goal: { type: 'rate', target: 0.5, tolerance: 0.1 },
+    reward: { type: 'discount', amount: 0.03 },
+  },
+  {
+    id: 'triple', name: 'Dreifachkette', unlockAt: 150000,
+    gridSize: 4, sourceRate: 2, maxNodes: 5, allowed: ['bus', 'amplifier'],
+    fixed: [source(0, 0), core(3, 3)],
+    goal: { type: 'value', target: 24, tolerance: 0 },
+    amplifierModes: ['x2', 'add', 'x3'],
+    reward: { type: 'income', amount: 0.15 },
+  },
+  {
+    id: 'mixer', name: 'Mischpult', unlockAt: 400000,
+    gridSize: 4, sourceRate: 2, maxNodes: 6, allowed: ['bus', 'merger', 'amplifier'],
+    fixed: [source(0, 0), source(0, 2), core(3, 3)],
+    goal: { type: 'both', target: 4, tolerance: 0.2, value: 5 },
+    amplifierModes: ['x2', 'add'],
+    reward: { type: 'income', amount: 0.2 },
+  },
+]);
+
+/**
+ * Serienaufträge (endlos, contracts.js skaliert sie). Je Durchgang wechseln
+ * Source-Rate, Drehung des Grids und Zielwert. rateFactor × sourceRate = Zielrate.
+ * variants: Zielwerte, die nacheinander drankommen.
+ */
+export const CONTRACT_SERIES = deepFreeze({
+  sourceRates: [2, 3, 4, 6, 8],
+  families: [
+    {
+      name: 'Durchsatz', gridSize: 3, maxNodes: 4, allowed: ['bus', 'merger'],
+      fixed: [source(0, 0), source(0, 2), core(2, 1)],
+      goal: { type: 'rate', rateFactor: 2, tolerance: 0.2 },
+    },
+    {
+      name: 'Drossel', gridSize: 4, maxNodes: 3, allowed: ['bus', 'splitter'],
+      fixed: [source(0, 1), core(3, 1)],
+      goal: { type: 'rate', rateFactor: 0.5, tolerance: 0.1 },
+    },
+    {
+      name: 'Doppeltakt', gridSize: 3, maxNodes: 3, allowed: ['bus', 'overclocker'],
+      fixed: [source(0, 1), core(2, 1)],
+      goal: { type: 'rate', rateFactor: 1.5, tolerance: 0.1 },
+    },
+    {
+      name: 'Wertkette', gridSize: 4, maxNodes: 5, allowed: ['bus', 'amplifier'],
+      fixed: [source(0, 0), core(3, 3)],
+      goal: { type: 'value' }, amplifierModes: ['x2', 'add', 'x3'],
+      variants: [15, 12, 21, 18, 24, 9],
+    },
+    {
+      name: 'Viertellast', gridSize: 4, maxNodes: 4, allowed: ['bus', 'splitter'],
+      fixed: [source(0, 0), core(3, 0)],
+      goal: { type: 'rate', rateFactor: 0.25, tolerance: 0.1 },
+    },
+    {
+      name: 'Mischpult', gridSize: 4, maxNodes: 6, allowed: ['bus', 'merger', 'amplifier'],
+      fixed: [source(0, 0), source(0, 2), core(3, 3)],
+      goal: { type: 'both', rateFactor: 2, tolerance: 0.2 }, amplifierModes: ['x2', 'add', 'x3'],
+      variants: [8, 12, 5, 9, 6],
+    },
+  ],
+  /** Belohnungen im Wechsel; ist ein Bonus am Deckel, gibt es stattdessen Ertrag. */
+  rewards: [
+    { type: 'income', amount: 0.05 },
+    { type: 'speed', amount: 0.02 },
+    { type: 'income', amount: 0.05 },
+    { type: 'discount', amount: 0.01 },
+    { type: 'income', amount: 0.05 },
+    { type: 'offline', amount: 0.01 },
+  ],
+  /** Ertrags-Belohnung wächst je vollem Durchgang aller Familien … */
+  incomeGrowth: 0.01,
+  /** … bis zu diesem Höchstwert. */
+  incomeMax: 0.25,
+});
