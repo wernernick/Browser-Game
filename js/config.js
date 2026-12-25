@@ -17,7 +17,7 @@ export const GRID = Object.freeze({
   startSize: 4,
   maxSize: 8,
   /** Preis für die Erweiterung AUF diese Kantenlänge. */
-  expansionCost: Object.freeze({ 5: 500, 6: 5000, 7: 60000, 8: 750000 }),
+  expansionCost: Object.freeze({ 5: 2000, 6: 100000, 7: 5000000, 8: 250000000 }),
 });
 
 export const SIM = Object.freeze({
@@ -86,6 +86,13 @@ export const NODE_TYPES = Object.freeze({
 });
 
 /**
+ * Hauptfabrik: Ein Paket wird höchstens (Kantenlänge − offset) Mal verstärkt,
+ * weitere Amplifier lassen es unverändert (4×4: 2, 8×8: 6). Contract-Test-Grids
+ * sind unbegrenzt. Abfragen über amplifierLimit(size) aus engine.js.
+ */
+export const AMPLIFIER_LIMIT = Object.freeze({ offset: 2 });
+
+/**
  * Amplifier-Betriebsarten (node.mode).
  * Effektiver Faktor bzw. Summand = base + perLevel × (level − 1).
  */
@@ -104,7 +111,7 @@ export const OFFLINE = Object.freeze({
 });
 
 export const PRESTIGE = Object.freeze({
-  threshold: 1e6,            // Credits im Lauf, ab denen ein Reboot möglich ist
+  threshold: 1e10,           // Credits im Lauf, ab denen ein Reboot möglich ist
   baseKernels: 5,            // Kernels insgesamt bei lifetimeCredits = threshold
   exponent: 0.5,
   multiplierPerKernel: 0.05, // zählt alle je verdienten Kernels

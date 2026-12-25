@@ -14,6 +14,8 @@
 //   geht alles dorthin.
 // - Overclocker: +x % auf die Rate angrenzender Sources und auf das Tempo, mit
 //   dem Pakete angrenzende Nodes verlassen.
+// - In der Hauptfabrik wirkt je Paket nur eine begrenzte Zahl Amplifier
+//   (amplifierLimit), sonst wächst der Ertrag entlang einer Leitung ungebremst.
 // - `packet.count` > 1 ist ein Bündel gleicher Pakete. Bündel entstehen bei
 //   hohen Raten oder am Paketlimit, damit dabei kein Ertrag verloren geht.
 //
@@ -24,7 +26,7 @@
 //   Contract: new Simulation({ grid: { size, nodes }, sourceRate }) bzw. measureGrid()
 
 import {
-  DIR_VECTORS, SIDE, GRID, SIM, ECONOMY, NODE_TYPES, AMPLIFIER_MODES,
+  DIR_VECTORS, SIDE, GRID, SIM, ECONOMY, NODE_TYPES, AMPLIFIER_MODES, AMPLIFIER_LIMIT,
 } from './config.js';
 import { earnCredits, getBonuses } from './state.js';
 
@@ -35,6 +37,9 @@ const MAX_EVENTS = 256;
 const MAX_RUN_SECONDS = 600;
 const WINDOW_STEPS = Math.max(1, Math.round(SIM.incomeWindowSeconds * SIM.tickRate));
 const BUS_PRIORITY = ['back', 'left', 'right'];
+
+/** Verstärkungen je Paket in der Hauptfabrik bei Kantenlänge `size`. */
+export const amplifierLimit = (size) => Math.max(0, size - AMPLIFIER_LIMIT.offset);
 
 const clampValue = (v) => Math.min(ECONOMY.maxValue, v);
 const positive = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback);
@@ -166,9 +171,14 @@ export class Simulation {
    *   advance()/run() neu und verändert es nie; Änderungen müssen nicht
    *   gemeldet werden.
    * sourceRate: ersetzt NODE_TYPES.source.rate (Contracts).
+   * amplifierLimit: höchste Zahl Verstärkungen je Paket (Standard: unbegrenzt).
    * recordEvents: false für reine Messläufe.
    */
-  constructor({ grid = null, sourceRate, speedMultiplier = 1, incomeMultiplier = 1, recordEvents = true } = {}) {
+  constructor({
+    grid = null, sourceRate, speedMultiplier = 1, incomeMultiplier = 1,
+    amplifierLimit: ampLimit = Infinity, recordEvents = true,
+  } = {}) {
+    this.amplifierLimit = ampLimit;
     this.grid = grid;
     this.sourceRate = positive(sourceRate, NODE_TYPES.source.rate);
     this.speedMultiplier = speedMultiplier;
@@ -280,8 +290,13 @@ export class Simulation {
     packet.hops += 1;
     markVisited(packet, x, y);
     if (cell.type === 'amplifier') {
-      packet.value = amplify(packet.value, cell);
-      this.emitEvent('amplify', x, y, { value: packet.value });
+      if (packet.amps < this.amplifierLimit) {
+        packet.amps += 1;
+        packet.value = amplify(packet.value, cell);
+        this.emitEvent('amplify', x, y, { value: packet.value });
+      } else {
+        this.emitEvent('saturated', x, y, { value: packet.value });
+      }
     }
 
     const open = packet.hops >= SIM.maxPacketHops ? [] : cell.links.filter((dir) =>
@@ -359,7 +374,7 @@ export class Simulation {
       if (this.packets.length >= SIM.maxPackets) break;
       const count = Math.floor(s.pending + EPS);
       s.pending -= count;
-      const packet = { id: this.nextId++, value: cell.def.value, count, hops: 0, time: 0, seenLo: 0, seenHi: 0 };
+      const packet = { id: this.nextId++, value: cell.def.value, count, hops: 0, amps: 0, time: 0, seenLo: 0, seenHi: 0 };
       markVisited(packet, cell.x, cell.y);
       this.launch(packet, cell, cell.links[0]);
       this.packets.push(packet);
@@ -375,7 +390,8 @@ export class Simulation {
 
   /**
    * Ereignisse seit dem letzten Abruf, für Pulse und Hervorhebungen:
-   * 'emit' {count}, 'amplify' {value}, 'deliver' {credits, count}, 'lost' {count},
+   * 'emit' {count}, 'amplify' {value}, 'saturated' {value} (Limit erreicht, ohne
+   * Wirkung), 'deliver' {credits, count}, 'lost' {count},
    * jeweils mit x, y. 'lost' kann knapp außerhalb des Grids liegen.
    */
   drainEvents() {
@@ -431,6 +447,7 @@ export class Factory {
     sim.grid = state.grid;
     sim.speedMultiplier = speedMultiplier;
     sim.incomeMultiplier = incomeMultiplier;
+    sim.amplifierLimit = amplifierLimit(state.grid.size);
     const earned = sim.advance(dt);
     earnCredits(state, earned);
 
