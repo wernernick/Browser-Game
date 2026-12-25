@@ -241,6 +241,9 @@ export const getNode = (state, x, y) =>
 const countType = (state, type) => state.grid.nodes.filter((n) => n.type === type).length;
 
 function priceAt(state, type, owned) {
+  // Die erste Source und der erste Core sind gratis, damit man auch mit 0 CR
+  // (z. B. alles verkauft, dann Grid erweitert) immer wieder produzieren kann.
+  if (owned === 0 && (type === 'source' || type === 'core')) return 0;
   const def = NODE_TYPES[type];
   return Math.floor(def.cost * def.costGrowth ** owned * getBonuses(state).costMultiplier);
 }
