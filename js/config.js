@@ -378,3 +378,48 @@ export const SLOTS = deepFreeze({
     tease: 'KSRHZ',
   },
 });
+
+// ---------------------------------------------------------------------------
+// Endlos-Ausbau (Logik in expansions.js): Sektoren und Forschung.
+
+/**
+ * Sektor 1 ist die bisherige Fabrik und bleibt unverändert. Ab Sektor 2 läuft je
+ * ein weiteres Raster parallel. Freischaltpreis, Baupreise und Ertrag wachsen
+ * geometrisch: unlockCost × unlockGrowth^(n−2) usw.
+ */
+export const SECTORS = deepFreeze({
+  unlockCost: 2e10, unlockGrowth: 6,
+  yieldFactor: 130, yieldGrowth: 5,      // Faktor auf den Ertrag des Sektors (vor Ausgleich)
+  priceFactor: 1000, priceGrowth: 5,     // Faktor auf Baukosten und Upgrades im Sektor
+  /**
+   * Ausgleich der Modulregeln, damit jeder Sektor ähnlich viel bringt: Der
+   * Ertragsfaktor wird durch die Stärke seiner Regeln relativ zu dieser Referenz
+   * geteilt. perAmp = Wertzuwachs je erlaubter Verstärkung.
+   */
+  balance: { freeCells: 36, ampLimit: 4, perAmp: 4.4, noOverclocker: 0.75, noMerger: 0.3 },
+  names: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Sigma', 'Omega'],
+});
+
+/**
+ * Regel-Module der Sektoren. Ein neues Modul = ein neuer Eintrag am Ende.
+ * size: Kantenlänge. blocked: gesperrte Felder. sourceRate/sourceValue: Faktor.
+ * ampLimit: Verstärkungen je Paket. banned: nicht baubare Node-Typen.
+ */
+export const SECTOR_MODULES = deepFreeze([
+  { id: 'debris', name: 'Störfelder', description: 'Gesperrte Felder zwingen zu Umwegen.', size: 7, blocked: 9 },
+  { id: 'voltage', name: 'Hochspannung', description: 'Halb so viele Pakete, dreifacher Grundwert.', size: 6, sourceRate: 0.5, sourceValue: 3 },
+  { id: 'nomerge', name: 'Einbahnnetz', description: 'Kein Merger: jede Quelle braucht ihren eigenen Weg.', size: 6, banned: ['merger'], sourceRate: 2 },
+  { id: 'heat', name: 'Hitzestau', description: 'Keine Overclocker, dafür schnellere Sources.', size: 6, banned: ['overclocker'], sourceRate: 1.5 },
+  { id: 'longline', name: 'Langstrecke', description: 'Mehr Verstärkungen je Paket, aber wenig Platz.', size: 7, blocked: 12, ampLimit: 6 },
+  { id: 'burst', name: 'Kurzschluss', description: 'Nur zwei Verstärkungen, dafür dreifaches Tempo.', size: 5, sourceRate: 3, ampLimit: 2 },
+]);
+
+/** Forschung: dauerhaft, bezahlt mit CR, übersteht den Reboot. maxLevel null = endlos. */
+export const RESEARCH = deepFreeze({
+  yield:   { name: 'Protokoll-Optimierung', description: '+10 % Ertrag in allen Sektoren', cost: 1e9, growth: 1.5, perLevel: 0.1, maxLevel: null },
+  speed:   { name: 'Glasfaser',             description: '+2 % Produktionstempo',          cost: 5e9, growth: 1.8, perLevel: 0.02, maxLevel: 25 },
+  offline: { name: 'Notstrom',              description: '+1 h Offline-Deckel',            cost: 2e9, growth: 2.5, perLevel: 3600, maxLevel: 12 },
+});
+
+/** Kernels wachsen ab softCapRatio × PRESTIGE.threshold nur noch mit diesem Exponenten. */
+export const KERNEL_SOFTCAP = Object.freeze({ ratio: 1e4, exponent: 0.25 });
