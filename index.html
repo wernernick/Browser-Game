@@ -15,21 +15,22 @@
   <!-- Version: Bei jeder Veröffentlichung ALLE ?v=… in dieser Datei auf dieselbe neue
        Zahl setzen und neue Module in die Import-Map eintragen. Sonst mischt der
        Browser-Cache alte und neue Dateien. -->
-  <link rel="stylesheet" href="./style.css?v=5">
-  <link rel="stylesheet" href="./casino.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./casino.css?v=6">
   <script type="importmap">
   {
     "imports": {
-      "./js/casino-ui.js": "./js/casino-ui.js?v=5",
-      "./js/casino.js": "./js/casino.js?v=5",
-      "./js/config.js": "./js/config.js?v=5",
-      "./js/contracts.js": "./js/contracts.js?v=5",
-      "./js/dom.js": "./js/dom.js?v=5",
-      "./js/engine.js": "./js/engine.js?v=5",
-      "./js/expansions.js": "./js/expansions.js?v=5",
-      "./js/icons.js": "./js/icons.js?v=5",
-      "./js/state.js": "./js/state.js?v=5",
-      "./js/ui.js": "./js/ui.js?v=5"
+      "./js/casino-ui.js": "./js/casino-ui.js?v=6",
+      "./js/casino.js": "./js/casino.js?v=6",
+      "./js/config.js": "./js/config.js?v=6",
+      "./js/contracts.js": "./js/contracts.js?v=6",
+      "./js/dom.js": "./js/dom.js?v=6",
+      "./js/engine.js": "./js/engine.js?v=6",
+      "./js/expansions.js": "./js/expansions.js?v=6",
+      "./js/icons.js": "./js/icons.js?v=6",
+      "./js/sector-ui.js": "./js/sector-ui.js?v=6",
+      "./js/state.js": "./js/state.js?v=6",
+      "./js/ui.js": "./js/ui.js?v=6"
     }
   }
   </script>
@@ -52,10 +53,14 @@
     </header>
 
     <div class="status factory-only">
-      <span class="chip">Raster <b id="grid-size">4×4</b></span>
+      <button type="button" id="sector-button" class="btn btn-small" data-sector-ui hidden>
+        <span data-icon="sector"></span> <span id="sector-label">S1 · 4×4</span>
+      </button>
+      <span id="grid-chip" class="chip">Raster <b id="grid-size">4×4</b></span>
       <span class="chip chip-amp" title="So oft wird ein Paket höchstens verstärkt">
         <span data-icon="amp"></span> Limit <b id="amp-limit">2</b> je Paket
       </span>
+      <span id="sector-yield" class="chip" hidden></span>
       <button type="button" id="expand-button" class="btn btn-small">
         <span data-icon="expand"></span> <span id="expand-label">2.000 CR</span>
       </button>
@@ -111,6 +116,7 @@
 
     <nav class="tabs glass factory-only" aria-label="Bereiche">
       <button type="button" class="tab" data-panel="factory" aria-current="page"><span data-icon="factory"></span>Fabrik</button>
+      <button type="button" class="tab" data-panel="expand" data-sector-ui hidden><span data-icon="sector"></span>Ausbau</button>
       <button type="button" class="tab" data-panel="contracts"><span data-icon="contract"></span>Aufträge <span id="contract-badge" class="badge" hidden></span></button>
       <button type="button" class="tab" data-panel="prestige"><span data-icon="reboot"></span>Reboot</button>
       <button type="button" class="tab" data-panel="casino"><span data-icon="casino"></span>Casino</button>
@@ -137,6 +143,21 @@
         </div>
       </div>
 
+      <div id="panel-expand" class="panel" hidden>
+        <div id="expand-switch" class="segmented" role="group" aria-label="Ausbau">
+          <button type="button" data-view="sectors" aria-pressed="true">Sektoren</button>
+          <button type="button" data-view="research" aria-pressed="false">Forschung</button>
+        </div>
+        <div id="sector-view" class="panel">
+          <p class="note">Jeder Sektor ist ein eigenes Raster mit eigenen Regeln. Alle verdienen gleichzeitig.</p>
+          <ul id="sector-list" class="card-list"></ul>
+        </div>
+        <div id="research-view" class="panel" hidden>
+          <p class="note">Bezahlt mit CR, gilt dauerhaft und übersteht den Reboot.</p>
+          <ul id="research-list" class="card-list"></ul>
+        </div>
+      </div>
+
       <div id="panel-contracts" class="panel" hidden>
         <p id="contract-status" class="note"></p>
         <ul id="contract-list" class="card-list"></ul>
@@ -145,7 +166,7 @@
       </div>
 
       <div id="panel-prestige" class="panel" hidden>
-        <p>Ein Reboot setzt Fabrik, Credits, Raster und Amplifier-Arten zurück. Kernels, Meta-Upgrades und Auftrags-Boni bleiben.</p>
+        <p>Ein Reboot setzt Fabrik, Credits, Raster<span data-sector-ui hidden>, alle Sektoren</span> und Amplifier-Arten zurück. Kernels, Meta-Upgrades<span data-sector-ui hidden>, Forschung</span> und Auftrags-Boni bleiben.</p>
         <dl id="prestige-stats" class="stats"></dl>
         <button type="button" id="prestige-button" class="btn btn-danger btn-wide" disabled><span data-icon="reboot"></span> System-Reboot</button>
         <h3>Meta-Upgrades</h3>
@@ -199,6 +220,6 @@
     import { mountIcons } from './js/icons.js';
     mountIcons(document);
   </script>
-  <script type="module" src="./js/main.js?v=5"></script>
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>

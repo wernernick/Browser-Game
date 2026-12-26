@@ -103,6 +103,8 @@ body[data-view="contract"] .factory-only { display: none; }
 .chip b { color: var(--text); }
 .chip-amp .ui-icon { width: 12px; height: 12px; color: var(--warn); }
 
+#sector-button { white-space: nowrap; font-weight: 600; }
+
 /* ---------- Spielfeld ---------- */
 
 /* Zellen sind mindestens 44 px groß. Passt das Raster nicht, wird geschoben. */
@@ -205,6 +207,13 @@ body[data-view="contract"] .factory-only { display: none; }
   font: 800 9px/13px system-ui, sans-serif;
 }
 
+/* Gesperrtes Feld eines Sektors: schraffiert und durchgestrichen. */
+.cell.is-blocked { cursor: default; }
+.cell.is-blocked::before {
+  border-color: rgba(255, 107, 129, .35);
+  background: repeating-linear-gradient(45deg, rgba(255, 107, 129, .2) 0 3px, rgba(7, 11, 20, .9) 3px 8px);
+}
+
 /* ---------- Pakete ---------- */
 
 .packet-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -268,7 +277,7 @@ body[data-view="contract"] .factory-only { display: none; }
 .tool.is-unaffordable .tool-cost { color: var(--bad); }
 .tool.is-unaffordable > :not(.tool-cost) { opacity: .45; }
 
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-width: 1px 0 0; }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-width: 1px 0 0; }
 .tab {
   position: relative;
   display: flex;
@@ -336,6 +345,15 @@ body[data-view="contract"] .factory-only { display: none; }
 .card-title { font-weight: 600; }
 .card-text { color: var(--muted); font-size: 13px; }
 .card-reward { color: var(--good); font-size: 12px; }
+
+/* Sektor- und Forschungskarten */
+#expand-switch > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 12px rgba(56, 232, 255, .25); }
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.card > .card-tags { grid-column: 1 / -1; }
+.card-tags:empty { display: none; }
+.card-tags .chip { padding: 1px 7px; font-size: 11px; color: var(--text); }
+.card.is-active { border-color: var(--accent); box-shadow: inset 0 0 12px rgba(56, 232, 255, .18); }
+.card.is-locked { border-style: dashed; }
 
 /* ---------- Auftragsleiste ---------- */
 

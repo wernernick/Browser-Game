@@ -93,6 +93,7 @@ export const UI_PATHS = Object.freeze({
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5V8"/>',
   amp: '<path d="M12 4 21 19H3Z"/>',
+  sector: '<path d="M4 4h7v7H4ZM13 4h7v7h-7ZM4 13h7v7H4ZM16.5 13.5v6M13.5 16.5h6"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   casino: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5v0M15.5 8.5v0M12 12v0M8.5 15.5v0M15.5 15.5v0" stroke-width="2.6"/>',
   wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/>',
