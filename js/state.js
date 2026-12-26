@@ -4,13 +4,16 @@
 
 import {
   GRID, ECONOMY, NODE_TYPES, AMPLIFIER_MODES, OFFLINE, PRESTIGE,
-  META_UPGRADES, REWARD_TYPES, CONTRACTS,
+  META_UPGRADES, REWARD_TYPES, CONTRACTS, RESEARCH,
 } from './config.js';
+import { sectorSpec, researchCost, researchBonuses, kernelTotal } from './expansions.js';
 import { createCasino, sanitizeCasino } from './casino.js';
 
 export const SAVE_VERSION = 1;
 export const STORAGE_KEY = 'nodeflow-infinite-save';
 export const BACKUP_KEY = 'nodeflow-infinite-backup';
+/** Obergrenze gegen absurde Spielstände; ihre Preise sind ohnehin unerreichbar. */
+export const MAX_SECTORS = 100;
 
 /**
  * Migrationen: MIGRATIONS[n] hebt einen Spielstand von Version n auf n+1.
@@ -29,6 +32,8 @@ export function createDefaultState(now = Date.now()) {
     credits: ECONOMY.startCredits,
     grid: { size: GRID.startSize, nodes: [] },   // nodes: {x, y, type, dir, level, mode?}
     unlockedModes: ['x2'],
+    sectors: [],                                 // ab Sektor 2: {n, size, nodes}
+    research: Object.fromEntries(Object.keys(RESEARCH).map((k) => [k, 0])),
     kernels: 0,                                  // ausgebbar
     meta: Object.fromEntries(Object.keys(META_UPGRADES).map((k) => [k, 0])),
     contracts: {
@@ -77,6 +82,42 @@ function sanitizeNodes(raw, size, unlockedModes) {
     nodes.push(node);
   }
   return nodes;
+}
+
+const specs = new Map();
+/** sectorSpec(n) mit Zwischenspeicher, weil die UI Preise je Frame abfragt. */
+function specOf(n) {
+  if (!specs.has(n)) specs.set(n, sectorSpec(n));
+  return specs.get(n);
+}
+
+const isBlocked = (spec, x, y) => spec.blocked.some((c) => c.x === x && c.y === y);
+
+/**
+ * Sektoren ab 2, lückenlos. Nodes, die nach einer Regeländerung nicht mehr
+ * passen (gesperrtes Feld, verbotener Typ, kleineres Raster), werden erstattet.
+ */
+function sanitizeSectors(state, raw) {
+  if (!Array.isArray(raw)) return;
+  for (let n = 2; n <= MAX_SECTORS; n++) {
+    const entry = raw.find((s) => isObject(s) && s.n === n);
+    if (!entry) return;
+    const spec = specOf(n);
+    const known = sanitizeNodes(entry.nodes, GRID.maxSize, state.unlockedModes);
+    const fits = (node) => node.x < spec.size && node.y < spec.size
+      && !isBlocked(spec, node.x, node.y) && !spec.banned.includes(node.type);
+    const sector = { n, size: spec.size, nodes: known.filter(fits) };
+    state.sectors.push(sector);
+
+    const owned = {};
+    for (const node of sector.nodes) owned[node.type] = (owned[node.type] ?? 0) + 1;
+    for (const node of known.filter((k) => !fits(k))) {
+      const count = owned[node.type] ?? 0;
+      owned[node.type] = count + 1;
+      const value = priceAt(state, node.type, count, n) + upgradesPaid(state, node, n);
+      state.credits = Math.min(ECONOMY.maxValue, state.credits + Math.floor(value * ECONOMY.refundRatio));
+    }
+  }
 }
 
 /**
@@ -128,6 +169,13 @@ export function sanitizeState(raw, now = Date.now()) {
     state.contracts.nextOfferAt = num(c.nextOfferAt, now, 0, now + CONTRACTS.cooldownSeconds * 1000);
   }
   state.casino = sanitizeCasino(raw.casino);     // fehlt in älteren Spielständen
+  // Forschung und Sektoren fehlen in älteren Spielständen ebenfalls.
+  if (isObject(raw.research)) {
+    for (const [id, def] of Object.entries(RESEARCH)) {
+      state.research[id] = int(raw.research[id], 0, 0, def.maxLevel ?? 1e6);
+    }
+  }
+  sanitizeSectors(state, raw.sectors);           // nach contracts: Rabatt zählt bei Erstattungen
   if (isObject(raw.stats)) {
     for (const key of Object.keys(state.stats)) state.stats[key] = num(raw.stats[key], 0);
     state.stats.totalKernels = Math.floor(state.stats.totalKernels);
@@ -207,15 +255,17 @@ export function clearSave(storage = defaultStorage()) {
 export function getBonuses(state) {
   const meta = (id) => state.meta[id] * META_UPGRADES[id].perLevel;
   const contract = state.contracts.bonuses;
+  const research = researchBonuses(state.research);
   return {
     incomeMultiplier:
       (1 + state.stats.totalKernels * PRESTIGE.multiplierPerKernel) *
-      (1 + meta('income')) * (1 + contract.income),
-    speedMultiplier: (1 + meta('speed')) * (1 + contract.speed),
+      (1 + meta('income')) * (1 + contract.income) * research.incomeMultiplier,
+    speedMultiplier: (1 + meta('speed')) * (1 + contract.speed) * research.speedMultiplier,
     costMultiplier: 1 - contract.discount,
     offlineEfficiency: Math.min(OFFLINE.maxEfficiency,
       OFFLINE.efficiency + meta('daemon') + contract.offline),
-    offlineCapSeconds: Math.min(OFFLINE.maxCapSeconds, OFFLINE.capSeconds + meta('offline')),
+    offlineCapSeconds: Math.min(OFFLINE.maxCapSeconds, OFFLINE.capSeconds + meta('offline'))
+      + research.offlineCapSeconds,              // Forschung zählt über den Deckel hinaus
     startCredits: ECONOMY.startCredits + meta('seed'),
   };
 }
@@ -238,70 +288,98 @@ function spend(state, cost) {
   return true;
 }
 
-export const getNode = (state, x, y) =>
-  state.grid.nodes.find((n) => n.x === x && n.y === y) ?? null;
+// Alle Grid-Aktionen nehmen als letztes Argument die Sektor-Nummer n.
+// Ohne Angabe gilt Sektor 1, die Hauptfabrik in state.grid.
 
-const countType = (state, type) => state.grid.nodes.filter((n) => n.type === type).length;
+/** Raster {size, nodes} von Sektor n, oder null wenn nicht freigeschaltet. */
+export const getGrid = (state, n = 1) =>
+  (n === 1 ? state.grid : state.sectors.find((s) => s.n === n) ?? null);
 
-function priceAt(state, type, owned) {
+export const getNode = (state, x, y, n = 1) =>
+  getGrid(state, n)?.nodes.find((node) => node.x === x && node.y === y) ?? null;
+
+const countType = (state, type, n) =>
+  getGrid(state, n)?.nodes.filter((node) => node.type === type).length ?? 0;
+
+const priceFactor = (n) => (n === 1 ? 1 : specOf(n).priceFactor);
+
+function priceAt(state, type, owned, n) {
   // Die erste Source und der erste Core sind gratis, damit man auch mit 0 CR
   // (z. B. alles verkauft, dann Grid erweitert) immer wieder produzieren kann.
   if (owned === 0 && (type === 'source' || type === 'core')) return 0;
   const def = NODE_TYPES[type];
-  return Math.floor(def.cost * def.costGrowth ** owned * getBonuses(state).costMultiplier);
+  return Math.floor(Math.min(ECONOMY.maxValue,
+    def.cost * def.costGrowth ** owned * getBonuses(state).costMultiplier * priceFactor(n)));
 }
 
-/** Preis des nächsten Exemplars. */
-export const nodeCost = (state, type) => priceAt(state, type, countType(state, type));
-
-export function upgradeCost(state, node) {
-  const def = NODE_TYPES[node.type];
-  if (node.level >= def.maxLevel) return null;
-  return Math.floor(def.upgradeCost * def.upgradeGrowth ** (node.level - 1)
-    * getBonuses(state).costMultiplier);
+/** Preis des Upgrades von `level` auf `level + 1`. */
+function upgradePrice(state, type, level, n) {
+  const def = NODE_TYPES[type];
+  return Math.floor(Math.min(ECONOMY.maxValue,
+    def.upgradeCost * def.upgradeGrowth ** (level - 1)
+      * getBonuses(state).costMultiplier * priceFactor(n)));
 }
+
+function upgradesPaid(state, node, n) {
+  let total = 0;
+  for (let level = 1; level < node.level; level++) total += upgradePrice(state, node.type, level, n);
+  return total;
+}
+
+/** Preis des nächsten Exemplars; gezählt wird je Sektor. */
+export const nodeCost = (state, type, n = 1) => priceAt(state, type, countType(state, type, n), n);
+
+export const upgradeCost = (state, node, n = 1) =>
+  (node.level >= NODE_TYPES[node.type].maxLevel
+    ? null : upgradePrice(state, node.type, node.level, n));
 
 /** Erstattung beim Entfernen: Preis des letzten Exemplars plus Upgrades. */
-export function refundValue(state, node) {
-  const def = NODE_TYPES[node.type];
-  let total = priceAt(state, node.type, countType(state, node.type) - 1);
-  for (let lvl = 1; lvl < node.level; lvl++) {
-    total += Math.floor(def.upgradeCost * def.upgradeGrowth ** (lvl - 1)
-      * getBonuses(state).costMultiplier);
-  }
+export function refundValue(state, node, n = 1) {
+  const total = priceAt(state, node.type, countType(state, node.type, n) - 1, n)
+    + upgradesPaid(state, node, n);
   return Math.floor(total * ECONOMY.refundRatio);
 }
 
-export function placeNode(state, x, y, type, dir = 0, mode = 'x2') {
-  const { size, nodes } = state.grid;
-  if (!has(NODE_TYPES, type)) return false;
-  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= size || y >= size) return false;
-  if (getNode(state, x, y) || !spend(state, nodeCost(state, type))) return false;
+/** Darf auf diesem Feld dieser Typ stehen (ohne Preis und Belegung)? */
+export function canBuild(state, x, y, type, n = 1) {
+  const grid = getGrid(state, n);
+  if (!grid || !has(NODE_TYPES, type)) return false;
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+  if (x < 0 || y < 0 || x >= grid.size || y >= grid.size) return false;
+  if (n === 1) return true;
+  const spec = specOf(n);
+  return !isBlocked(spec, x, y) && !spec.banned.includes(type);
+}
+
+export function placeNode(state, x, y, type, dir = 0, mode = 'x2', n = 1) {
+  if (!canBuild(state, x, y, type, n)) return false;
+  if (getNode(state, x, y, n) || !spend(state, nodeCost(state, type, n))) return false;
   const node = { x, y, type, dir: int(dir, 0, 0, 3), level: 1 };
   if (type === 'amplifier') node.mode = state.unlockedModes.includes(mode) ? mode : 'x2';
-  nodes.push(node);
+  getGrid(state, n).nodes.push(node);
   return true;
 }
 
-export function removeNode(state, x, y) {
-  const node = getNode(state, x, y);
+export function removeNode(state, x, y, n = 1) {
+  const node = getNode(state, x, y, n);
   if (!node) return false;
-  state.credits = Math.min(ECONOMY.maxValue, state.credits + refundValue(state, node));
-  state.grid.nodes.splice(state.grid.nodes.indexOf(node), 1);
+  state.credits = Math.min(ECONOMY.maxValue, state.credits + refundValue(state, node, n));
+  const { nodes } = getGrid(state, n);
+  nodes.splice(nodes.indexOf(node), 1);
   return true;
 }
 
-export function rotateNode(state, x, y) {
-  const node = getNode(state, x, y);
+export function rotateNode(state, x, y, n = 1) {
+  const node = getNode(state, x, y, n);
   if (!node || !NODE_TYPES[node.type].rotatable) return false;
   node.dir = (node.dir + 1) % 4;
   return true;
 }
 
-export function upgradeNode(state, x, y) {
-  const node = getNode(state, x, y);
+export function upgradeNode(state, x, y, n = 1) {
+  const node = getNode(state, x, y, n);
   if (!node) return false;
-  const cost = upgradeCost(state, node);
+  const cost = upgradeCost(state, node, n);
   if (cost === null || !spend(state, cost)) return false;
   node.level += 1;
   return true;
@@ -314,8 +392,8 @@ export function unlockMode(state, mode) {
   return true;
 }
 
-export function setMode(state, x, y, mode) {
-  const node = getNode(state, x, y);
+export function setMode(state, x, y, mode, n = 1) {
+  const node = getNode(state, x, y, n);
   if (node?.type !== 'amplifier' || !state.unlockedModes.includes(mode)) return false;
   node.mode = mode;
   return true;
@@ -330,6 +408,29 @@ export function expandGrid(state) {
   const cost = expansionCost(state);
   if (cost === null || state.grid.size >= GRID.maxSize || !spend(state, cost)) return false;
   state.grid.size += 1;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sektoren und Forschung (Endlos-Ausbau)
+
+/** Regeln und Preis des nächsten Sektors, oder null am Ende. */
+export function nextSector(state) {
+  const n = state.sectors.length + 2;
+  return n > MAX_SECTORS ? null : specOf(n);
+}
+
+export function buySector(state) {
+  const spec = nextSector(state);
+  if (!spec || !spend(state, spec.unlockCost)) return false;
+  state.sectors.push({ n: spec.n, size: spec.size, nodes: [] });
+  return true;
+}
+
+export function buyResearch(state, id) {
+  const cost = has(RESEARCH, id) ? researchCost(id, state.research[id]) : null;
+  if (cost === null || !spend(state, cost)) return false;
+  state.research[id] += 1;
   return true;
 }
 
@@ -387,23 +488,21 @@ export function applyOffline(state, now = Date.now()) {
 
 /**
  * Kernels, die ein Reboot jetzt bringt:
- *   floor(baseKernels × (lifetimeCredits / threshold) ^ exponent) − bereits verdiente
+ *   kernelTotal(lifetimeCredits) aus expansions.js − bereits verdiente
  * Erst ab `threshold` Credits im laufenden Durchgang. Die Lifetime-Basis
  * verhindert, dass viele Mini-Reboots sich lohnen.
  */
 export function kernelGain(state) {
   if (state.stats.runCredits < PRESTIGE.threshold) return 0;
-  const total = Math.floor(
-    PRESTIGE.baseKernels * (state.stats.lifetimeCredits / PRESTIGE.threshold) ** PRESTIGE.exponent);
-  return Math.max(0, total - state.stats.totalKernels);
+  return Math.max(0, kernelTotal(state.stats.lifetimeCredits) - state.stats.totalKernels);
 }
 
 export const canPrestige = (state) => kernelGain(state) > 0;
 
 /**
  * Liefert den Zustand nach dem Reboot (null, wenn nicht möglich). Fabrik,
- * Credits, Grid, Modi und Casino-Chips werden zurückgesetzt; Kernels, Meta-Upgrades,
- * Contracts und Lifetime-Statistik bleiben. Die Engine muss danach neu
+ * Credits, Grid, Sektoren, Modi und Casino-Chips werden zurückgesetzt; Kernels,
+ * Meta-Upgrades, Forschung, Contracts und Lifetime-Statistik bleiben. Die Engine muss danach neu
  * aufgesetzt werden, damit keine alten Pakete weiterfliegen.
  */
 export function performPrestige(state, now = Date.now()) {
@@ -413,6 +512,7 @@ export function performPrestige(state, now = Date.now()) {
   next.createdAt = state.createdAt;
   next.kernels = state.kernels + gain;
   next.meta = { ...state.meta };
+  next.research = { ...state.research };
   next.contracts = structuredClone(state.contracts);
   next.stats.lifetimeCredits = state.stats.lifetimeCredits;
   next.stats.totalKernels = state.stats.totalKernels + gain;
