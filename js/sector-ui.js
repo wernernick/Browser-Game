@@ -19,6 +19,7 @@
 
 import { NODE_TYPES, RESEARCH } from './config.js';
 import { researchCost } from './expansions.js';
+import { amplifierLimit } from './engine.js';
 import {
   getGrid, sectorRules, nextSector, buySector, buyResearch, canBuild,
 } from './state.js';
@@ -66,7 +67,10 @@ export function createSectorUI(game, { toast, onOpen, onSwitch, onChange }) {
   let sectorCards = [];          // Index 0 = Sektor 1, zuletzt der nächste kaufbare
 
   const active = () => factory.active;
-  const rulesOf = (n) => (n === 1 ? factory.rulesOf(1) : sectorRules(game.state, n));
+  // Das Limit von Sektor 1 folgt sofort dem Raster; die Engine zieht erst beim nächsten Schritt nach.
+  const rulesOf = (n) => (n === 1
+    ? { ...factory.rulesOf(1), amplifierLimit: amplifierLimit(game.state.grid.size) }
+    : sectorRules(game.state, n));
   const rules = () => rulesOf(active());
   const grid = () => getGrid(game.state, active());
   const isBlocked = (x, y) => active() > 1 && rules().blocked.some((c) => c.x === x && c.y === y);
