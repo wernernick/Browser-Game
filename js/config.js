@@ -388,7 +388,7 @@ export const SLOTS = deepFreeze({
  * geometrisch: unlockCost × unlockGrowth^(n−2) usw.
  */
 export const SECTORS = deepFreeze({
-  unlockCost: 2e10, unlockGrowth: 6,
+  unlockCost: 5e9, unlockGrowth: 6,
   yieldFactor: 130, yieldGrowth: 5,      // Faktor auf den Ertrag des Sektors (vor Ausgleich)
   priceFactor: 1000, priceGrowth: 5,     // Faktor auf Baukosten und Upgrades im Sektor
   /**
