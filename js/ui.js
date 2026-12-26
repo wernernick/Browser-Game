@@ -12,7 +12,6 @@ import {
   upgradeNode, unlockMode, setMode, expansionCost, expandGrid, kernelGain,
   metaUpgradeCost, buyMetaUpgrade,
 } from './state.js';
-import { amplifierLimit } from './engine.js';
 import {
   contractStatus, describeGoal, describeReward, createTestGrid, createTestSimulation,
   placeTestNode, removeTestNode, rotateTestNode, setTestMode, playerNodes, checkSolution,
@@ -21,6 +20,7 @@ import {
 import { nodeIcon, linkOverlay, icon } from './icons.js';
 import { $, button, create, decimal, formatNumber, setText } from './dom.js';
 import { createCasinoUI } from './casino-ui.js';
+import { createSectorUI } from './sector-ui.js';
 
 const REFRESH_MS = 250;
 const SATURATED_HOLD_MS = 10000;
@@ -98,7 +98,7 @@ export function createUI(game) {
   let brushMode = 'x2';         // Art für neue Amplifier
   let contract = null;          // {offer, grid, sim, result, solved}
   const testGrids = new Map();  // Auftrags-ID -> Test-Grid
-  let panel = null;             // 'node' | 'contracts' | 'prestige'
+  let panel = null;             // 'node' | 'expand' | 'contracts' | 'prestige'
   let opener = null;
   let cells = [];
   const packets = new Map();    // id -> {el, tier, bundle, seen}
@@ -110,12 +110,20 @@ export function createUI(game) {
 
   const casino = createCasinoUI(game, { toast, onClose: () => setTab('factory') });
 
+  // Alle Raster-Aktionen der Fabrik gelten für den sichtbaren Sektor sectors.n.
+  const sectors = createSectorUI(game, {
+    toast,
+    onOpen: () => openSheet('expand'),
+    onSwitch: showSector,
+    onChange: () => { renderBoard(); refresh(); },
+  });
+
   const inContract = () => contract !== null;
-  const size = () => (inContract() ? contract.grid.size : game.state.grid.size);
+  const size = () => (inContract() ? contract.grid.size : sectors.grid().size);
   const sim = () => (inContract() ? contract.sim : game.factory.sim);
   const nodeAt = (x, y) => (inContract()
     ? contract.grid.nodes.find((n) => n.x === x && n.y === y) ?? null
-    : getNode(game.state, x, y));
+    : getNode(game.state, x, y, sectors.n));
   const isFixed = (x, y) => inContract()
     && contract.offer.fixed.some((n) => n.x === x && n.y === y);
   const cellAt = (x, y) => (x >= 0 && y >= 0 && x < size() && y < size() ? cells[y * size() + x] : null);
@@ -190,7 +198,22 @@ export function createUI(game) {
       const facing = def.rotatable ? `, Ausgang ${DIR_NAMES[node.dir]}` : '';
       cell.setAttribute('aria-label', `${position}: ${def.name}${facing}${fixed ? ', fest' : ''}`);
     });
+    if (!inContract()) sectors.decorate(cells);
   }
+
+  /** Ein anderer Sektor ist sichtbar: auch bei gleicher Größe alles neu aufbauen. */
+  function showSector() {
+    closeSheet();
+    selected = null;
+    if (sectors.isBanned(tool)) tool = null;
+    buildBoard();
+    renderBoard();
+    refresh();
+  }
+
+  /** Was gegen das Limit hilft, hängt vom Sektor ab. */
+  const limitHint = () => (sectors.n === 1
+    ? 'Ein größeres Raster hebt es an.' : 'Es gehört zu den Regeln dieses Sektors.');
 
   function renderEvents(now) {
     const events = sim().drainEvents();
@@ -205,7 +228,7 @@ export function createUI(game) {
         cell.classList.add('is-saturated');
         if (!toldSaturated) {
           toldSaturated = true;
-          toast(`Verstärkungs-Limit erreicht: höchstens ${amplifierLimit(size())}× je Paket. Ein größeres Raster hebt es an.`, 5000);
+          toast(`Verstärkungs-Limit erreicht: höchstens ${sectors.ampLimit()}× je Paket. ${limitHint()}`, 5000);
         }
         continue;
       }
@@ -264,8 +287,10 @@ export function createUI(game) {
         return;
       }
     } else {
-      const cost = nodeCost(game.state, tool);
-      if (!placeNode(game.state, x, y, tool, brushDir, brushMode)) {
+      const reason = sectors.refusal(x, y, tool);
+      if (reason) { deny(x, y, reason); return; }
+      const cost = nodeCost(game.state, tool, sectors.n);
+      if (!placeNode(game.state, x, y, tool, brushDir, brushMode, sectors.n)) {
         deny(x, y, `Zu wenig Credits: ${NODE_TYPES[tool].name} kostet ${formatNumber(cost)} CR.`);
         return;
       }
@@ -279,7 +304,7 @@ export function createUI(game) {
     if (contract?.solved) return;
     const done = inContract()
       ? rotateTestNode(contract.offer, contract.grid, x, y)
-      : rotateNode(game.state, x, y);
+      : rotateNode(game.state, x, y, sectors.n);
     if (!done) return;
     brushDir = nodeAt(x, y).dir;
     changed();
@@ -291,7 +316,7 @@ export function createUI(game) {
     if (isFixed(x, y)) { deny(x, y, 'Dieser Node ist fest vorgegeben.'); return; }
     const done = inContract()
       ? removeTestNode(contract.offer, contract.grid, x, y)
-      : removeNode(game.state, x, y);
+      : removeNode(game.state, x, y, sectors.n);
     if (!done) return;
     if (selected?.x === x && selected?.y === y) selected = null;
     if (panel === 'node') closeSheet();
@@ -303,9 +328,9 @@ export function createUI(game) {
     const node = selectedNode();
     if (!node || inContract()) return;
     const { x, y } = node;
-    const cost = upgradeCost(game.state, node);
+    const cost = upgradeCost(game.state, node, sectors.n);
     if (cost === null) return;
-    if (!upgradeNode(game.state, x, y)) {
+    if (!upgradeNode(game.state, x, y, sectors.n)) {
       deny(x, y, `Zu wenig Credits: Upgrade kostet ${formatNumber(cost)} CR.`);
       return;
     }
@@ -324,7 +349,7 @@ export function createUI(game) {
         toast(`Zu wenig Credits: ${AMPLIFIER_MODES[mode].label} kostet ${formatNumber(AMPLIFIER_MODES[mode].unlockCost)} CR.`);
         return;
       }
-      setMode(game.state, x, y, mode);
+      setMode(game.state, x, y, mode, sectors.n);
     }
     brushMode = mode;
     changed();
@@ -335,6 +360,10 @@ export function createUI(game) {
     // Der gelöste Auftrag ist verbucht; sein Raster bleibt, wie es ist.
     if (contract?.solved) { toast('Auftrag gelöst. Weiter mit „Zur Fabrik“.'); return; }
     const node = nodeAt(x, y);
+    if (!inContract() && !node && cellAt(x, y).classList.contains('is-blocked')) {
+      deny(x, y, 'Dieses Feld ist gesperrt.');
+      return;
+    }
     if (tool === 'erase') {
       if (node) remove(x, y);
       return;
@@ -388,7 +417,7 @@ export function createUI(game) {
           : `Nicht verbunden: Ausgang auf einen Node drehen. ${turnHint}`;
       case 'amplifier':
         if (cellAt(x, y).classList.contains('is-saturated')) {
-          return `Über dem Limit (${amplifierLimit(size())}× je Paket): wirkt hier nicht.`;
+          return `Über dem Limit (${sectors.ampLimit()}× je Paket): wirkt hier nicht.`;
         }
         return `${ampText(node)} je Paket. ${turnHint}`;
       case 'overclocker':
@@ -406,7 +435,7 @@ export function createUI(game) {
     const def = NODE_TYPES[type];
     if (type === 'overclocker') return 'Mehr Ertrag nur neben Source; neben Core wirkungslos.';
     if (type === 'amplifier') {
-      const limit = inContract() ? '' : ` Max. ${amplifierLimit(size())}× je Paket.`;
+      const limit = inContract() ? '' : ` Max. ${sectors.ampLimit()}× je Paket.`;
       return `${def.description}${limit}`;
     }
     return def.description;
@@ -422,16 +451,17 @@ export function createUI(game) {
       const def = NODE_TYPES[node.type];
       title = def.maxLevel > 1 && !inContract() ? `${def.name} · Level ${node.level}` : def.name;
       info = nodeSummary(node);
-      if (!inContract()) cost = upgradeCost(game.state, node);
+      if (!inContract()) cost = upgradeCost(game.state, node, sectors.n);
     } else if (tool === 'erase') {
       title = 'Entfernen';
       info = inContract() ? 'Node antippen, um ihn zu entfernen.' : 'Node antippen: volle Erstattung.';
     } else if (tool) {
       title = `${NODE_TYPES[tool].name} bauen`;
       info = toolSummary(tool);
-    } else if (!inContract() && game.state.grid.nodes.length === 0) {
-      title = 'Los geht’s';
-      info = 'Source setzen, rechts daneben einen Core. Die ersten sind gratis.';
+    } else if (!inContract() && sectors.grid().nodes.length === 0) {
+      title = sectors.n === 1 ? 'Los geht’s' : 'Leerer Sektor';
+      info = sectors.n === 1 ? 'Source setzen, rechts daneben einen Core. Die ersten sind gratis.'
+        : 'Source und Core setzen. Die ersten sind gratis.';
     }
     setText($('context-title'), title);
     setText($('context-info'), info);
@@ -454,7 +484,6 @@ export function createUI(game) {
     setText($('kernels'), formatNumber(state.kernels));
     const n = state.grid.size;
     setText($('grid-size'), `${n}×${n}`);
-    setText($('amp-limit'), String(amplifierLimit(n)));
     const cost = expansionCost(state);
     const expand = $('expand-button');
     expand.disabled = cost === null || n >= GRID.maxSize;
@@ -472,8 +501,8 @@ export function createUI(game) {
       const name = el.dataset.tool;
       el.setAttribute('aria-pressed', String(tool === name));
       if (name === 'erase') continue;
-      el.hidden = inContract() && !contract.offer.allowed.includes(name);
-      const cost = inContract() ? 0 : nodeCost(game.state, name);
+      el.hidden = inContract() ? !contract.offer.allowed.includes(name) : sectors.isBanned(name);
+      const cost = inContract() ? 0 : nodeCost(game.state, name, sectors.n);
       const label = inContract() ? '' : cost === 0 ? 'gratis' : formatNumber(cost);
       setText(el.querySelector('[data-cost]'), label);
       el.classList.toggle('is-unaffordable', !inContract() && game.state.credits < cost);
@@ -609,7 +638,8 @@ export function createUI(game) {
   function confirmReboot() {
     const gain = kernelGain(game.state);
     if (gain <= 0) return;
-    setText($('confirm-text'), `Fabrik, Credits und Raster werden zurückgesetzt. Du erhältst ${formatNumber(gain)} Kernels.`
+    const lost = game.state.sectors.length > 0 ? 'Fabrik, Credits, Raster und alle Sektoren' : 'Fabrik, Credits und Raster';
+    setText($('confirm-text'), `${lost} werden zurückgesetzt. Forschung bleibt. Du erhältst ${formatNumber(gain)} Kernels.`
       + (game.state.casino.chips > 0 ? ' Auch deine Casino-Chips verfallen.' : ''));
     confirmModal.returnValue = '';
     confirmModal.showModal();
@@ -642,7 +672,7 @@ export function createUI(game) {
     const effects = {
       overclocker: OVERCLOCK_TEXT,
       amplifier: inContract() ? 'Im Auftrag gibt es kein Verstärkungs-Limit.'
-        : `In der Fabrik wird jedes Paket höchstens ${amplifierLimit(size())}× verstärkt. Weitere Amplifier lassen es unverändert; ein größeres Raster hebt das Limit an.`,
+        : `Hier wird jedes Paket höchstens ${sectors.ampLimit()}× verstärkt. Weitere Amplifier lassen es unverändert. ${limitHint()}`,
       bus: 'Nimmt nur eine Zuleitung an. Zum Vereinen dient der Merger.',
       splitter: 'Ist nur ein Ausgang verbunden, geht alles dorthin.',
     };
@@ -682,17 +712,17 @@ export function createUI(game) {
     const upgradeButton = $('sheet-upgrade');
     upgradeButton.hidden = inContract() || def.maxLevel <= 1;
     if (!upgradeButton.hidden) {
-      const cost = upgradeCost(state, node);
+      const cost = upgradeCost(state, node, sectors.n);
       setText($('sheet-upgrade-label'), cost === null ? 'Max-Level' : `${formatNumber(cost)} CR`);
       upgradeButton.disabled = cost === null || state.credits < cost;
     }
     setText($('node-remove-label'), inContract() ? 'Entfernen'
-      : `Entfernen (+${formatNumber(refundValue(state, node))} CR)`);
+      : `Entfernen (+${formatNumber(refundValue(state, node, sectors.n))} CR)`);
   }
 
   // --- Sheet und Dialoge ----------------------------------------------------------
 
-  const TITLES = { contracts: 'Aufträge', prestige: 'System-Reboot' };
+  const TITLES = { expand: 'Ausbau', contracts: 'Aufträge', prestige: 'System-Reboot' };
 
   function setTab(name) {
     for (const tab of document.querySelectorAll('.tab')) {
@@ -703,6 +733,7 @@ export function createUI(game) {
 
   function renderPanel() {
     if (panel === 'node') renderNodePanel();
+    else if (panel === 'expand') sectors.renderPanel();
     else if (panel === 'contracts') renderContractsPanel();
     else if (panel === 'prestige') renderPrestigePanel();
   }
@@ -710,7 +741,7 @@ export function createUI(game) {
   function openSheet(name) {
     if (!panel) opener = document.activeElement;
     panel = name;
-    for (const id of ['node', 'contracts', 'prestige']) $(`panel-${id}`).hidden = id !== name;
+    for (const id of ['node', 'expand', 'contracts', 'prestige']) $(`panel-${id}`).hidden = id !== name;
     if (TITLES[name]) setText($('sheet-title'), TITLES[name]);
     sheet.hidden = false;
     backdrop.hidden = false;
@@ -744,6 +775,7 @@ export function createUI(game) {
 
   function refresh() {
     renderHud();
+    sectors.renderBar();       // nach renderHud(): Raster und Limit des Sektors
     renderPalette();
     renderContext();
     renderContractBar();
@@ -793,7 +825,7 @@ export function createUI(game) {
       return;
     }
     changed();
-    toast(`Raster erweitert. Limit jetzt ${amplifierLimit(size())}× je Paket.`);
+    toast(`Raster erweitert. Limit jetzt ${sectors.ampLimit()}× je Paket.`);
   });
 
   $('node-upgrade').addEventListener('click', upgrade);
