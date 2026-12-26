@@ -1,6 +1,6 @@
 // NODEFLOW // INFINITE – Simulations-Engine.
-// Kein DOM-Zugriff. Hauptfabrik und Contract-Test-Grid nutzen dieselbe Klasse
-// `Simulation`; die Fabrik ergänzt nur Boni und Gutschrift.
+// Kein DOM-Zugriff. Hauptfabrik, Sektoren und Contract-Test-Grid nutzen dieselbe
+// Klasse `Simulation`; die Fabrik ergänzt Sektor-Regeln, Boni und Gutschrift.
 //
 // Regeln
 // - Ein Paket fliegt von Zellmitte zu Zellmitte. Erst bei der Ankunft wird die
@@ -23,12 +23,16 @@
 //   const factory = new Factory(state);
 //   const stop = startLoop((dt) => { factory.advance(dt); render(factory.sim); });
 //   nach performPrestige(): factory.reset(nextState)
+//   Sektoren: factory.setActive(n) wechselt die Ansicht; factory.sim ist immer die
+//   Simulation des sichtbaren Sektors. Nur sie läuft live, alle anderen Sektoren
+//   schreiben ihren gemessenen Ertrag gut. Gekaufte Sektoren und Umbauten erkennt
+//   die Engine selbst. Anzeige: factory.sectorRate(n), factory.rulesOf(n).
 //   Contract: new Simulation({ grid: { size, nodes }, sourceRate }) bzw. measureGrid()
 
 import {
   DIR_VECTORS, SIDE, GRID, SIM, ECONOMY, NODE_TYPES, AMPLIFIER_MODES, AMPLIFIER_LIMIT,
 } from './config.js';
-import { earnCredits, getBonuses } from './state.js';
+import { earnCredits, getBonuses, sectorRules } from './state.js';
 
 export const STEP = 1 / SIM.tickRate;
 
@@ -36,6 +40,12 @@ const EPS = 1e-9;
 const MAX_EVENTS = 256;
 const MAX_RUN_SECONDS = 600;
 const WINDOW_STEPS = Math.max(1, Math.round(SIM.incomeWindowSeconds * SIM.tickRate));
+// Messlauf eines Sektors: einschwingen, bis auch der längste Weg gefüllt ist, dann
+// zählen. In 80 s gehen die üblichen Raten (Vielfache von 0,0125/s) glatt auf.
+const WARMUP_STEPS = Math.ceil(SIM.maxPacketHops / SIM.packetSpeed * SIM.tickRate);
+const MEASURE_STEPS = 80 * SIM.tickRate;
+const MEASURE_CHUNK = 40;                // Schritte am Stück
+const MEASURE_BUDGET_MS = 3;             // Rechenzeit für Messläufe je advance()
 const BUS_PRIORITY = ['back', 'left', 'right'];
 
 /** Verstärkungen je Paket in der Hauptfabrik bei Kantenlänge `size`. */
@@ -136,6 +146,9 @@ class RollingRate {
     this.index = (this.index + 1) % WINDOW_STEPS;
   }
 
+  /** Setzt den Durchschnitt, als wäre das ganze Fenster mit dieser Rate gelaufen. */
+  fill(perSecond) { this.buckets.fill(perSecond * STEP); }
+
   // Jedes Mal neu summiert: laufendes Addieren/Abziehen driftet bei großen Werten.
   get perSecond() {
     let sum = 0;
@@ -171,13 +184,16 @@ export class Simulation {
    *   advance()/run() neu und verändert es nie; Änderungen müssen nicht
    *   gemeldet werden.
    * sourceRate: ersetzt NODE_TYPES.source.rate (Contracts).
+   * rateFactor, sourceValue: Faktoren auf Rate und Paketwert aller Sources (Sektoren).
    * amplifierLimit: höchste Zahl Verstärkungen je Paket (Standard: unbegrenzt).
    * recordEvents: false für reine Messläufe.
    */
   constructor({
     grid = null, sourceRate, speedMultiplier = 1, incomeMultiplier = 1,
-    amplifierLimit: ampLimit = Infinity, recordEvents = true,
+    rateFactor = 1, sourceValue = 1, amplifierLimit: ampLimit = Infinity, recordEvents = true,
   } = {}) {
+    this.rateFactor = rateFactor;
+    this.sourceValue = sourceValue;
     this.amplifierLimit = ampLimit;
     this.grid = grid;
     this.sourceRate = positive(sourceRate, NODE_TYPES.source.rate);
@@ -195,7 +211,6 @@ export class Simulation {
     this.accumulator = 0;
     this.nextId = 1;
     this.ticks = 0;
-    this.firstDeliveryTick = null;
     this.totals = { packets: 0, credits: 0, lost: 0, minValue: Infinity, maxValue: 0 };
     this.creditRate = new RollingRate();
     this.packetRate = new RollingRate();
@@ -237,7 +252,6 @@ export class Simulation {
     this.emitPackets();
 
     const { packets, credits } = this.arrived;
-    if (packets > 0) this.firstDeliveryTick ??= this.ticks;
     this.totals.packets += packets;
     this.totals.credits = clampValue(this.totals.credits + credits);
     this.packetRate.push(packets);
@@ -355,7 +369,7 @@ export class Simulation {
 
   sourceRateOf(cell) {
     return (this.sourceRate + cell.def.ratePerLevel * (cell.level - 1))
-      * cell.boost * positive(this.speedMultiplier, 1);
+      * this.rateFactor * cell.boost * positive(this.speedMultiplier, 1);
   }
 
   emitPackets() {
@@ -374,7 +388,7 @@ export class Simulation {
       if (this.packets.length >= SIM.maxPackets) break;
       const count = Math.floor(s.pending + EPS);
       s.pending -= count;
-      const packet = { id: this.nextId++, value: cell.def.value, count, hops: 0, amps: 0, time: 0, seenLo: 0, seenHi: 0 };
+      const packet = { id: this.nextId++, value: cell.def.value * this.sourceValue, count, hops: 0, amps: 0, time: 0, seenLo: 0, seenHi: 0 };
       markVisited(packet, cell.x, cell.y);
       this.launch(packet, cell, cell.links[0]);
       this.packets.push(packet);
@@ -430,40 +444,230 @@ export class Simulation {
 // ---------------------------------------------------------------------------
 // Hauptfabrik
 
-/** Simulation der Hauptfabrik: wendet Boni an, schreibt Credits und incomeRate. */
+/** Regeln eines Sektors. Sektor 1 ist die Hauptfabrik; ihr Limit wächst mit dem Raster. */
+function rulesFor(state, n, grid) {
+  if (n === 1) {
+    return {
+      sourceRate: 1, sourceValue: 1, yieldFactor: 1, banned: [], blocked: [],
+      amplifierLimit: amplifierLimit(grid.size),
+    };
+  }
+  return sectorRules(state, n);
+}
+
+/** Erkennt Umbauten: gleiche Signatur = gleicher Ertrag. */
+const signatureOf = (grid) => `${grid.size}|${grid.nodes.map((n) =>
+  `${n.x},${n.y},${n.type},${n.dir},${n.level},${n.mode ?? ''}`).join(';')}`;
+
+/**
+ * Ein Sektor der Fabrik. `base` ist sein Ertrag in CR/s ohne globale Boni; weil
+ * Tempo und Ertrag linear eingehen, genügt eine Messung je Aufbau.
+ */
+class Sector {
+  constructor(state, n, grid) {
+    this.n = n;
+    this.grid = grid;
+    this.rules = rulesFor(state, n, grid);
+    this.sim = this.createSim(true);
+    this.base = null;            // null = noch unbekannt
+    this.signature = null;       // Aufbau, zu dem `base` genau gemessen ist
+    this.job = null;             // laufender Messlauf
+    this.owed = 0;               // Ertrag-Sekunden (× Boni), solange base unbekannt ist
+  }
+
+  createSim(recordEvents) {
+    const { sourceRate, sourceValue, yieldFactor, amplifierLimit: limit } = this.rules;
+    return new Simulation({
+      grid: this.grid, rateFactor: sourceRate, sourceValue, amplifierLimit: limit,
+      incomeMultiplier: yieldFactor, recordEvents,
+    });
+  }
+
+  get measured() { return this.signature !== null && this.job === null; }
+
+  /** Übernimmt das aktuelle Raster (Sektor 1 kann wachsen). */
+  sync(grid) {
+    this.grid = grid;
+    if (this.n === 1) this.rules.amplifierLimit = amplifierLimit(grid.size);
+    this.sim.grid = grid;
+    this.sim.amplifierLimit = this.rules.amplifierLimit;
+  }
+
+  /** Startet einen Messlauf, falls der Aufbau seit der letzten Messung geändert wurde. */
+  checkLayout() {
+    const signature = signatureOf(this.grid);
+    if (signature === (this.job ? this.job.signature : this.signature)) return;
+    this.job = null;
+    if (signature === this.signature) return;
+    if (new Topology(this.grid).hasSourceToCore()) {
+      this.job = { signature, sim: this.createSim(false), steps: 0, before: 0 };
+    } else {
+      this.base = 0;             // kein Weg zum Core: Messung unnötig
+      this.signature = signature;
+      this.sim.reset();
+    }
+  }
+
+  /** Rechnet ein Stück des Messlaufs. */
+  measureChunk() {
+    const { job } = this;
+    const target = job.steps < WARMUP_STEPS ? WARMUP_STEPS : WARMUP_STEPS + MEASURE_STEPS;
+    const steps = Math.min(MEASURE_CHUNK, target - job.steps);
+    const earned = job.sim.runSteps(steps);
+    if (job.steps >= WARMUP_STEPS) job.before += earned;
+    job.steps += steps;
+    if (job.steps < WARMUP_STEPS + MEASURE_STEPS) return;
+
+    this.base = clampValue(job.before / (MEASURE_STEPS * STEP));
+    this.signature = job.signature;
+    // Der Messlauf ist eingeschwungen: Beim Öffnen des Sektors fließt es sofort.
+    this.sim = job.sim;
+    this.sim.recordEvents = true;
+    this.job = null;
+  }
+
+  finishMeasuring() {
+    this.checkLayout();
+    while (this.job) this.measureChunk();
+  }
+}
+
+/** Alle Sektoren: wendet Regeln und Boni an, schreibt Credits und incomeRate. */
 export class Factory {
   constructor(state) { this.reset(state); }
 
   /** Nach Laden oder performPrestige() mit dem neuen Zustand aufrufen. */
   reset(state) {
     this.state = state;
-    this.sim = new Simulation({ grid: state.grid });
-    this.savedRate = state.stats.incomeRate;
+    this.sectors = new Map();
+    this.active = 1;
+    this.nextCheck = 0;
+    this.savedRest = 0;
+    this.syncSectors();
+    // Den sichtbaren Sektor sofort messen, die übrigen nach und nach in advance().
+    // Bis dahin steht für sie der Rest der gespeicherten Rate.
+    const saved = state.stats.incomeRate;
+    this.setActive(1);
+    this.savedRest = Math.max(0, saved - this.sectorRate(1));
+  }
+
+  /** Simulation des sichtbaren Sektors. */
+  get sim() { return this.sectors.get(this.active).sim; }
+
+  /** Regeln von Sektor n wie von sectorRules(), für Sektor 1 entsprechend; sonst null. */
+  rulesOf(n = this.active) { return this.sectors.get(n)?.rules ?? null; }
+
+  /** Ertrag von Sektor n in CR/s mit allen Boni; null, solange er noch gemessen wird. */
+  sectorRate(n) {
+    const sector = this.sectors.get(n);
+    if (!sector) return 0;
+    if (n === this.active) {
+      return sector.sim.topology.hasSourceToCore() ? sector.sim.creditsPerSecond : 0;
+    }
+    return sector.base === null ? null : clampValue(sector.base * this.boost());
+  }
+
+  /** Macht Sektor n sichtbar. false, wenn er nicht freigeschaltet ist. */
+  setActive(n) {
+    this.syncSectors();
+    const next = this.sectors.get(n);
+    if (!next) return false;
+    const previous = this.sectors.get(this.active);
+    if (previous !== next) {
+      // Bis zur neuen Messung gilt nach einem Umbau der zuletzt beobachtete Ertrag.
+      const rate = this.sectorRate(this.active);
+      previous.checkLayout();
+      if (previous.job) previous.base = clampValue(rate / this.boost());
+    }
+    this.active = n;
+
+    if (next.base === null) next.finishMeasuring();
+    this.payOwed(next);
+    next.job = null;             // ab jetzt zählt die laufende Simulation
+    const { sim } = next;
+    sim.accumulator = 0;
+    sim.drainEvents();
+    sim.runSteps(0);             // liest das aktuelle Raster ein
+    sim.creditRate.fill(clampValue(next.base * this.boost()));
+    return true;
+  }
+
+  /** Globale Boni als ein Faktor: Tempo erhöht Paketrate, Ertrag den Paketwert. */
+  boost() {
+    const { speedMultiplier, incomeMultiplier } = getBonuses(this.state);
+    return clampValue(speedMultiplier * incomeMultiplier);
+  }
+
+  syncSectors() {
+    const grids = [[1, this.state.grid], ...(this.state.sectors ?? []).map((s) => [s.n, s])];
+    const known = new Set(grids.map(([n]) => n));
+    for (const n of this.sectors.keys()) if (!known.has(n)) this.sectors.delete(n);
+    for (const [n, grid] of grids) {
+      if (!this.sectors.has(n)) this.sectors.set(n, new Sector(this.state, n, grid));
+      this.sectors.get(n).sync(grid);
+    }
+    if (!this.sectors.has(this.active)) {
+      this.active = 1;
+      this.setActive(1);
+    }
   }
 
   advance(dt) {
+    this.syncSectors();
     const { state, sim } = this;
     const { speedMultiplier, incomeMultiplier } = getBonuses(state);
-    sim.grid = state.grid;
     sim.speedMultiplier = speedMultiplier;
-    sim.incomeMultiplier = incomeMultiplier;
-    sim.amplifierLimit = amplifierLimit(state.grid.size);
-    const earned = sim.advance(dt);
+    sim.incomeMultiplier = clampValue(incomeMultiplier * this.rulesOf().yieldFactor);
+    let earned = sim.advance(dt);
+
+    this.measureInBackground();
+    const time = Math.min(SIM.maxFrameDt, positive(dt, 0));
+    const boost = this.boost();
+    let rate = this.sectorRate(this.active);
+    let others = 0;
+    let unknown = false;
+    for (const sector of this.sectors.values()) {
+      if (sector.n === this.active) continue;
+      if (sector.base === null) {
+        sector.owed += time * boost;
+        unknown = true;
+        continue;
+      }
+      const perSecond = clampValue(sector.base * boost);
+      others = clampValue(others + perSecond);
+      earned = clampValue(earned + perSecond * time);
+    }
     earnCredits(state, earned);
 
-    // Nach dem Laden sind die Leitungen leer. Bis das Messfenster einmal voll
-    // ist, gilt der gespeicherte Wert; sonst kostet kurzes Öffnen Offline-Ertrag.
-    // Eine abgebaute oder unterbrochene Fabrik verliert ihn sofort.
-    const live = sim.creditsPerSecond;
-    if (this.savedRate > 0 && (this.isWarmedUp() || !sim.topology.hasSourceToCore())) this.savedRate = 0;
-    state.stats.incomeRate = Math.max(this.savedRate, live);
+    if (!unknown) this.savedRest = 0;
+    rate = clampValue(rate + Math.max(others, this.savedRest));
+    state.stats.incomeRate = rate;
     return earned;
   }
 
-  isWarmedUp() {
-    const { ticks, firstDeliveryTick } = this.sim;
-    const longestFlight = Math.ceil(SIM.maxPacketHops / SIM.packetSpeed * SIM.tickRate);
-    return ticks - (firstDeliveryTick ?? longestFlight) >= WINDOW_STEPS;
+  /** Misst geänderte Sektoren außerhalb der Ansicht, ohne den Frame zu blockieren. */
+  measureInBackground() {
+    const hidden = [...this.sectors.values()].filter((s) => s.n !== this.active);
+    if (hidden.length === 0) return;
+    this.nextCheck = (this.nextCheck + 1) % hidden.length;
+    hidden[this.nextCheck].checkLayout();
+
+    const end = performance.now() + MEASURE_BUDGET_MS;
+    for (const sector of hidden) {
+      if (sector.base === null && !sector.job) sector.checkLayout();
+      while (sector.job) {
+        sector.measureChunk();
+        if (sector.job && performance.now() >= end) return;
+      }
+      this.payOwed(sector);
+    }
+  }
+
+  /** Schreibt nach, was ein Sektor bis zum Ende seiner ersten Messung verdient hat. */
+  payOwed(sector) {
+    if (sector.base === null || sector.owed === 0) return;
+    earnCredits(this.state, clampValue(sector.base * sector.owed));
+    sector.owed = 0;
   }
 }
 
