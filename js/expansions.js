@@ -2,7 +2,9 @@
 // Nur reine Funktionen: kein DOM, kein Spielzustand, keine Änderung an Daten.
 //
 // Nutzung
-//   sectorSpec(n)          Regeln und Preise von Sektor n (n >= 2), deterministisch
+//   sectorSpec(n, ids)     Regeln und Preise von Sektor n (n >= 2), deterministisch.
+//                          ids: beim Kauf gespeicherte Module; gekaufte Sektoren
+//                          über sectorRules() aus state.js abfragen.
 //   researchCost(id, lvl)  Preis der nächsten Stufe oder null (Deckel erreicht)
 //   researchBonuses(lvls)  { incomeMultiplier, speedMultiplier, offlineCapSeconds }
 //   kernelTotal(lifetime)  insgesamt verdiente Kernels
@@ -82,9 +84,16 @@ function strength({ freeCells, sourceRate, sourceValue, amplifierLimit, banned }
     * (banned.includes('merger') ? ref.noMerger : 1);
 }
 
-export function sectorSpec(n) {
+/** Module zu gespeicherten ids, oder null wenn die Liste nicht (mehr) passt. */
+function modulesById(ids) {
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 2) return null;
+  const modules = ids.map((id) => SECTOR_MODULES.find((m) => m.id === id));
+  return modules.every(Boolean) && new Set(ids).size === ids.length ? modules : null;
+}
+
+export function sectorSpec(n, ids) {
   if (!Number.isInteger(n) || n < 2) return null;
-  const modules = modulesOf(n);
+  const modules = modulesById(ids) ?? modulesOf(n);
   const size = Math.max(...modules.map((m) => m.size));
   const product = (key) => modules.reduce((v, m) => v * (m[key] ?? 1), 1);
   const limits = modules.filter((m) => m.ampLimit !== undefined).map((m) => m.ampLimit);

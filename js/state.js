@@ -32,7 +32,7 @@ export function createDefaultState(now = Date.now()) {
     credits: ECONOMY.startCredits,
     grid: { size: GRID.startSize, nodes: [] },   // nodes: {x, y, type, dir, level, mode?}
     unlockedModes: ['x2'],
-    sectors: [],                                 // ab Sektor 2: {n, size, nodes}
+    sectors: [],                                 // ab Sektor 2: {n, modules, size, nodes}
     research: Object.fromEntries(Object.keys(RESEARCH).map((k) => [k, 0])),
     kernels: 0,                                  // ausgebbar
     meta: Object.fromEntries(Object.keys(META_UPGRADES).map((k) => [k, 0])),
@@ -85,11 +85,21 @@ function sanitizeNodes(raw, size, unlockedModes) {
 }
 
 const specs = new Map();
-/** sectorSpec(n) mit Zwischenspeicher, weil die UI Preise je Frame abfragt. */
-function specOf(n) {
-  if (!specs.has(n)) specs.set(n, sectorSpec(n));
-  return specs.get(n);
+/** sectorSpec() mit Zwischenspeicher, weil die UI Preise je Frame abfragt. */
+function specOf(n, ids) {
+  const key = `${n}:${Array.isArray(ids) ? ids.join() : ''}`;
+  if (!specs.has(key)) specs.set(key, sectorSpec(n, ids));
+  return specs.get(key);
 }
+
+const moduleIds = (spec) => spec.modules.map((m) => m.id);
+
+/**
+ * Regeln von Sektor n. Für gekaufte Sektoren gelten die beim Kauf gespeicherten
+ * Module, damit neue Einträge in SECTOR_MODULES nichts Gebautes verändern.
+ */
+export const sectorRules = (state, n) =>
+  specOf(n, state.sectors.find((s) => s.n === n)?.modules);
 
 const isBlocked = (spec, x, y) => spec.blocked.some((c) => c.x === x && c.y === y);
 
@@ -102,11 +112,12 @@ function sanitizeSectors(state, raw) {
   for (let n = 2; n <= MAX_SECTORS; n++) {
     const entry = raw.find((s) => isObject(s) && s.n === n);
     if (!entry) return;
-    const spec = specOf(n);
+    const spec = specOf(n, Array.isArray(entry.modules) && entry.modules.length <= 2
+      && entry.modules.every((id) => typeof id === 'string') ? entry.modules : undefined);
     const known = sanitizeNodes(entry.nodes, GRID.maxSize, state.unlockedModes);
     const fits = (node) => node.x < spec.size && node.y < spec.size
       && !isBlocked(spec, node.x, node.y) && !spec.banned.includes(node.type);
-    const sector = { n, size: spec.size, nodes: known.filter(fits) };
+    const sector = { n, modules: moduleIds(spec), size: spec.size, nodes: known.filter(fits) };
     state.sectors.push(sector);
 
     const owned = {};
@@ -347,7 +358,7 @@ export function canBuild(state, x, y, type, n = 1) {
   if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
   if (x < 0 || y < 0 || x >= grid.size || y >= grid.size) return false;
   if (n === 1) return true;
-  const spec = specOf(n);
+  const spec = sectorRules(state, n);
   return !isBlocked(spec, x, y) && !spec.banned.includes(type);
 }
 
@@ -423,7 +434,7 @@ export function nextSector(state) {
 export function buySector(state) {
   const spec = nextSector(state);
   if (!spec || !spend(state, spec.unlockCost)) return false;
-  state.sectors.push({ n: spec.n, size: spec.size, nodes: [] });
+  state.sectors.push({ n: spec.n, modules: moduleIds(spec), size: spec.size, nodes: [] });
   return true;
 }
 
