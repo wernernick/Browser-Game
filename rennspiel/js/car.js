@@ -14,18 +14,20 @@ import { ROAD, locate, pointAt, wrapAngle } from './track.js';
 export const STEP = 1 / 120;
 
 export const HANDLING = {
-  topSpeed: 62, turboSpeed: 80,             // m/s
-  accel: 17, turboAccel: 24, brake: 30, driftDrag: 4,
+  topSpeed: 62, turboSpeed: 84,             // m/s
+  accel: 17, turboAccel: 42, brake: 30, driftDrag: 3,
   turnSlow: 1.7, turnFast: 0.6,             // Drehung in rad/s bei wenig und viel Tempo, mit Lenkhilfe
   steerIn: 3.2, steerOut: 6.5,              // wie schnell die Lenkung einschlägt und zurückgeht (je s)
   steerCurve: 1.25,                          // über 1: beginnt sanft, kurzes Tippen wirkt nur wenig
   settle: 8,                                // wie schnell das Auto der Lenkung folgt
   driftTurn: 1.45,
-  grip: 8, driftGrip: 1.9,                  // wie schnell das Auto wieder dorthin rollt, wohin es zeigt
+  grip: 8, driftGrip: 2.6,                  // wie schnell das Auto wieder dorthin rollt, wohin es zeigt
   maxSlip: 0.75,
   curveHelp: 0.3,                           // Anteil der Kurve, den die Lenkhilfe übernimmt
   straighten: 1.2,                          // Lenkhilfe: ohne Lenken dreht sich das Auto sanft zur Straße
-  turboUse: 0.3, turboFill: 0.55, turboIdle: 0.02,
+  turboUse: 0.3, turboFill: 1.6, turboIdle: 0.02,
+  // Ab dieser Krümmung (1/Radius) und Schräglage lädt ein Drift voll; anderswo bremst er stärker
+  driftCurve: 0.01, driftSlip: 0.18, driftWaste: 45,
   scrapeDrag: 15, scrapeSpeed: 24,          // an der Planke schleifen bremst bis auf dieses Tempo
   draftSpeed: 0.06, draftAccel: 5,          // voller Windschatten: mehr Höchsttempo und Zug
 };
@@ -80,6 +82,10 @@ export function placeCar(track, car, s = car.s, side = 0, speed = 0) {
   Object.assign(car, locate(track, car.x, car.z));
 }
 
+/** Wie viel ein Drift bringt (0 bis 1): voll in engen Kurven und in Richtung der Kurve, sonst nichts. */
+const driftGain = (curve, car) => clamp((-Math.sign(curve) * car.slip) / H.driftSlip, 0, 1)
+  * clamp((2 * Math.abs(curve)) / H.driftCurve - 1, 0, 1);
+
 /**
  * Ein Rechenschritt. slip ist der Winkel zwischen Nase und Fahrtrichtung. true, wenn dabei
  * eine Runde voll wurde; lastLap ist dann auf Bruchteile des Schritts genau.
@@ -101,8 +107,9 @@ export function stepCar(track, car, input) {
   car.drifting = key && car.speed > 16 && sliding;
   car.braking = input.brake === true || (key && !car.drifting && (wish === 0 || car.speed > 12));
   car.boosting = input.turbo === true && car.turbo > 0 && !car.braking;
+  const gain = car.drifting ? driftGain(road.curve, car) : 0;
   car.turbo = clamp(car.turbo + dt * (car.boosting ? -H.turboUse
-    : H.turboIdle + (car.drifting ? setup.fill * Math.abs(car.slip) : 0)), 0, 1);
+    : H.turboIdle + (car.drifting ? setup.fill * gain : 0)), 0, 1);
 
   // Tempo
   const before = car.speed;
@@ -115,7 +122,7 @@ export function stepCar(track, car, input) {
     car.speed += gas * (power * (1 - (car.speed / top) ** 2) + 0.2) * dt;
   } else car.speed -= 9 * dt;
   car.speed -= road.slope * Math.cos(heading) * 6 * dt;
-  car.speed -= Math.abs(car.slip) * (car.drifting ? H.driftDrag : 9) * dt;
+  car.speed -= Math.abs(car.slip) * (car.drifting ? H.driftDrag + H.driftWaste * (1 - gain) : 9) * dt;
 
   // Drehen
   const roll = Math.min(1, car.speed / 8);

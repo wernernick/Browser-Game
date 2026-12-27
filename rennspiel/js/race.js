@@ -45,7 +45,7 @@ const BAND = { reach: 160, most: 0.025 };   // Gummiband: höchstens 2,5 % mehr 
 const STUCK_TIME = 3;
 const WRONG_ANGLE = 1.9;
 // Draufgänger sind auf der Linie schneller, das gleicht drop aus; form ist die Tagesform
-const EVEN = { from: 1.0125, drop: 0.025, form: 0.012 };
+const EVEN = { from: 1.022, drop: 0.042, form: 0.012 };
 const POSE = ['x', 'y', 'z', 'speed', 'slip', 'steer', 'wheel'];
 const MAX_EVENTS = 256;
 

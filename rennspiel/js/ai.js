@@ -42,7 +42,7 @@ export function createLine(track) {
   return { side, curve };
 }
 
-export const createMind = (style, number = 0) => ({ style, number, shift: 0, pass: 0, calm: 0, burning: false });
+export const createMind = (style, number = 0) => ({ style, number, shift: 0, pass: 0, calm: 0, burning: false, sliding: 0, rest: 0 });
 
 const indexAt = (track, s) => Math.floor((((s / track.length) % 1) + 1) % 1 * track.count) % track.count;
 
@@ -57,14 +57,14 @@ export function driveCar(track, line, car, mind, others, time) {
   const { style } = mind;
   const input = { steer: 0, drift: false, turbo: false, brake: false, gas: 1 };
 
-  // Bremsen, bevor die Kurve zu eng wird. Vorsichtige Fahrer lassen mehr Luft und driften weniger.
+  // Bremsen, bevor die Kurve zu eng wird. Vorsichtige Fahrer lassen mehr Luft.
   const drift = 0.92 + 0.12 * style;
   let straight = true;
   for (let d = 0; d <= 100; d += 6) {
     const curve = line.curve[indexAt(track, car.s + d)];
     const limit = cornerSpeed(setup, curve, drift);
     if (speed > Math.sqrt(limit * limit + 2 * H.brake * 0.7 * Math.max(0, d - 4))) input.brake = true;
-    if (d < 20 + speed * 1.1 && cornerSpeed(setup, curve, 0.9) < setup.boost) straight = false;
+    if (d < 20 + speed * 0.5 && cornerSpeed(setup, curve, 1.3) < setup.boost) straight = false;
   }
 
   // Verkehr: vorbei, wo Platz ist, sonst dahinter bleiben
@@ -95,15 +95,30 @@ export function driveCar(track, line, car, mind, others, time) {
   }
   mind.shift += clamp(mind.pass + shove * 0.8 - mind.shift, -5 / 120, 5 / 120);
 
+  // Driften: kurz vor einer engen Kurve hinein, an ihrem Ende wieder hinaus. Das lädt Turbo.
+  // Draufgänger driften auch in weiteren Kurven.
+  const bend = pointAt(track, car.s + speed * 0.7).curve;
+  const tight = 0.013 - 0.004 * style;
+  // Danach rollt das Auto dorthin, wohin die Nase zeigt: aufhören, bevor sie zu weit nach innen dreht
+  const nose = mind.sliding * wrapAngle(car.dir - pointAt(track, car.s + speed * 0.5).dir);
+  mind.rest = Math.max(0, mind.rest - 1 / 120);
+  if (mind.sliding !== 0) {
+    if (Math.sign(bend) !== mind.sliding || Math.abs(bend) < tight * 0.3 || input.brake || nose > 0) {
+      mind.sliding = 0;
+      mind.rest = 0.4;
+    }
+  } else if (Math.abs(bend) > tight && speed > 24 && !input.brake && mind.rest === 0) mind.sliding = Math.sign(bend);
+
   // Lenken: auf einen Punkt voraus zielen. Jeder fährt seine Linie etwas anders.
   const ahead = 9 + speed * 0.36;
   const own = (0.75 + 0.15 * style) * line.side[indexAt(track, car.s + ahead)] + 0.7 * Math.sin(time * 0.31 + mind.number * 2.1);
-  const target = pointAt(track, car.s + ahead, clamp(own + mind.shift, -ROOM, ROOM));
+  const target = pointAt(track, car.s + ahead, clamp(own + mind.shift + mind.sliding, -ROOM, ROOM));
   const angle = wrapAngle(Math.atan2(target.x - car.x, target.z - car.z) - car.dir - car.slip * 0.5);
   const help = pointAt(track, car.s).curve * speed * setup.curveHelp;
   const wanted = ((2 * speed * Math.sin(angle)) / ahead - help) / (agility(setup, speed) * Math.min(1, Math.max(0.1, speed / 8)));
   input.steer = -Math.sign(wanted) * Math.min(1, Math.abs(wanted) ** (1 / H.steerCurve));
-  input.drift = !input.brake && Math.abs(wanted) > 1.2 && speed > 24;
+  input.drift = !input.brake && speed > 24 && (Math.abs(wanted) > 1.2
+    || (mind.sliding !== 0 && Math.sign(input.steer) === -mind.sliding && Math.abs(input.steer) > 0.25));
 
   // Turbo auf der Geraden; einmal gezündet, brennt er eine Weile
   if (car.turbo < 0.03 || !straight) mind.burning = false;

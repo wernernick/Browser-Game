@@ -114,10 +114,16 @@ Aufrufe und alle Ereignisse mit ihren Feldern stehen am Kopf von `race.js`.
 - Stellschrauben: `HANDLING` (car.js); `EVEN` in race.js gleicht die Fahrstile an und enthält die
   Tagesform (je Rennen fest, höchstens ±1,2 %); `BAND` ist das Gummiband (höchstens 2,5 %);
   `drift` und der Abstand zum Rand in ai.js bestimmen, wie sauber die Gegner fahren.
+- Driften und Turbo, Teststrecke, Werte 1,0, derselbe Testfahrer: ohne beide Tasten 45,5 s, nur
+  Turbo 44,7 s, Drift in engen Kurven und Turbo 43,1 bis 43,9 s. Dauerndes Driften ist langsamer
+  als gezieltes. Ein Drift lädt nur in Kurven unter etwa 200 m Radius und in deren Richtung, voll
+  ab 100 m; sonst bremst er. Eine enge Kurve füllt meist ein Viertel bis die Hälfte des Balkens.
+  Jede Strecke braucht deshalb einige enge Kurven und danach eine Gerade.
 - `strength` wirkt auf alle vier Werte der Gegner, `DIFFICULTIES.speed` nur auf ihr Höchsttempo.
-  Schon „Leicht“ verlangt einen ordentlichen Fahrer: ein Testfahrer mit 0,2 s Verzögerung und
-  reinen Tastendrücken fuhr dort im Pulk mit, auf „Normal“ und „Schwer“ wurde er deutlich Letzter.
-  Fahren echte Spieler eher so, zuerst `speed` für „Leicht“ und „Normal“ senken.
+- **„Normal“ muss leichter werden** (0,95 ist zu schwer, auch für gute Fahrer). Ziel: Ein mittlerer
+  Fahrer wird dort meist Dritter bis Fünfter. Ein Testfahrer mit 0,2 s Verzögerung und reinen
+  Tastendrücken wurde gegen Stärke 0,96 bei `speed` 0,95 immer Achter, bei 0,86 Zweiter bis
+  Sechster, bei 0,80 immer Erster. „Leicht“ (0,88) muss entsprechend mit nach unten.
 
 **Für Paket 4 (Bild, Ton)**
 - Immer mit `shownCar(run, i)` und `shownGhost(run)` zeichnen, nicht mit `run.cars[i]`: Gerechnet
