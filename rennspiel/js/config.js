@@ -1,17 +1,17 @@
 // Rennspiel – Definitionen und Grundwerte. Nur Daten: kein DOM, keine Imports.
 // Das Fahrgefühl steht in HANDLING (car.js); hier stehen nur Faktoren darauf (1 = unverändert).
-// Preise und Preisgelder sind Startwerte, Paket 3 stimmt sie ab. ids nie umbenennen (Spielstand).
+// ids nie umbenennen (Spielstand).
 
 const freeze = (value) => {
   if (value && typeof value === 'object') Object.values(value).forEach(freeze);
   return Object.freeze(value);
 };
 
-/** Gegner: speed = Tempo im Vergleich zu sauberem Fahren mit einem gleich starken Auto. */
+/** Gegner: speed = Tempo des besten im Vergleich zu sauberem Fahren mit einem gleich starken Auto. */
 export const DIFFICULTIES = freeze({
   easy:   { name: 'Leicht', speed: 0.88, prize: 0.8 },
-  normal: { name: 'Normal', speed: 0.95, prize: 1 },
-  hard:   { name: 'Schwer', speed: 1, prize: 1.3 },
+  normal: { name: 'Normal', speed: 0.935, prize: 1 },
+  hard:   { name: 'Schwer', speed: 0.99, prize: 1.3 },
 });
 
 /** Wie schnell die Lenkung einschlägt (Faktor auf HANDLING.steerIn). */
@@ -36,33 +36,34 @@ export const REGIONS = freeze({
 /**
  * Strecken; den Verlauf liefert tracks.js unter derselben id. rev bei jeder Änderung
  * am Verlauf erhöhen: alte Bestzeiten und Geister dieser Strecke entfallen dann.
+ * pace: Faktor auf das Tempo der Gegner, damit jede Strecke etwa gleich schwer ist (ohne: 1).
  */
 export const TRACKS = freeze({
   kai:      { name: 'Kairunde', region: 'harbour', light: 'evening', rev: 1 },   // aus dem Prototyp
   docks:    { name: 'Containerhof', region: 'harbour', light: 'night', rev: 1 },
   altstadt: { name: 'Altstadtring', region: 'city', light: 'rain', rev: 1 },
   neon:     { name: 'Lichterallee', region: 'city', light: 'night', rev: 1 },
-  tangente: { name: 'Westtangente', region: 'highway', light: 'evening', rev: 1 },
-  klippe:   { name: 'Klippenstraße', region: 'coast', light: 'evening', rev: 1 },
+  tangente: { name: 'Westtangente', region: 'highway', light: 'evening', rev: 1, pace: 1.03 },
+  klippe:   { name: 'Klippenstraße', region: 'coast', light: 'evening', rev: 1, pace: 0.985 },
 });
 
 /** Autos, selbst entworfen. top, accel, grip, turbo: Faktoren auf HANDLING. */
 export const CARS = freeze({
   falter:   { name: 'Falter', text: 'Klein und gutmütig, ideal zum Anfangen.', price: 0, top: 0.9, accel: 0.95, grip: 1, turbo: 0.95 },
-  dachs:    { name: 'Dachs', text: 'Schwerer Kombi, der gut aus Kurven zieht.', price: 9000, top: 0.93, accel: 1.05, grip: 1, turbo: 0.95 },
-  kiebitz:  { name: 'Kiebitz', text: 'Leichter Flitzer für enge Strecken.', price: 18000, top: 0.95, accel: 1.02, grip: 1.12, turbo: 1 },
-  otter:    { name: 'Otter', text: 'Rutscht willig und lädt den Turbo schnell.', price: 32000, top: 0.99, accel: 1.05, grip: 1, turbo: 1.18 },
-  bussard:  { name: 'Bussard', text: 'Gemacht für lange Geraden.', price: 55000, top: 1.07, accel: 1.06, grip: 1.02, turbo: 1.05 },
-  nordwind: { name: 'Nordwind', text: 'Das schnellste Auto der Stadt.', price: 90000, top: 1.1, accel: 1.15, grip: 1.1, turbo: 1.1 },
+  dachs:    { name: 'Dachs', text: 'Schwerer Kombi, der gut aus Kurven zieht.', price: 7000, top: 0.93, accel: 1.05, grip: 1, turbo: 0.95 },
+  kiebitz:  { name: 'Kiebitz', text: 'Leichter Flitzer für enge Strecken.', price: 14000, top: 0.95, accel: 1.02, grip: 1.12, turbo: 1 },
+  otter:    { name: 'Otter', text: 'Rutscht willig und lädt den Turbo schnell.', price: 22000, top: 0.99, accel: 1.05, grip: 1, turbo: 1.18 },
+  bussard:  { name: 'Bussard', text: 'Gemacht für lange Geraden.', price: 30000, top: 1.07, accel: 1.06, grip: 1.02, turbo: 1.05 },
+  nordwind: { name: 'Nordwind', text: 'Das schnellste Auto der Stadt.', price: 50000, top: 1.1, accel: 1.15, grip: 1.1, turbo: 1.1 },
 });
 export const FIRST_CAR = 'falter';
 
 /** Tuning je Auto. gain: Zuwachs je Stufe auf den genannten Faktor. */
 export const UPGRADES = freeze({
-  engine: { name: 'Motor', stat: 'accel', gain: 0.03 },
-  gears:  { name: 'Getriebe', stat: 'top', gain: 0.02 },
-  tires:  { name: 'Reifen', stat: 'grip', gain: 0.03 },
-  turbo:  { name: 'Turbo', stat: 'turbo', gain: 0.05 },
+  engine: { name: 'Motor', stat: 'accel', gain: 0.02 },
+  gears:  { name: 'Getriebe', stat: 'top', gain: 0.013 },
+  tires:  { name: 'Reifen', stat: 'grip', gain: 0.02 },
+  turbo:  { name: 'Turbo', stat: 'turbo', gain: 0.035 },
 });
 /** Preis der Stufen 1 bis 3: fester Teil plus Anteil am Autopreis. */
 export const UPGRADE_PRICES = freeze([
@@ -96,19 +97,19 @@ export const DRIVERS = freeze({
  * strength: Stärke der Gegnerautos (gleicher Maßstab wie carStrength in state.js).
  */
 export const CUPS = freeze({
-  hafen:  { name: 'Hafenpokal', strength: 0.96, prize: 1000, bonus: 3000,
+  hafen:  { name: 'Hafenpokal', strength: 0.92, prize: 1400, bonus: 3000,
     races: [{ track: 'kai', laps: 2 }, { track: 'docks', laps: 3 }, { track: 'kai', laps: 3, light: 'night' }] },
-  stadt:  { name: 'Stadtpokal', strength: 1.02, prize: 1800, bonus: 6000,
+  stadt:  { name: 'Stadtpokal', strength: 0.94, prize: 2200, bonus: 6000,
     races: [{ track: 'altstadt', laps: 3 }, { track: 'neon', laps: 3 }, { track: 'docks', laps: 3, light: 'rain' }] },
-  kueste: { name: 'Küstenpokal', strength: 1.08, prize: 3000, bonus: 10000,
+  kueste: { name: 'Küstenpokal', strength: 0.99, prize: 3200, bonus: 10000,
     races: [{ track: 'tangente', laps: 3 }, { track: 'klippe', laps: 3 }, { track: 'altstadt', laps: 3, light: 'evening' }, { track: 'klippe', laps: 3, light: 'rain' }] },
-  nacht:  { name: 'Großer Nachtpreis', strength: 1.16, prize: 5000, bonus: 20000,
+  nacht:  { name: 'Großer Nachtpreis', strength: 1.06, prize: 4500, bonus: 16000,
     races: [{ track: 'neon', laps: 3 }, { track: 'tangente', laps: 3, light: 'night' }, { track: 'kai', laps: 3, light: 'rain' }, { track: 'klippe', laps: 3, light: 'night' }] },
 });
 
 export const RACING = freeze({
   cupPoints: [10, 8, 6, 5, 4, 3, 2, 1],                       // je Rennen, nach Platz
-  prizeByPlace: [1, 0.75, 0.6, 0.45, 0.35, 0.3, 0.25, 0.2],   // Anteil am Preisgeld
+  prizeByPlace: [1, 0.8, 0.65, 0.55, 0.45, 0.38, 0.32, 0.26],   // Anteil am Preisgeld
   podium: 3,
   singlePrize: 900,          // Einzelrennen über defaultLaps, mal carStrength; mehr Runden zahlen anteilig mehr
   minLaps: 1, defaultLaps: 3, maxLaps: 5,

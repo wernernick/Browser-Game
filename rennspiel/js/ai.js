@@ -2,7 +2,8 @@
 // bekommen nur eine Eingabe: { steer, drift, turbo, brake, gas }. Kein Zufall.
 //
 //   const line = createLine(track)                 einmal je Strecke: die Ideallinie
-//   const mind = createMind(style, number)         style 0 vorsichtig … 1 draufgängerisch
+//   const mind = createMind(style, number, pace)   style 0 vorsichtig … 1 draufgängerisch;
+//                                                  pace 1 = so schnell es geht, darunter gemächlicher
 //   driveCar(track, line, car, mind, others, time)  → Eingabe für diesen Rechenschritt
 
 import { HANDLING as H, agility } from './car.js';
@@ -10,6 +11,7 @@ import { ROAD, pointAt, wayBetween, wrapAngle } from './track.js';
 
 const EDGE = 6.2;                  // so weit außen verläuft die Ideallinie höchstens
 const ROOM = ROAD.limit - 0.7;     // so weit außen fahren Gegner beim Überholen
+const CARE = 3;                    // wie viel stärker ein gemächlicher Gegner in Kurven nachlässt als auf Geraden
 const LANE = 2.7;                  // seitlicher Abstand beim Vorbeifahren
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
@@ -22,13 +24,14 @@ export function createLine(track) {
     const p = samples[i];
     return [p.x + Math.cos(p.dir) * side[i], p.z - Math.sin(p.dir) * side[i]];
   };
-  for (const [reach, rounds] of [[20, 70], [10, 50], [5, 40]]) {
+  for (const [reach, rounds] of [[20, 120], [10, 60], [5, 40]]) {
     for (let round = 0; round < rounds; round++) {
       for (let i = 0; i < count; i++) {
-        const [a, b, p] = [place(at(i - reach)), place(at(i + reach)), samples[i]];
-        // Näher an die Mitte der Nachbarn rücken macht die Kurve weiter
-        const aim = ((a[0] + b[0]) / 2 - p.x) * Math.cos(p.dir) - ((a[1] + b[1]) / 2 - p.z) * Math.sin(p.dir);
-        side[i] = clamp(side[i] + (aim - side[i]) * 0.5, -EDGE, EDGE);
+        const [a, b, c, d, p] = [place(at(i - 2 * reach)), place(at(i - reach)), place(at(i + reach)), place(at(i + 2 * reach)), samples[i]];
+        // So biegt sich die Linie am wenigsten: außen hinein, innen vorbei, außen hinaus
+        const middle = (k) => (4 * (b[k] + c[k]) - a[k] - d[k]) / 6;
+        const aim = (middle(0) - p.x) * Math.cos(p.dir) - (middle(1) - p.z) * Math.sin(p.dir);
+        side[i] = clamp(side[i] + (aim - side[i]) * 0.6, -EDGE, EDGE);
       }
     }
   }
@@ -42,7 +45,7 @@ export function createLine(track) {
   return { side, curve };
 }
 
-export const createMind = (style, number = 0) => ({ style, number, shift: 0, pass: 0, calm: 0, burning: false, sliding: 0, rest: 0 });
+export const createMind = (style, number = 0, pace = 1) => ({ style, number, care: pace ** CARE, shift: 0, pass: 0, calm: 0, burning: false, sliding: 0, rest: 0 });
 
 const indexAt = (track, s) => Math.floor((((s / track.length) % 1) + 1) % 1 * track.count) % track.count;
 
@@ -62,7 +65,7 @@ export function driveCar(track, line, car, mind, others, time) {
   let straight = true;
   for (let d = 0; d <= 100; d += 6) {
     const curve = line.curve[indexAt(track, car.s + d)];
-    const limit = cornerSpeed(setup, curve, drift);
+    const limit = mind.care * cornerSpeed(setup, curve, drift);
     if (speed > Math.sqrt(limit * limit + 2 * H.brake * 0.7 * Math.max(0, d - 4))) input.brake = true;
     if (d < 20 + speed * 0.5 && cornerSpeed(setup, curve, 1.3) < setup.boost) straight = false;
   }

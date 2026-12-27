@@ -27,7 +27,7 @@
 //                      unlockTrophy. Gegner melden finish { place } beim Zieleinlauf.
 // Nach dem Ziel ist phase 'finished'; alle rollen weiter, dein Auto lenkt dann von selbst.
 
-import { CARS, DRIVERS, DIFFICULTIES, GHOST, LIGHTS, PLAYER, STEERING } from './config.js';
+import { CARS, DRIVERS, DIFFICULTIES, GHOST, LIGHTS, PLAYER, STEERING, TRACKS } from './config.js';
 import { carStrength } from './state.js';
 import { STEP, createCar, createSetup, placeCar, stepCar } from './car.js';
 import { ROAD, createTrack, pointAt, wayBetween, wrapAngle, wrapWay } from './track.js';
@@ -44,18 +44,20 @@ const DRAFT = { from: 4, to: 34, width: 2.2, speed: 34, build: 1.1, fade: 1.8 };
 const BAND = { reach: 160, most: 0.025 };   // Gummiband: höchstens 2,5 % mehr oder weniger Tempo
 const STUCK_TIME = 3;
 const WRONG_ANGLE = 1.9;
-// Draufgänger sind auf der Linie schneller, das gleicht drop aus; form ist die Tagesform
-const EVEN = { from: 1.022, drop: 0.042, form: 0.012 };
+// Draufgänger sind auf der Linie schneller, das gleicht drop aus
+const EVEN = { from: 1.022, drop: 0.042 };
+// Tagesform: gleichmäßig verteilt von best bis worst, damit das Feld sich auseinanderzieht
+const FORM = { best: 1, worst: 0.94 };
 const POSE = ['x', 'y', 'z', 'speed', 'slip', 'steer', 'wheel'];
 const MAX_EVENTS = 256;
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 /** Werte eines Gegners: Eigenart seines Autos (halb), auf die Stärke des Rennens gebracht. */
-function rivalStats(driver, race, form) {
+function rivalStats(driver, race) {
   const { top, accel, grip, turbo } = CARS[driver.car];
   const own = { top, accel, grip, turbo };
-  const scale = race.strength * (EVEN.from - EVEN.drop * driver.style + form);
+  const scale = race.strength * (EVEN.from - EVEN.drop * driver.style);
   return Object.fromEntries(Object.entries(own).map(([k, v]) => [k, scale * (0.5 + (0.5 * v) / carStrength(own))]));
 }
 
@@ -67,12 +69,16 @@ function createField(race) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2 ** 32;
   };
-  const field = Object.keys(DRIVERS).map((id) => ({ id, form: (random() * 2 - 1) * EVEN.form }));
-  for (let i = field.length - 1; i > 0; i--) {
-    const k = Math.floor(random() * (i + 1));
-    [field[i], field[k]] = [field[k], field[i]];
-  }
-  return field;
+  const shuffle = (list) => {
+    for (let i = list.length - 1; i > 0; i--) {
+      const k = Math.floor(random() * (i + 1));
+      [list[i], list[k]] = [list[k], list[i]];
+    }
+    return list;
+  };
+  const ids = Object.keys(DRIVERS);
+  const forms = shuffle(ids.map((_, i) => FORM.best + (FORM.worst - FORM.best) * (i / (ids.length - 1))));
+  return shuffle(ids.map((id, i) => ({ id, form: forms[i] })));
 }
 
 export function createRun(race, { shape, stats, steering = 'normal', assist = true, ghost = null } = {}) {
@@ -117,14 +123,14 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
 
   // --- Aufstellung -----------------------------------------------------------------------
 
-  function addCar(id, setup, more, s, side) {
+  function addCar(id, setup, more, s, side, pace) {
     const car = Object.assign(createCar(track, setup), more, { id, place: 1, finished: null, wins: 0, total: s });
     placeCar(track, car, s, side);
     car.baseTop = setup.top;
     car.baseBoost = setup.boost;
     car.before = poseOf(car);
     run.cars.push(car);
-    minds.push(createMind(more.style ?? 0.5, run.cars.length));
+    minds.push(createMind(more.style ?? 0.5, run.cars.length, pace));
     return car;
   }
 
@@ -138,13 +144,13 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
     }
     const slot = (n) => [-(GRID.first + n * GRID.gap), n % 2 ? -GRID.side : GRID.side];
     addCar(PLAYER, own, {}, ...slot(7));
-    const pace = DIFFICULTIES[race.difficulty]?.speed ?? 1;
     createField(race).forEach(({ id, form }, n) => {
       const driver = DRIVERS[id];
-      const setup = createSetup({ stats: rivalStats(driver, race, form), grip: weather });
+      const pace = (DIFFICULTIES[race.difficulty]?.speed ?? 1) * (TRACKS[race.track]?.pace ?? 1) * form;
+      const setup = createSetup({ stats: rivalStats(driver, race), grip: weather });
       setup.top *= pace;
       setup.boost *= pace;
-      addCar(id, setup, { carId: driver.car, paint: driver.paint, style: driver.style }, ...slot(n));
+      addCar(id, setup, { carId: driver.car, paint: driver.paint, style: driver.style }, ...slot(n), pace);
     });
     rank();
   }

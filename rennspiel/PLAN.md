@@ -111,19 +111,15 @@ Aufrufe und alle Ereignisse mit ihren Feldern stehen am Kopf von `race.js`.
 - Gemessen mit Kurven bis 25 m Radius (Straßenmitte). Enger nicht, sonst wird die Innenseite spitz.
   Teile derselben Strecke brauchen mindestens 30 m Abstand; Brücken sind nicht vorgesehen.
 - Teststrecke mit Werten 1,0: sauber 45 s je Runde, ganz ohne Lenken 59 s.
-- Stellschrauben: `HANDLING` (car.js); `EVEN` in race.js gleicht die Fahrstile an und enthält die
-  Tagesform (je Rennen fest, höchstens ±1,2 %); `BAND` ist das Gummiband (höchstens 2,5 %);
+- Stellschrauben: `HANDLING` (car.js); `EVEN` in race.js gleicht die Fahrstile an, `FORM` ist die
+  Tagesform (je Rennen fest); `BAND` ist das Gummiband (höchstens 2,5 %);
   `drift` und der Abstand zum Rand in ai.js bestimmen, wie sauber die Gegner fahren.
 - Driften und Turbo, Teststrecke, Werte 1,0, derselbe Testfahrer: ohne beide Tasten 45,5 s, nur
   Turbo 44,7 s, Drift in engen Kurven und Turbo 43,1 bis 43,9 s. Dauerndes Driften ist langsamer
   als gezieltes. Ein Drift lädt nur in Kurven unter etwa 200 m Radius und in deren Richtung, voll
   ab 100 m; sonst bremst er. Eine enge Kurve füllt meist ein Viertel bis die Hälfte des Balkens.
   Jede Strecke braucht deshalb einige enge Kurven und danach eine Gerade.
-- `strength` wirkt auf alle vier Werte der Gegner, `DIFFICULTIES.speed` nur auf ihr Höchsttempo.
-- **„Normal“ muss leichter werden** (0,95 ist zu schwer, auch für gute Fahrer). Ziel: Ein mittlerer
-  Fahrer wird dort meist Dritter bis Fünfter. Ein Testfahrer mit 0,2 s Verzögerung und reinen
-  Tastendrücken wurde gegen Stärke 0,96 bei `speed` 0,95 immer Achter, bei 0,86 Zweiter bis
-  Sechster, bei 0,80 immer Erster. „Leicht“ (0,88) muss entsprechend mit nach unten.
+- `strength` wirkt auf alle vier Werte der Gegner, `DIFFICULTIES.speed` auf Höchsttempo und Kurventempo.
 
 **Für Paket 4 (Bild, Ton)**
 - Immer mit `shownCar(run, i)` und `shownGhost(run)` zeichnen, nicht mit `run.cars[i]`: Gerechnet
@@ -142,6 +138,29 @@ Aufrufe und alle Ereignisse mit ihren Feldern stehen am Kopf von `race.js`.
   e.frames)`, dann `run.setGhost(loadGhost(…))`. `frames` ist null bei Runden über 180 s.
 - `best` in `lap` ist die beste Runde dieses Laufs, nicht die gespeicherte.
 - Hängt dein Auto 3 Sekunden fest, setzt es sich selbst zurück; `run.reset()` ist die Taste dafür.
+
+## Festgelegt in Paket 3 (tracks.js, Werte in config.js, Gegner in ai.js und race.js)
+- `SHAPES[race.track]` aus tracks.js geht als `shape` an `createRun`. Verlauf geändert: `rev` in
+  `TRACKS` erhöhen.
+- **Gegner** fahren eine Ideallinie (außen, innen, außen). `DIFFICULTIES.speed` bremst sie auch in
+  Kurven, dort stärker (`CARE` in ai.js), sonst wären enge Strecken viel schwerer als schnelle.
+  `TRACKS.pace` gleicht den Rest aus. `FORM` in race.js zieht das Feld auseinander: Der letzte
+  Gegner fährt 6 % langsamer als der erste, wer das ist, wechselt je Rennen.
+- **Schwierigkeit**, gemessen mit Testfahrern (nur Tastendrücke, verzögert, ungenau) im gleich
+  starken Auto, Mittel aller Strecken: schwacher Fahrer auf „Leicht“ Platz 3,2; mittlerer auf
+  „Leicht“ immer Erster, auf „Normal“ 3,9; guter auf „Schwer“ 3,3. Zu schwer oder zu leicht für
+  echte Fahrer? Zuerst `DIFFICULTIES.speed`: 0,03 sind etwa zwei Plätze.
+- **Pokale:** Der Hafenpokal ist mit dem Falter ohne Tuning auf jeder Stufe zu gewinnen. Seine
+  Stärke liegt knapp unter dem Falter, die der anderen nahe am Auto, das man bis dahin hat.
+- **Geld:** Ein neues Auto kommt etwa alle 15 bis 45 Minuten, alle sechs nach rund zweieinhalb
+  Stunden, ein guter Fahrer braucht etwa die Hälfte. Tuning gibt je Stufe weniger als in Paket 1
+  geplant: Voll getunt liegt ein Auto etwa beim nächsten ab Werk.
+- **Rundenzeit** 45 bis 80 s gilt mit den Autos, mit denen man die Strecke zuerst fährt. Die
+  Kairunde dauert mit dem Nordwind nur gut 40 s.
+
+**Für Paket 4:** `zones[].name` ist `harbour`, `works`, `city`, `park` wie im Prototyp, neu sind
+`oldtown`, `avenue`, `highway`, `hills`, `coast`, `village`. `sea` (1 links, −1 rechts) nennt die Seite,
+auf der bis zum Horizont Wasser liegen darf; 200 m weit ist dort keine Straße.
 
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
