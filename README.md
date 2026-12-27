@@ -10,6 +10,9 @@ JavaScript ohne Build-Schritt, veröffentlicht über GitHub Pages.
 | `super-dieter/` | Super Dieter, übernommen aus `super-dieter` (9a96901) | `super-dieter-save`, `-backup` |
 | `flipper/` | Flipper mit dem Tisch „Mitternachtskirmes“ | `flipper-save`, `-backup` |
 
+`rennspiel/` ist ein Prototyp (eine Teststrecke, noch nicht im Startmenü); er speichert nur
+`rennspiel-prototyp-bestzeit`.
+
 `index.html` ist das Startmenü, die Bilder dazu liegen in `covers/`.
 
 - **Veröffentlichen:** In der `index.html` des geänderten Spiels alle `?v=…` gemeinsam

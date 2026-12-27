@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Rennspiel (Prototyp)</title>
+  <meta name="theme-color" content="#17110c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" href="data:,">
+  <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module eintragen. -->
+  <link rel="stylesheet" href="./style.css?v=1">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/car.js": "./js/car.js?v=1",
+      "./js/input.js": "./js/input.js?v=1",
+      "./js/main.js": "./js/main.js?v=1",
+      "./js/mesh.js": "./js/mesh.js?v=1",
+      "./js/model.js": "./js/model.js?v=1",
+      "./js/render.js": "./js/render.js?v=1",
+      "./js/shaders.js": "./js/shaders.js?v=1",
+      "./js/textures.js": "./js/textures.js?v=1",
+      "./js/track.js": "./js/track.js?v=1",
+      "./js/world.js": "./js/world.js?v=1"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- data-mode: load, menu, drive, broken -->
+  <main id="app" class="app" data-mode="load">
+    <canvas id="game" aria-label="Rennstrecke"></canvas>
+
+    <div id="drive" class="drive">
+      <button id="pause" class="pause" aria-label="Pause"></button>
+      <div class="info">
+        <strong id="time">0:00,0</strong>
+        <span><span id="lap">Runde 1</span> · Beste <span id="best"></span></span>
+      </div>
+      <div id="rate" class="rate"></div>
+      <svg id="map" class="map" aria-hidden="true"><path/><path/><circle id="dot" r="30"/></svg>
+      <div id="toast" class="toast" role="status"></div>
+      <div class="dash"><b id="speed">0</b><small>km/h</small><div class="bar"><i id="turbo"></i></div></div>
+      <button class="key is-left" data-key="turbo">Turbo</button>
+      <button class="key is-right" data-key="turbo">Turbo</button>
+      <button class="key is-left" data-key="drift">Drift / Bremse</button>
+      <button class="key is-right" data-key="drift">Drift / Bremse</button>
+    </div>
+
+    <section class="screen load"><div class="panel"><p>Strecke wird gebaut …</p></div></section>
+    <section class="screen menu">
+      <div class="panel">
+        <h1 id="menu-title">Testfahrt</h1>
+        <p>Prototyp: eine Strecke, ein Auto. Gas gibt es von selbst.</p>
+        <dl>
+          <dt>Lenken</dt><dd>linke oder rechte Bildschirmhälfte halten</dd>
+          <dt>Drift</dt><dd>in der Kurve zum Lenken dazu halten, das füllt den Turbo</dd>
+          <dt>Bremse</dt><dd>dieselbe Taste, ohne zu lenken</dd>
+          <dt>Turbo</dt><dd>halten, solange der Balken reicht</dd>
+        </dl>
+        <div class="row">
+          <button id="play" class="btn is-main">Fahren</button>
+          <button id="restart" class="btn" hidden>Neu starten</button>
+          <a class="btn" href="../">Alle Spiele</a>
+        </div>
+      </div>
+    </section>
+    <section class="screen broken">
+      <div class="panel">
+        <h1 id="broken-title"></h1>
+        <p id="broken-text"></p>
+        <div class="row"><button id="reload" class="btn is-main">Neu laden</button><a class="btn" href="../">Alle Spiele</a></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
