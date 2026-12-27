@@ -101,6 +101,42 @@ Bildes werden nicht gezeichnet. Die Rechenzeit von `race.js` bleibt unter 2 ms j
 - **Paket 5:** Kein Autowechsel, während im Zeitfahren eine Runde läuft, denn `recordLap` trägt
   das gewählte Auto ein. Nach „Noch einmal“ ein neues `race` anlegen, wenn `done` true ist.
 
+## Festgelegt in Paket 2 (track.js, car.js, ai.js, race.js)
+Aufrufe und alle Ereignisse mit ihren Feldern stehen am Kopf von `race.js`.
+
+**Für Paket 3 (Strecken, Balancing)**
+- `start` ist der Anteil der Runde ab dem ersten Punkt, an dem die Startlinie liegt; `to` zählt
+  ab der Startlinie. Die Aufstellung reicht `GRID_LENGTH` (60 m) hinter die Linie: dort gerade.
+  Im Zeitfahren sind es 120 m Anlauf. `TEST_SHAPE` in track.js ist die Teststrecke.
+- Gemessen mit Kurven bis 25 m Radius (Straßenmitte). Enger nicht, sonst wird die Innenseite spitz.
+  Teile derselben Strecke brauchen mindestens 30 m Abstand; Brücken sind nicht vorgesehen.
+- Teststrecke mit Werten 1,0: sauber 45 s je Runde, ganz ohne Lenken 59 s.
+- Stellschrauben: `HANDLING` (car.js); `EVEN` in race.js gleicht die Fahrstile an und enthält die
+  Tagesform (je Rennen fest, höchstens ±1,2 %); `BAND` ist das Gummiband (höchstens 2,5 %);
+  `drift` und der Abstand zum Rand in ai.js bestimmen, wie sauber die Gegner fahren.
+- `strength` wirkt auf alle vier Werte der Gegner, `DIFFICULTIES.speed` nur auf ihr Höchsttempo.
+  Schon „Leicht“ verlangt einen ordentlichen Fahrer: ein Testfahrer mit 0,2 s Verzögerung und
+  reinen Tastendrücken fuhr dort im Pulk mit, auf „Normal“ und „Schwer“ wurde er deutlich Letzter.
+  Fahren echte Spieler eher so, zuerst `speed` für „Leicht“ und „Normal“ senken.
+
+**Für Paket 4 (Bild, Ton)**
+- Immer mit `shownCar(run, i)` und `shownGhost(run)` zeichnen, nicht mit `run.cars[i]`: Gerechnet
+  wird mit 120 Schritten je Sekunde, dazwischen wird überblendet.
+- Gegner tragen `carId` und `paint`; dein eigenes Auto kommt aus dem Spielstand.
+- `world.js` liest die Umgebung jetzt aus `track.zones`. `scrape` (−1, 0, 1) sagt, an welcher Seite
+  ein Auto gerade die Planke berührt: für Funken und Geräusch.
+- Berührungen unter Gegnern melden ebenfalls `bump` und `hit`: nur in der Nähe hörbar machen.
+
+**Für Paket 5 (Zusammenbau)**
+- In der Pause `advance` nicht aufrufen. Lange Pausen zählen höchstens 0,1 s.
+- `finish` mit `car: 'player'` bringt `order` für `finishRace` und `trophies` für `unlockTrophy`;
+  `takeDistance()` liefert `{ meters, driftMeters }` für `addDistance`. Danach `advance` weiter
+  aufrufen, dann rollen alle aus, und dein Auto lenkt von selbst.
+- Zeitfahren: Bei `lap` mit neuer Bestzeit `recordLap`, `saveState`, `saveGhost(state, track,
+  e.frames)`, dann `run.setGhost(loadGhost(…))`. `frames` ist null bei Runden über 180 s.
+- `best` in `lap` ist die beste Runde dieses Laufs, nicht die gespeicherte.
+- Hängt dein Auto 3 Sekunden fest, setzt es sich selbst zurück; `run.reset()` ist die Taste dafür.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in

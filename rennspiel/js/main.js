@@ -2,7 +2,7 @@
 // die Bildrate an. Mit ?stufe=0…5 in der Adresse bleibt die Grafikstufe fest.
 
 import { ROAD, createTrack, pointAt, wrapAngle } from './track.js';
-import { STEP, createCar, resetCar, stepCar } from './car.js';
+import { STEP, createCar, placeCar, stepCar } from './car.js';
 import { createWorld } from './world.js';
 import { LEVELS, createRenderer } from './render.js';
 import { createInput } from './input.js';
@@ -180,7 +180,7 @@ function drawMap() {
 
 function showNumbers(shown) {
   setText('speed', String(Math.round(car.speed * 3.6)));
-  setText('time', time(car.progress < 0 ? 0 : car.lapTime));
+  setText('time', time(car.total < 0 ? 0 : car.lapTime));
   setText('best', time(car.bestLap));
   setText('lap', `Runde ${car.lap}`);
   $('turbo').style.transform = `scaleX(${car.turbo.toFixed(3)})`;
@@ -218,8 +218,8 @@ function setMode(next) {
 }
 
 function restart() {
-  resetCar(track, car, track.length - 14);
-  Object.assign(car, { progress: -14, lap: 1, lapTime: 0, lastLap: null, turbo: 0.4 });
+  placeCar(track, car, -14);
+  Object.assign(car, { total: -14, laps: 0, lap: 1, lapTime: 0, lastLap: null, turbo: 0.4 });
   puffs.length = 0;
   camera.dir = car.dir;
   setMode('drive');

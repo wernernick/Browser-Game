@@ -10,12 +10,6 @@ const CELL = 12;                   // Maschenweite des Geländes
 const EDGE = 150;                  // so weit reicht das Gelände über die Strecke hinaus
 const YELLOW = [1, 0.95, 0.85];
 
-/** Abschnitte der Runde (Anteil 0 bis 1): was daneben steht. */
-const ZONES = [
-  { to: 0.16, name: 'city' }, { to: 0.34, name: 'harbour' }, { to: 0.5, name: 'park' },
-  { to: 0.72, name: 'works' }, { to: 0.86, name: 'park' }, { to: 1.01, name: 'city' },
-];
-
 const PAINT = [[0.75, 0.24, 0.13], [0.16, 0.35, 0.5], [0.8, 0.5, 0.12], [0.24, 0.42, 0.3], [0.62, 0.6, 0.55], [0.45, 0.16, 0.16]];
 
 export function createWorld(track) {
@@ -24,7 +18,7 @@ export function createWorld(track) {
   const chunks = Array.from({ length: count }, () => new Mesh());
   const roads = Array.from({ length: count }, () => new Mesh());
   const chunkAt = (s) => chunks[Math.floor((((s / track.length) % 1) + 1) % 1 * count) % count];
-  const zoneAt = (s) => ZONES.find((z) => (((s / track.length) % 1) + 1) % 1 < z.to).name;
+  const zoneAt = (s) => (track.zones.find((z) => (((s / track.length) % 1) + 1) % 1 < z.to) ?? track.zones.at(-1)).name;
   const between = (a, b) => a + (b - a) * random();
   const pick = (list) => list[Math.floor(random() * list.length)];
   const used = [];
