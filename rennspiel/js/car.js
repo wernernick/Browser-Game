@@ -10,6 +10,9 @@ export const HANDLING = {
   topSpeed: 62, turboSpeed: 80,             // m/s
   accel: 17, turboAccel: 24, brake: 30, driftDrag: 4,
   turnSlow: 1.7, turnFast: 0.54,            // Drehung in rad/s bei wenig und viel Tempo
+  steerIn: 3.6, steerOut: 6.5,              // wie schnell die Lenkung einschlägt und zurückgeht (je s)
+  steerCurve: 1.2,                          // über 1: beginnt sanft, kurzes Tippen wirkt nur wenig
+  settle: 8,                                // wie schnell das Auto der Lenkung folgt
   driftTurn: 1.45,
   grip: 8, driftGrip: 1.9,                  // wie schnell das Auto wieder dorthin rollt, wohin es zeigt
   maxSlip: 0.75,
@@ -44,9 +47,11 @@ export function resetCar(track, car, s = car.s) {
 export function stepCar(track, car, input) {
   const dt = STEP;
   const wish = clamp(input.steer || 0, -1, 1);
-  car.steer = approach(car.steer, wish, (wish === 0 ? 8 : 5.5) * dt);
+  // Gegenlenken geht so schnell wie Loslassen, damit das Auto fangbar bleibt
+  const easing = wish === 0 || wish * car.steer < 0 ? H.steerOut : H.steerIn;
+  car.steer = approach(car.steer, wish, easing * dt);
   // Links und rechts sind aus Sicht des Fahrers; die Richtung wächst nach links.
-  const steer = -car.steer;
+  const steer = -Math.sign(car.steer) * Math.abs(car.steer) ** H.steerCurve;
   const road = pointAt(track, car.s);
   const pace = clamp(car.speed / H.topSpeed, 0, 1);
 
@@ -73,7 +78,7 @@ export function stepCar(track, car, input) {
   goal += road.curve * car.speed * H.curveHelp;
   if (wish === 0) goal += clamp(heading, -0.5, 0.5) * H.straighten * Math.min(1, car.speed / 8);
   if (Math.abs(heading) > 1.4) goal += Math.sign(heading) * 1.5;
-  car.turn += (goal - car.turn) * Math.min(1, 9 * dt);
+  car.turn += (goal - car.turn) * Math.min(1, H.settle * dt);
   car.dir = wrapAngle(car.dir + car.turn * dt);
   car.slip = clamp((car.slip - car.turn * dt) * Math.exp(-(car.drifting ? H.driftGrip : H.grip) * dt), -H.maxSlip, H.maxSlip);
 
