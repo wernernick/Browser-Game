@@ -82,7 +82,7 @@ i svg { display: block; width: 100%; height: 100%; }
 
 /* Aufgaben neben dem Tisch */
 .missions, .trophies b { text-transform: uppercase; }   /* macht aus ß ein SS, die Schrift hat kein ß */
-.missions { display: grid; gap: 5px; margin-top: 12px; font: 16px/1 var(--sign); }
+.missions { pointer-events: none; display: grid; gap: 5px; margin-top: 12px; font: 16px/1 var(--sign); }
 .missions li { display: flex; align-items: center; gap: 7px; min-height: 26px; color: var(--soft); opacity: .7; }
 .missions li i { color: var(--tone); }
 .missions .is-done, .missions .is-ready { opacity: 1; color: var(--tone); }
