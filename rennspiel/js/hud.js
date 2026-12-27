@@ -38,6 +38,7 @@ export function createHud() {
     $('place-box').hidden = trial;
     $('wrong').hidden = true;
     $('count').classList.remove('is-on');
+    $('count').textContent = '';
     $('draft').classList.remove('is-on');
     $('toast').classList.remove('is-on');
     setText('field', `/${run.cars.length}`);
