@@ -116,6 +116,28 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
 - `plunger` als Zahl 0 bis 1 (gezogener Weg), beim Loslassen 0. `charge` zeigt die Kraft.
 - `machine.balls` mit `layer: 1` über die Rampe zeichnen, sonst darunter.
 
+## Festgelegt in Paket 3 (`js/tables.js`, `js/rules.js`, Nutzung in den Dateiköpfen)
+- Je Kugel ein neues `Rules(table, machine, run)`; `rules.result` geht an `saveBall`. Punkte und
+  Zeiten stehen in `SCORING` (config.js). `group` in Aufgaben meint eine Gruppe oder eine id.
+- **Losbude** (Loch in der Mitte): Alle drei Enten umwerfen öffnet sie, zwei gefangene Kugeln
+  starten den Multiball. Gefangene Kugeln werden nur gezählt und bleiben nicht im Automaten
+  liegen, damit das Wechselspiel fair ist. Sonst gibt es ein Los mit Punkten.
+- **Multiball:** Jede Rampe einmal Jackpot, danach die Losbude Super-Jackpot, dann von vorn.
+- **Aufgaben:** immer eine zur Zeit; ist die Zeit um, zählt der Start von vorn. Sind alle fünf
+  geschafft, startet die Losbude das Finale: drei Kugeln, sechs Buden, 75 Sekunden. Misslingt
+  es, darf man es wieder starten; nach einem Sieg beginnen die Aufgaben neu.
+- **Zusatzkugeln:** nach zwei und fünf Aufgaben und nach dem Finale, höchstens
+  `extraBallsPerGame` je Spiel und Person, danach Punkte. Auf „Turnier“ immer Punkte.
+- Neue Ereignisse: `light` (etwas ist offen), `lock` (Kugel gefangen), `finaleFailed`.
+
+**Für Paket 4 und 5**
+- `rules.lamps()` nennt die leuchtenden Bauteile, `missionState(id)` den Stand jeder Bude.
+- Flipper schieben die Lichterbahnen oben weiter; die blinkende ist beim Abschuss der
+  Meisterschuss.
+- Rampen (Ebene 1) führen über Inseln und Innenbahnen hinweg: als offene Schienen zeichnen,
+  die Kugel darunter muss sichtbar bleiben. Die Klappe der Abschussbahn meldet keine Punkte.
+- `trophy` kann mehrmals kommen; `unlockTrophy` gibt nur beim ersten Mal `true` zurück.
+
 ## Ablauf eines Spiels
 - `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.
   Nach `extra` und `next` liegt die nächste Kugel bereit, nach `over` folgt `finishRun`, dann

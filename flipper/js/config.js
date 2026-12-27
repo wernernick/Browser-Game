@@ -64,12 +64,32 @@ export const DIFFICULTIES = freeze({
 export const RULES = freeze({
   maxPlayers: 4,
   maxExtraBalls: 3,          // so viele kann man auf Vorrat haben
+  extraBallsPerGame: 3,      // so viele kann man je Spiel verdienen, danach gibt es Punkte
   freeRetries: 1,            // so oft je Spiel wird eine abgebrochene Kugel wiederholt
   tiltWarnings: 2,           // der nächste harte Stoß danach sperrt die Flipper bis zum Kugelverlust
   tiltDecay: 3,              // Sekunden, bis eine Verwarnung verfällt
   maxBonusFactor: 6,
   maxBallsInPlay: 4,
   maxScore: 1e15,
+});
+
+/** Punkte und Zeiten der Regeln (rules.js); Grundpunkte je Treffer stehen in PARTS. */
+export const SCORING = freeze({
+  skillShot: 25000,          // Abschuss genau durch die blinkende Lichterbahn
+  lights: 5000,              // alle Lichterbahnen; dazu Bonus-Faktor + 1
+  lightsAtMax: 25000,        // … wenn der Faktor schon ganz oben ist
+  bank: 5000,                // alle Fallziele einer Gruppe
+  combo: 5000,               // mal Länge der Kette
+  comboTime: 8, maxCombo: 10,
+  lock: 10000,
+  locksNeeded: 2,            // so viele Kugeln fängt die Losbude bis zum Multiball
+  multiballBalls: 3,
+  jackpot: 50000,            // je Rampe im Multiball
+  superJackpot: 150000,      // Losbude, wenn beide Rampen getroffen sind
+  extraBall: 50000,          // statt einer Zusatzkugel, wenn es keine mehr gibt
+  extraBallMissions: [2, 5], // nach so vielen geschafften Aufgaben im Spiel
+  showTime: 1.5,             // so lange hält die Losbude die Kugel bei einem Start
+  bonus: { target: 300, drop: 300, lane: 150, ramp: 1000, hole: 500, bumper: 30, spinner: 20, sling: 0, gate: 0, mission: 10000 },
 });
 
 export const HIGHSCORES = freeze({ entries: 10, nameLength: 8 });
