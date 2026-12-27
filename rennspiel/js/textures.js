@@ -294,8 +294,8 @@ export function paintTextures() {
       c.font = '800 200px system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.setTransform(430 / c.measureText('HR·V 905').width, 0, 0, 2, 284, 270);
-      c.fillText('HR·V 905', 0, 0);
+      c.setTransform(430 / c.measureText('KAI 905').width, 0, 0, 2, 284, 270);
+      c.fillText('KAI 905', 0, 0);
       c.setTransform(1, 0, 0, 1, 0, 0);
     }, { ...base, dirt: 0.12, fine: 0.03 }),
     signC: () => paint(poster('#7d1a24', '#2b0a12', 'KURVE 7', 'WERKSTATT & REIFEN', '#ffd9a0'), { ...base, dirt: 0.12, fine: 0.03 }),
