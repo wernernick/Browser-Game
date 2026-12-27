@@ -87,6 +87,7 @@ export const SCORING = freeze({
   jackpot: 50000,            // je Rampe im Multiball
   superJackpot: 150000,      // Losbude, wenn beide Rampen getroffen sind
   extraBall: 50000,          // statt einer Zusatzkugel, wenn es keine mehr gibt
+  missionSaveTime: 20,       // Kugelretter nach einer geschafften Aufgabe, in Sekunden
   extraBallMissions: [2, 5], // nach so vielen geschafften Aufgaben im Spiel
   showTime: 1.5,             // so lange hält die Losbude die Kugel bei einem Start
   bonus: { target: 300, drop: 300, lane: 150, ramp: 1000, hole: 500, bumper: 30, spinner: 20, sling: 0, gate: 0, mission: 10000 },
