@@ -1,13 +1,16 @@
-// Rennspiel (Prototyp) – alle Oberflächen, beim Start selbst gemalt. Jede Schicht hat
+// Rennspiel – alle Oberflächen, beim Start selbst gemalt. Jede Schicht hat
 // 512 × 512 Punkte; Alpha ist der Glanz (bei Laub: Blatt oder Loch).
 
 export const SIZE = 512;
 
+/** asphalt bleibt vorn (Straße), leaves und needles nebeneinander (durchlöchert), ab signA leuchten alle nachts. */
 export const LAYERS = [
-  'asphalt', 'concrete', 'brick', 'office', 'metal', 'grass', 'leaves', 'steel', 'container',
-  'signA', 'signB', 'shops', 'chevron', 'lamp', 'signC', 'plate',
+  'asphalt', 'concrete', 'brick', 'office', 'metal', 'grass', 'leaves', 'needles', 'steel', 'container', 'shops', 'chevron', 'lamp', 'plate',
+  'plaster', 'glass', 'roof', 'stone', 'wall', 'guide', 'brickNight', 'officeNight', 'plasterNight', 'glassNight',
+  'signA', 'signB', 'signC', 'signD', 'signE', 'signF',
 ];
-export const LAYER = Object.fromEntries(LAYERS.map((name, i) => [name, i]));
+/** water hat kein Bild, das malt der Shader. */
+export const LAYER = { ...Object.fromEntries(LAYERS.map((name, i) => [name, i])), water: LAYERS.length };
 
 export function createRandom(seed) {
   let s = seed >>> 0;
@@ -73,7 +76,7 @@ function paint(draw, { dirt = 0.25, fine = 0.12, soft, hard, alpha = null }) {
   return new Uint8Array(out.buffer);
 }
 
-function facade(random, { wall, columns, rows, window: [w, h], frame, lit = 0.12, joints = 0 }) {
+function facade(random, { wall, columns, rows, window: [w, h], frame, lit = 0.12, joints = 0, shutters = false }) {
   return (c, g) => {
     c.fillStyle = rgb(...wall);
     c.fillRect(0, 0, SIZE, SIZE);
@@ -93,6 +96,10 @@ function facade(random, { wall, columns, rows, window: [w, h], frame, lit = 0.12
       c.fillRect(0, y * ch, SIZE, 3);
       for (let x = 0; x < columns; x++) {
         const [px, py, pw, ph] = [x * cw + cw * (1 - w) / 2, y * ch + ch * (1 - h) / 2, cw * w, ch * h];
+        if (shutters) {
+          c.fillStyle = random() < 0.5 ? '#5c7466' : '#6f5a48';
+          for (const sx of [px - pw * 0.55, px + pw * 1.05]) c.fillRect(sx, py, pw * 0.5, ph);
+        }
         c.fillStyle = 'rgba(0,0,0,.4)';
         c.fillRect(px - 5, py - 5, pw + 10, ph + 8);
         c.fillStyle = rgb(...frame);
@@ -141,6 +148,26 @@ function rust(c, random, amount) {
     c.fillStyle = shade;
     c.fillRect(x, y, 2 + random() * 9, length);
   }
+}
+
+/** Zweige statt einer runden Scheibe: Büschel mit Lücken bis zum Rand. Farbton hue bis hue + range. */
+function twigs(random, hue, range, saturation, thin) {
+  return (c) => {
+    const list = Array.from({ length: 26 }, () => [random() * 7, 40 + Math.sqrt(random()) * 165, 26 + random() * 34]);
+    for (let i = 0; i < 900; i++) {
+      const [angle, reach, spread] = list[i % list.length];
+      const a = angle + (random() - 0.5) * 0.35;
+      const r = reach + (random() + random() - 1) * spread * 1.4;
+      c.save();
+      c.translate(SIZE / 2 + Math.cos(a) * r, SIZE / 2 + Math.sin(a) * r);
+      c.rotate(random() * 7);
+      c.fillStyle = `hsl(${hue + random() * range},${saturation + random() * 24}%,${17 + random() * 27}%)`;
+      c.beginPath();
+      c.ellipse(0, 0, (thin ? 12 : 7) + random() * 9, (thin ? 3 : 4) + random() * 4, 0, 0, 7);
+      c.fill();
+      c.restore();
+    }
+  };
 }
 
 /** Plakatwand; eigene, erfundene Namen. */
@@ -198,6 +225,11 @@ export function paintTextures() {
       c.stroke();
     }
   };
+  const brick = { wall: [138, 78, 54], columns: 4, rows: 4, window: [0.5, 0.58], frame: [190, 178, 156], joints: 8 };
+  const office = { wall: [156, 142, 118], columns: 5, rows: 4, window: [0.78, 0.6], frame: [70, 66, 60], lit: 0.1 };
+  const plaster = { wall: [204, 192, 170], columns: 3, rows: 3, window: [0.34, 0.5], frame: [226, 220, 206], shutters: true };
+  const glass = { wall: [62, 68, 74], columns: 6, rows: 6, window: [0.95, 0.88], frame: [48, 52, 56], lit: 0.06 };
+  const night = 0.4;
   const layers = {
     asphalt: () => paint((c, g) => { fill(74, 72, 72)(c); cracks(c, 9); g.fillStyle = '#404040'; g.fillRect(0, 0, SIZE, SIZE); }, { ...base, dirt: 0.3, fine: 0.55 }),
     concrete: () => paint((c, g) => {
@@ -209,8 +241,88 @@ export function paintTextures() {
       g.fillStyle = '#1c1c1c';
       g.fillRect(0, 0, SIZE, SIZE);
     }, { ...base, dirt: 0.38 }),
-    brick: () => paint(facade(random, { wall: [138, 78, 54], columns: 4, rows: 4, window: [0.5, 0.58], frame: [190, 178, 156], joints: 8 }), { ...base, dirt: 0.32 }),
-    office: () => paint(facade(random, { wall: [156, 142, 118], columns: 5, rows: 4, window: [0.78, 0.6], frame: [70, 66, 60], lit: 0.1 }), { ...base, dirt: 0.28 }),
+    brick: () => paint(facade(random, brick), { ...base, dirt: 0.32 }),
+    office: () => paint(facade(random, office), { ...base, dirt: 0.28 }),
+    plaster: () => paint(facade(random, plaster), { ...base, dirt: 0.2 }),
+    glass: () => paint(facade(random, glass), { ...base, dirt: 0.12, fine: 0.04 }),
+    brickNight: () => paint(facade(random, { ...brick, lit: night }), { ...base, dirt: 0.32 }),
+    officeNight: () => paint(facade(random, { ...office, lit: night }), { ...base, dirt: 0.28 }),
+    plasterNight: () => paint(facade(random, { ...plaster, lit: night }), { ...base, dirt: 0.2 }),
+    glassNight: () => paint(facade(random, { ...glass, lit: 0.34 }), { ...base, dirt: 0.12, fine: 0.04 }),
+    // Ziegelreihen
+    roof: () => paint((c, g) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = -1; x < 16; x++) {
+          const k = 0.75 + random() * 0.45;
+          const shade = c.createLinearGradient(0, y * 32, 0, y * 32 + 32);
+          shade.addColorStop(0, rgb(120, 62, 42, k * 0.6));
+          shade.addColorStop(1, rgb(150, 80, 54, k));
+          c.fillStyle = shade;
+          c.fillRect(x * 32 + (y % 2) * 16 + 1, y * 32, 30, 32);
+        }
+        c.fillStyle = 'rgba(0,0,0,.4)';
+        c.fillRect(0, y * 32, SIZE, 4);
+      }
+      g.fillStyle = '#242424';
+      g.fillRect(0, 0, SIZE, SIZE);
+    }, { ...base, dirt: 0.3 }),
+    // Fels: schräge Schichten und Risse
+    stone: () => paint((c) => {
+      fill(128, 116, 100)(c);
+      for (let i = 0; i < 260; i++) {
+        const [x, y, w] = [random() * SIZE, random() * SIZE, 60 + random() * 200];
+        c.fillStyle = random() < 0.5 ? 'rgba(40,32,26,.16)' : 'rgba(255,240,215,.10)';
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + w, y + w * 0.22);
+        c.lineTo(x + w * 0.9, y + w * 0.22 + 14);
+        c.lineTo(x - 8, y + 9);
+        c.fill();
+      }
+      cracks(c, 22);
+    }, { ...base, dirt: 0.5, fine: 0.3 }),
+    // Mauer aus groben Steinen
+    wall: () => paint((c) => {
+      fill(86, 78, 68)(c);
+      for (let y = 0; y < 8; y++) {
+        for (let x = -30; x < SIZE;) {
+          const w = 50 + random() * 60;
+          c.fillStyle = rgb(158, 146, 126, 0.7 + random() * 0.4);
+          c.fillRect(x + 7, y * 64 + 3, w - 14, 57);
+          c.fillRect(x + 3, y * 64 + 8, w - 6, 47);
+          x += w;
+        }
+      }
+    }, { ...base, dirt: 0.35, fine: 0.25 }),
+    // Wegweiser über der Autobahn; eigene, erfundene Orte
+    guide: () => paint((c, g) => {
+      fill(18, 74, 58)(c);
+      c.strokeStyle = c.fillStyle = '#eef3ea';
+      c.lineWidth = 10;
+      c.strokeRect(18, 18, SIZE - 36, SIZE - 36);
+      c.font = '700 84px system-ui, sans-serif';
+      ['Hafen', 'Klippen', 'Altstadt'].forEach((name, i) => {
+        c.setTransform(Math.min(1, 300 / c.measureText(name).width), 0, 0, 1.3, 60, 150 + i * 140);
+        c.fillText(name, 0, 0);
+        c.setTransform(1, 0, 0, 1, 410, 120 + i * 140);
+        c.rotate([0, -0.8, 0.8][i]);
+        c.beginPath();
+        c.moveTo(0, -48);
+        c.lineTo(34, 0);
+        c.lineTo(12, 0);
+        c.lineTo(12, 44);
+        c.lineTo(-12, 44);
+        c.lineTo(-12, 0);
+        c.lineTo(-34, 0);
+        c.fill();
+      });
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#404040';
+      g.fillRect(0, 0, SIZE, SIZE);
+    }, { ...base, dirt: 0.12, fine: 0.03 }),
+    signD: () => paint(poster('#3a1466', '#0c0a2a', 'NACHTGLAS', 'BAR IM ZWÖLFTEN STOCK', '#ff9be8'), { ...base, dirt: 0.12, fine: 0.03 }),
+    signE: () => paint(poster('#0f5a5e', '#04211f', 'SALZWIND', 'EIS · KAFFEE · MEER', '#d5fff2'), { ...base, dirt: 0.12, fine: 0.03 }),
+    signF: () => paint(poster('#c9a227', '#6a3a08', 'LAUTWERK', 'MUSIK BIS MORGEN FRÜH', '#1a0f02'), { ...base, dirt: 0.12, fine: 0.03 }),
     metal: () => paint((c, g) => { corrugated([140, 146, 144], 16)(c, g); rust(c, random, 70); }, base),
     grass: () => paint((c) => {
       fill(108, 98, 50)(c);
@@ -219,23 +331,8 @@ export function paintTextures() {
         c.fillRect(random() * SIZE, random() * SIZE, 2, 3 + random() * 7);
       }
     }, { ...base, dirt: 0.45 }),
-    leaves: () => paint((c) => {
-      // Zweige statt einer runden Scheibe: Büschel mit Lücken bis zum Rand
-      const twigs = Array.from({ length: 26 }, () => [random() * 7, 40 + Math.sqrt(random()) * 165, 26 + random() * 34]);
-      for (let i = 0; i < 900; i++) {
-        const [angle, reach, spread] = twigs[i % twigs.length];
-        const a = angle + (random() - 0.5) * 0.35;
-        const r = reach + (random() + random() - 1) * spread * 1.4;
-        c.save();
-        c.translate(SIZE / 2 + Math.cos(a) * r, SIZE / 2 + Math.sin(a) * r);
-        c.rotate(random() * 7);
-        c.fillStyle = `hsl(${20 + random() * 34},${48 + random() * 24}%,${17 + random() * 27}%)`;
-        c.beginPath();
-        c.ellipse(0, 0, 7 + random() * 9, 4 + random() * 4, 0, 0, 7);
-        c.fill();
-        c.restore();
-      }
-    }, { ...base, alpha: true }),
+    leaves: () => paint(twigs(random, 20, 34, 48, false), { ...base, alpha: true }),
+    needles: () => paint(twigs(random, 78, 32, 22, true), { ...base, alpha: true }),
     steel: () => paint((c, g) => { fill(126, 128, 130)(c); g.fillStyle = '#707070'; g.fillRect(0, 0, SIZE, SIZE); }, { ...base, dirt: 0.15, fine: 0.05 }),
     container: () => paint((c, g) => {
       corrugated([205, 205, 205], 32)(c, g);

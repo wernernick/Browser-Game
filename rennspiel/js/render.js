@@ -1,30 +1,46 @@
-// Rennspiel (Prototyp) – das Bild (WebGL 2). Reihenfolge je Bild: Schatten, Spiegelbild der
-// nassen Straße, Szene mit Kantenglättung, Leuchten, Tempo-Unschärfe.
+// Rennspiel – das Bild (WebGL 2). Reihenfolge je Bild: Schatten, Spiegelbild der nassen
+// Straße, Szene mit Kantenglättung, Leuchten, Tempo-Unschärfe.
 //
-//   const view = createRenderer(canvas, world)   wirft ohne WebGL 2
+//   const view = createRenderer(canvas, world?)   wirft ohne WebGL 2
+//   view.setWorld(world)          andere Strecke oder anderes Licht; gibt die alte frei
+//   view.prepare(carId, own)      baut die Netze eines Autos vorab, damit es im Rennen nicht ruckt
 //   view.setQuality(LEVELS[n]); view.resize(breite, höhe)   in Gerätepixeln
-//   view.draw({ car, camera, puffs })            camera { eye, target, fov } (fov senkrecht)
+//   view.draw({ cars, camera, puffs, ghost, time })
+//     cars[0] ist das eigene Auto (volles Netz), um das sich Schatten und Spiegelbild drehen.
+//     Je Auto die Haltung aus shownCar(), dazu carId, color (colorOf), pitch, roll, slope,
+//     roadDir, climb; ghost genauso; camera { eye, target, up, fov (senkrecht), blur }
+//     Statt cars geht auch car: das einzelne Auto des Prototyps
+//   view.stats                    Dreiecke im Hauptbild: { cars, world, calls }
+//
+// Zeichenbudget: Gegner unter 40 m mittel, sonst fern; Schatten und Spiegelbild nehmen eine
+// Stufe weniger. Auf Stufe 0 und 1 sind nur die zwei nächsten mittel (LEVELS.near).
 
 import * as S from './shaders.js';
 import { STRIDE, add, cross, dot, normalize, scale, sub } from './mesh.js';
 import { LAYER, LAYERS, SIZE, paintNoise, paintTextures } from './textures.js';
-import { WHEELS, WHEEL_RADIUS, buildCar, buildWheel } from './model.js';
+import { DEFAULT_CAR, buildCar, carSpec } from './model.js';
+import { lightOf } from './light.js';
 
 /** Von sparsam bis schön; pixels = Gerätepixel je CSS-Pixel. main.js wählt nach Bildrate. */
 export const LEVELS = [
-  { pixels: 0.8, samples: 0, mirror: 0, shadow: 1024, soft: false },
-  { pixels: 1, samples: 2, mirror: 0, shadow: 1024, soft: true },
-  { pixels: 1.3, samples: 4, mirror: 0, shadow: 1024, soft: true },
-  { pixels: 1.6, samples: 4, mirror: 0.4, shadow: 2048, soft: true },
-  { pixels: 2, samples: 4, mirror: 0.5, shadow: 2048, soft: true },
-  { pixels: 2.5, samples: 4, mirror: 0.5, shadow: 2048, soft: true },
+  { pixels: 0.8, samples: 0, mirror: 0, shadow: 1024, soft: false, near: 2, rain: 220 },
+  { pixels: 1, samples: 2, mirror: 0, shadow: 1024, soft: true, near: 2, rain: 320 },
+  { pixels: 1.3, samples: 4, mirror: 0, shadow: 1024, soft: true, near: 8, rain: 450 },
+  { pixels: 1.6, samples: 4, mirror: 0.4, shadow: 2048, soft: true, near: 8, rain: 450 },
+  { pixels: 2, samples: 4, mirror: 0.5, shadow: 2048, soft: true, near: 8, rain: 600 },
+  { pixels: 2.5, samples: 4, mirror: 0.5, shadow: 2048, soft: true, near: 8, rain: 600 },
 ];
 
-const SUN = normalize([-0.5, 0.42, 0.78]);
-const SUN_COLOR = [2.75, 1.78, 0.98];
 const PAINT = [0.012, 0.115, 0.15];
+const SODIUM = [1.6, 0.98, 0.44];
+const NEAR = 40;                   // Meter, bis zu denen Gegner das mittlere Netz bekommen
+const DARK_CARS = 8;               // so viele Autos verdunkeln die Straße unter sich
+const MAX_BEAMS = 4;
 const SHADOW_SIZE = 62;            // halbe Breite des Schattenbereichs in Metern
 const MAX_PUFFS = 160;
+
+/** '#rrggbb' → lineare Farbe für den Lack; dunkler, weil Sonne, Himmel und Klarlack dazukommen. */
+export const colorOf = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2 * 0.45);
 
 // --- Matrizen, spaltenweise ------------------------------------------------------------
 
@@ -83,7 +99,7 @@ const visible = (planes, mesh) => planes.every((p) => dot(p, mesh.center) + p[3]
 
 // --- Aufbau ------------------------------------------------------------------------------
 
-export function createRenderer(canvas, world) {
+export function createRenderer(canvas, world = null) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL 2 fehlt');
 
@@ -92,17 +108,16 @@ export function createRenderer(canvas, world) {
     depth: build(S.WORLD_VS, S.DEPTH_FS), carDepth: build(S.CAR_VS, S.CAR_DEPTH_FS), sky: build(S.SCREEN_VS, S.SKY_FS),
     bake: build(S.SCREEN_VS, S.BAKE_FS), puff: build(S.PUFF_VS, S.PUFF_FS), bright: build(S.SCREEN_VS, S.BRIGHT_FS),
     blur: build(S.SCREEN_VS, S.BLUR_FS), final: build(S.SCREEN_VS, S.FINAL_FS),
+    ghost: build(S.CAR_VS, S.GHOST_FS), rain: build(S.RAIN_VS, S.RAIN_FS),
   };
   const empty = gl.createVertexArray();
-  const road = world.road.map(upload);
-  const solid = world.solid.map(upload);
-  const body = upload(buildCar());
-  const wheel = upload(buildWheel());
+  const models = new Map();        // 'carId/detail' → { body, wheel, shape, wheels, radius }
   const puffs = createPuffs();
   const textures = uploadTextures();
   const noise = uploadNoise();
-  const sky = bakeSky();
-
+  const sky = createSky();
+  const stats = { cars: 0, world: 0, calls: 0 };
+  let scenery = null;               // { road, solid, lamps, lampGap, light } der Strecke
   let level = LEVELS[3];
   let shadow = null;
   let targets = null;
@@ -123,7 +138,7 @@ export function createRenderer(canvas, world) {
     const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) ?? 0;
     for (let i = 0; i < count; i++) {
       const { name } = gl.getActiveUniform(program, i);
-      uniforms[name] = gl.getUniformLocation(program, name);
+      uniforms[name.replace('[0]', '')] = gl.getUniformLocation(program, name);
     }
     return { program, uniforms };
   }
@@ -131,16 +146,40 @@ export function createRenderer(canvas, world) {
   function upload(mesh) {
     const array = gl.createVertexArray();
     gl.bindVertexArray(array);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const buffers = [gl.createBuffer(), gl.createBuffer()];
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.data, gl.STATIC_DRAW);
     [[3, 0], [3, 3], [2, 6], [3, 8], [1, 11]].forEach(([size, offset], i) => {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, size, gl.FLOAT, false, STRIDE * 4, offset * 4);
     });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.index, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { array, count: mesh.index.length, center: mesh.center, radius: mesh.radius };
+    return { array, buffers, count: mesh.index.length, center: mesh.center, radius: mesh.radius };
+  }
+
+  function setWorld(next) {
+    for (const mesh of scenery ? [...scenery.road, ...scenery.solid] : []) {
+      gl.deleteVertexArray(mesh.array);
+      mesh.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
+    }
+    const old = scenery?.light;
+    scenery = { road: next.road.map(upload), solid: next.solid.map(upload), lamps: next.lamps ?? [], lampGap: next.lampGap ?? 36, light: lightOf(next.light) };
+    if (scenery.light !== old) bakeSky(scenery.light);
+  }
+
+  function modelOf(carId, detail) {
+    const key = `${carId}/${detail}`;
+    if (!models.has(key)) {
+      const { body, wheel, shape } = buildCar(carId, detail);
+      models.set(key, { body: upload(body), wheel: wheel && upload(wheel), shape, ...carSpec(carId) });
+    }
+    return models.get(key);
+  }
+
+  function prepare(carId, own = false) {
+    for (const detail of own ? [0] : [1, 2]) modelOf(carId, detail);
   }
 
   function createPuffs() {
@@ -191,11 +230,17 @@ export function createRenderer(canvas, world) {
     return texture;
   }
 
-  function bakeSky() {
+  function createSky() {
     const size = 1024;
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
     gl.texStorage2D(gl.TEXTURE_CUBE_MAP, Math.log2(size) + 1, gl.RGBA8, size, size);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return { texture, size };
+  }
+
+  function bakeSky(light) {
+    const { texture, size } = sky;
     const buffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.viewport(0, 0, size, size);
@@ -204,7 +249,11 @@ export function createRenderer(canvas, world) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, noise);
     gl.uniform1i(uniforms.uNoise, 0);
-    gl.uniform3fv(uniforms.uSun, SUN);
+    gl.uniform3fv(uniforms.uSun, light.sun);
+    gl.uniform1f(uniforms.uKind, light.sky);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
     gl.bindVertexArray(empty);
     // Spalten: Richtung nach rechts, nach oben und in die Mitte der Seite
     const faces = [[0, 0, -1, 0, -1, 0, 1, 0, 0], [0, 0, 1, 0, -1, 0, -1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0],
@@ -217,8 +266,6 @@ export function createRenderer(canvas, world) {
     gl.deleteFramebuffer(buffer);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, texture);
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
-    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    return texture;
   }
 
   // --- Zwischenbilder ------------------------------------------------------------------------
@@ -317,7 +364,8 @@ export function createRenderer(canvas, world) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(value.type, value.texture);
         gl.uniform1i(at, unit++);
-      } else if (typeof value === 'number') {
+      } else if (value.list) gl.uniform4fv(at, value.list);
+      else if (typeof value === 'number') {
         if (name === 'uPass') gl.uniform1i(at, value);
         else gl.uniform1f(at, value);
       } else if (value.length === 16) gl.uniformMatrix4fv(at, false, value);
@@ -328,36 +376,70 @@ export function createRenderer(canvas, world) {
 
   const image = (texture) => ({ type: gl.TEXTURE_2D, texture });
 
-  function drawMeshes(list, planes) {
+  function drawMeshes(list, planes, count = false) {
     for (const mesh of list) {
       if (!visible(planes, mesh)) continue;
+      if (count) {
+        stats.world += mesh.count / 3;
+        stats.calls += 1;
+      }
       gl.bindVertexArray(mesh.array);
       gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
     }
   }
 
-  /** Auto mit vier Rädern. */
-  function drawCar(uniforms, car, model) {
-    const part = (matrix, mesh) => {
-      gl.uniformMatrix4fv(uniforms.uModel, false, matrix);
-      gl.bindVertexArray(mesh.array);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
-    };
-    gl.disable(gl.CULL_FACE);
-    part(model, body);
-    const flat = place(car.x, car.y, car.z, car.dir, car.slope);
-    for (const { x, z, front } of WHEELS) {
-      // Rechte Räder umdrehen, damit die Felge außen liegt
-      const turn = (front ? -car.steer * 0.42 - car.slip * 0.6 : 0) + (x < 0 ? Math.PI : 0);
-      part(multiply(flat, place(x, WHEEL_RADIUS, z, turn, x < 0 ? -car.wheel : car.wheel)), wheel);
+  /** Rechnet einmal je Bild Lage, Räder und nächste Laternen eines Autos aus. */
+  function pose(car) {
+    const carId = car.carId ?? DEFAULT_CAR;
+    const { wheels, radius } = carSpec(carId);
+    const flat = place(car.x, car.y, car.z, car.dir, car.slope ?? 0);
+    const { lamps, lampGap } = scenery;
+    const lampAt = new Float32Array(8);
+    if (lamps.length > 1 && scenery.light.lamps > 0) {
+      const at = (car.s ?? 0) / lampGap;
+      const first = Math.floor(at);
+      [first, at - first > 0.5 ? first + 1 : first - 1].forEach((k, i) => {
+        const l = lamps[((k % lamps.length) + lamps.length) % lamps.length];
+        lampAt.set([l.x, l.y, l.z, 1], i * 4);
+      });
     }
+    return {
+      car, carId, lampAt, paint: car.color ?? PAINT,
+      model: place(car.x, car.y, car.z, car.dir, (car.slope ?? 0) + (car.pitch ?? 0), car.roll ?? 0),
+      // Rechte Räder umdrehen, damit die Felge außen liegt
+      wheels: wheels.map(({ x, z, front }) => multiply(flat, place(x, radius, z,
+        (front ? -(car.steer ?? 0) * 0.42 - (car.slip ?? 0) * 0.6 : 0) + (x < 0 ? Math.PI : 0), x < 0 ? -(car.wheel ?? 0) : car.wheel ?? 0))),
+    };
+  }
+
+  function drawCar(uniforms, { car, carId, model, wheels, lampAt, paint }, detail, count = false) {
+    const mesh = modelOf(carId, detail);
+    const part = (matrix, { array, count: n }) => {
+      gl.uniformMatrix4fv(uniforms.uModel, false, matrix);
+      gl.bindVertexArray(array);
+      gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0);
+      if (count) {
+        stats.cars += n / 3;
+        stats.calls += 1;
+      }
+    };
+    if (uniforms.uShape) {
+      gl.uniform4fv(uniforms.uShape, mesh.shape);
+      gl.uniform4fv(uniforms.uLampAt, lampAt);
+      gl.uniform3fv(uniforms.uPaint, paint);
+      gl.uniform1f(uniforms.uBrake, car.braking ? 1 : 0);
+      gl.uniform1f(uniforms.uAlong, car.y);
+    }
+    gl.disable(gl.CULL_FACE);
+    part(model, mesh.body);
+    if (mesh.wheel) for (const matrix of wheels) part(matrix, mesh.wheel);
     gl.enable(gl.CULL_FACE);
   }
 
   function shadowMatrix(car) {
     const ahead = [car.x + Math.sin(car.dir) * 34, car.y, car.z + Math.cos(car.dir) * 34];
     const texel = (2 * SHADOW_SIZE) / level.shadow;
-    const axes = lookAt(SUN, [0, 0, 0]);
+    const axes = lookAt(scenery.light.sun, [0, 0, 0]);
     // Auf ganze Schattenpunkte einrasten, sonst flimmern die Kanten
     const snap = (axis) => Math.round(dot(axis, ahead) / texel) * texel;
     const depth = dot(axes.front, ahead);
@@ -368,9 +450,21 @@ export function createRenderer(canvas, world) {
       -snap(r) * k, -snap(u) * k, -depth * d - 0.15, 1]);
   }
 
-  function draw({ car, camera, puffs: list = [] }) {
-    if (gl.isContextLost() || !targets) return;
-    const model = place(car.x, car.y, car.z, car.dir, car.slope + car.pitch, car.roll);
+  /** Welches Netz jeder sichtbare Gegner bekommt: [{ shown, detail }], die nächsten zuerst. */
+  function chooseDetail(others, eye, planes) {
+    return others
+      .map((shown) => ({ shown, far: Math.hypot(shown.car.x - eye[0], shown.car.y - eye[1], shown.car.z - eye[2]) }))
+      .filter(({ shown: { car } }) => visible(planes, { center: [car.x, car.y + 0.7, car.z], radius: 2.8 }))
+      .sort((a, b) => a.far - b.far)
+      .map(({ shown, far }, i) => ({ shown, detail: far < NEAR && i < level.near ? 1 : 2 }));
+  }
+
+  function draw({ car: single, cars = [single], camera, puffs: list = [], ghost = null, time = 0 }) {
+    if (gl.isContextLost() || !targets || !scenery) return;
+    const [car] = cars;
+    const { light: weather, road, solid } = scenery;
+    const [own, ...others] = cars.map(pose);
+    Object.assign(stats, { cars: 0, world: 0, calls: 0 });
     const look = lookAt(camera.eye, camera.target, camera.up);
     const lens = perspective(camera.fov, width / height, 0.3, 1600);
     const view = multiply(lens, look.matrix);
@@ -390,19 +484,29 @@ export function createRenderer(canvas, world) {
     gl.polygonOffset(2, 4);
     use(programs.depth, { uView: light, uTex: array, uLeaf: LAYER.leaves });
     gl.disable(gl.CULL_FACE);
-    drawMeshes(solid, frustum(light).slice(0, 4));
+    const sunView = frustum(light).slice(0, 4);
+    drawMeshes(solid, sunView);
     gl.enable(gl.CULL_FACE);
-    drawCar(use(programs.carDepth, { uView: light }), car, model);
+    const cast = use(programs.carDepth, { uView: light });
+    drawCar(cast, own, 0);
+    for (const { shown } of chooseDetail(others, camera.eye, sunView)) drawCar(cast, shown, 2);
     gl.disable(gl.POLYGON_OFFSET_FILL);
 
     // Ebene der Straße unter dem Auto
     const n = normalize([-Math.sin(car.roadDir) * car.climb, 1, -Math.cos(car.roadDir) * car.climb]);
     const plane = [...n, -dot(n, [car.x, car.y + 0.03, car.z])];
+    // Scheinwerfer: das eigene Auto und die nächsten, deren Licht im Bild liegen kann
+    const beams = new Float32Array(MAX_BEAMS * 4);
+    const lit = weather.lamps > 0 ? [car, ...(level.near < 8 ? [] : cars.slice(1)
+      .map((c) => [c, Math.hypot(c.x - car.x, c.z - car.z)]).filter(([, d]) => d < 90).sort((p, q) => p[1] - q[1]).slice(0, MAX_BEAMS - 1).map(([c]) => c))] : [];
+    lit.forEach((c, i) => beams.set([c.x, c.z, Math.sin(c.dir), Math.cos(c.dir)], i * 4));
     const common = {
-      uTex: array, uSky: { type: gl.TEXTURE_CUBE_MAP, texture: sky }, uShadow: image(shadow.texture), uNoise: image(noise),
-      uEye: camera.eye, uSun: SUN, uSunColor: SUN_COLOR, uLight: light, uLeaf: LAYER.leaves, uLamp: LAYER.lamp, uPlate: LAYER.plate,
-      uSoft: level.soft ? 1.1 / level.shadow : 0, uPlane: plane,
-      uPaint: PAINT, uBrake: car.braking ? 1 : 0, uAlong: car.y,
+      uTex: array, uSky: { type: gl.TEXTURE_CUBE_MAP, texture: sky.texture }, uShadow: image(shadow.texture), uNoise: image(noise),
+      uEye: camera.eye, uSun: weather.sun, uSunColor: weather.color, uLight: light, uLeaf: LAYER.leaves, uLamp: LAYER.lamp, uPlate: LAYER.plate,
+      uSigns: LAYER.signA, uWater: LAYER.water, uSoft: level.soft ? 1.1 / level.shadow : 0, uPlane: plane,
+      uLow: weather.low, uHigh: weather.high, uSide: weather.side, uLampColor: SODIUM, uHaze: weather.haze, uGain: weather.gain,
+      uLamps: weather.lamps, uTime: time % 1000, uRain: weather.rain, uStreet: weather.street, uDisc: weather.sky === 0 ? 1 : 0,
+      uBeams: { list: beams }, uBeamCount: lit.length, uBeamY: car.y,
     };
     const skyAxes = {
       uRight: scale(look.right, Math.tan(camera.fov / 2) * (width / height)), uUp: scale(look.up, Math.tan(camera.fov / 2)), uFront: look.front,
@@ -419,7 +523,9 @@ export function createRenderer(canvas, world) {
       gl.frontFace(gl.CW);
       use(programs.world, seen);
       drawMeshes(solid, frustum(flipped));
-      drawCar(use(programs.car, seen), car, model);
+      const inMirror = use(programs.car, seen);
+      drawCar(inMirror, own, 0);
+      for (const { shown } of chooseDetail(others, camera.eye, frustum(flipped))) drawCar(inMirror, shown, 2);
       gl.frontFace(gl.CCW);
       // Himmel, an der Straße gespiegelt
       const bounce = (a) => sub(a, scale(n, 2 * dot(a, n)));
@@ -437,20 +543,26 @@ export function createRenderer(canvas, world) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.buffer);
     gl.viewport(0, 0, width, height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    drawCar(use(programs.car, main), car, model);
+    const inScene = use(programs.car, main);
+    drawCar(inScene, own, 0, true);
+    for (const { shown, detail } of chooseDetail(others, camera.eye, planes)) drawCar(inScene, shown, detail, true);
     use(programs.world, main);
-    drawMeshes(solid, planes);
+    drawMeshes(solid, planes, true);
+    const under = new Float32Array(DARK_CARS * 4);
+    cars.slice(0, DARK_CARS).forEach((c, i) => under.set([c.x, c.z, Math.sin(c.dir), Math.cos(c.dir)], i * 4));
     use(programs.road, {
       ...main, uMirror: image(targets.mirror?.texture ?? noise), uMirrorOn: targets.mirror ? 1 : 0, uSize: [width, height],
-      uCar: [car.x, car.z, Math.sin(car.dir), Math.cos(car.dir)],
+      uCars: { list: under }, uCarCount: Math.min(DARK_CARS, cars.length), uLampGap: scenery.lampGap, uWet: [weather.wet, weather.pools],
     });
-    drawMeshes(road, planes);
+    drawMeshes(road, planes, true);
     gl.depthFunc(gl.LEQUAL);
     use(programs.sky, { ...main, ...skyAxes });
     gl.bindVertexArray(empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthFunc(gl.LESS);
+    if (ghost) drawGhost(pose(ghost), view, camera.eye);
     drawPuffs(list, view, look);
+    if (weather.rain > 0) drawRain(view, camera.eye, car, time);
 
     // 4. Kanten glätten, Leuchten
     let picture = scene.texture;
@@ -473,11 +585,11 @@ export function createRenderer(canvas, world) {
     }
 
     // 5. Tempo-Unschärfe aufs Display
-    const ahead = add(camera.eye, scale(normalize([Math.sin(car.dir + car.slip), 0, Math.cos(car.dir + car.slip)]), 200));
+    const ahead = add(camera.eye, scale(normalize([Math.sin(car.dir + (car.slip ?? 0)), 0, Math.cos(car.dir + (car.slip ?? 0))]), 200));
     const w = view[3] * ahead[0] + view[7] * ahead[1] + view[11] * ahead[2] + view[15];
     const center = [0, 1].map((i) => 0.5 + 0.5 * ((view[i] * ahead[0] + view[4 + i] * ahead[1] + view[8 + i] * ahead[2] + view[12 + i]) / w));
     screen({ buffer: null, w: width, h: height }, programs.final, {
-      uImage: image(picture), uGlow: image(glowA.texture), uSpeed: camera.blur ?? 0, uHit: car.hit,
+      uImage: image(picture), uGlow: image(glowA.texture), uSpeed: camera.blur ?? 0, uHit: car.hit ?? 0,
       uCenter: center,
     });
   }
@@ -489,6 +601,45 @@ export function createRenderer(canvas, world) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** Erst nur die Tiefe, dann die Farbe: so scheint nichts vom Inneren durch. */
+  function drawGhost(ghost, view, eye) {
+    const near = Math.hypot(ghost.car.x - eye[0], ghost.car.z - eye[2]);
+    const uniforms = use(programs.ghost, { uView: view, uEye: eye, uGhost: Math.min(1, Math.max(0.15, (near - 3) / 9)) });
+    gl.colorMask(false, false, false, false);
+    drawCar(uniforms, ghost, 1);
+    gl.colorMask(true, true, true, false);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawCar(uniforms, ghost, 1, true);
+    gl.disable(gl.BLEND);
+    gl.depthFunc(gl.LESS);
+    gl.colorMask(true, true, true, true);
+  }
+
+  function drawRain(view, eye, car, time) {
+    const way = car.dir + (car.slip ?? 0);
+    const speed = car.speed ?? 0;
+    use(programs.rain, { uView: view, uEye: eye, uTime: time % 1000, uWind: [-Math.sin(way) * speed, -17, -Math.cos(way) * speed].map((v) => v * 0.02) });
+    overlay(() => {
+      gl.bindVertexArray(empty);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, level.rain);
+    });
+  }
+
+  /** Durchscheinendes ohne Tiefe; Alpha des Bildes (Unschärfe) bleibt. */
+  function overlay(paint) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.colorMask(true, true, true, false);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    paint();
+    gl.depthMask(true);
+    gl.colorMask(true, true, true, true);
+    gl.disable(gl.BLEND);
+  }
+
   function drawPuffs(list, view, look) {
     const count = Math.min(MAX_PUFFS, list.length);
     if (count === 0) return;
@@ -496,18 +647,13 @@ export function createRenderer(canvas, world) {
     gl.bindBuffer(gl.ARRAY_BUFFER, puffs.buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, puffs.data, 0, count * 8);
     use(programs.puff, { uView: view, uRight: look.right, uUp: look.up });
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.colorMask(true, true, true, false);
-    gl.depthMask(false);
-    gl.disable(gl.CULL_FACE);
-    gl.bindVertexArray(puffs.array);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-    gl.depthMask(true);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.BLEND);
+    overlay(() => {
+      gl.bindVertexArray(puffs.array);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    });
   }
 
   setQuality(level);
-  return { draw, resize, setQuality, get size() { return [width, height]; } };
+  if (world) setWorld(world);
+  return { draw, resize, setQuality, setWorld, prepare, stats, get size() { return [width, height]; } };
 }

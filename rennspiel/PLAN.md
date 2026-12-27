@@ -162,6 +162,37 @@ Aufrufe und alle Ereignisse mit ihren Feldern stehen am Kopf von `race.js`.
 `oldtown`, `avenue`, `highway`, `hills`, `coast`, `village`. `sea` (1 links, −1 rechts) nennt die Seite,
 auf der bis zum Horizont Wasser liegen darf; 200 m weit ist dort keine Straße.
 
+## Festgelegt in Paket 4 (neu.html, Bild, Oberfläche, Ton)
+Aufrufe stehen am Kopf von `stage.js`, `hud.js`, `screens.js`, `sound.js`, `light.js`, die Liste
+aller `data-action` am Kopf von `neu.html`.
+
+- **Gemessen** in den ersten 50 s eines Rennens mit acht Autos, je Strecke: Autos im Hauptbild
+  höchstens 30.000 Dreiecke, Umgebung höchstens 81.000 (Klippenstraße am Start, sonst 42.000 bis
+  60.000), rund 100 Zeichenaufrufe. Eine Strecke lädt am PC in 0,2 bis 0,5 s. Auf dem iPhone und in
+  Safari ist nichts gemessen. Ruckelt es: zuerst `LEVELS` in render.js, dann `CHUNK` und die
+  Dichte je Gegend (`ZONES`) in world.js.
+- `createRenderer(canvas)` und `draw({ car, … })` gehen für den alten Prototyp weiter; Paket 5
+  darf `car` und den Nachbau der Bildraten-Regelung im alten main.js streichen.
+- Lieder und Klänge sind nur technisch geprüft: Nick sollte sie anhören.
+
+**Für Paket 5**
+1. `neu.html` wird `index.html`, `neu.css` wird `style.css`; alte Fassungen weg. `main.js` und
+   `ui.js` in die Import-Map, alle `?v=` gemeinsam hoch.
+2. Reihenfolge: `showScreen('load')`, zwei Bilder abwarten, dann `loadTrack` (hält kurz an), dann
+   `startRace` und `hud.start`, erst danach `showScreen(null)`. Ohne WebGL 2 wirft
+   `createStage`: `fillBroken` und `showScreen('broken')`.
+3. Je Bild: `run.advance(dt, input)`, `run.drainEvents()` einmal holen und an `hud.handle(events)`
+   und `sound.handle(events, run)` geben, dann `stage.drawRace(run, dt)`, `hud.draw(run)`,
+   `sound.drive(run, { carId, light })` und `stage.pace(echteZeit)`.
+4. Pause: `sound.pause(true)`, `drawRace` mit `dt = 0`, kein `pace`. Vor Menüs und Ergebnis
+   `sound.park()`. Bei `finish` läuft das Rennen im Hintergrund weiter.
+5. `sound.unlock()` in der ersten Berührung und noch einmal, wenn Musik oder Klänge eingeschaltet
+   werden, jeweils nach `sound.set(…)`. Musik: `'menu'` in den Menüs, `songFor(race)` im Rennen.
+6. Garage: je Bild `showCar` mit `panel: panelOf(name)`; Ziehen auf dem Bild ruft `turnCar`.
+   Titel und Garage brauchen eine geladene Strecke, zum Beispiel die zuletzt gefahrene.
+7. `resize()` auch bei Drehung und nach `pageshow`. Die Fahrtasten sitzen in `#drive`; gelenkt
+   wird mit dem Rest der linken und rechten Hälfte.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in
