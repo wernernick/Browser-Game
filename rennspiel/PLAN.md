@@ -193,6 +193,24 @@ aller `data-action` am Kopf von `neu.html`.
 7. `resize()` auch bei Drehung und nach `pageshow`. Die Fahrtasten sitzen in `#drive`; gelenkt
    wird mit dem Rest der linken und rechten Hälfte.
 
+## Festgelegt in Paket 5 (`index.html`, `main.js`, `ui.js`, `input.js`)
+Die Vollversion hat den Prototyp ersetzt; `neu.html` und `neu.css` heißen jetzt `index.html` und
+`style.css`. **Veröffentlichen:** in `index.html` alle `?v=` gemeinsam hochzählen, neue Module in
+die Import-Map.
+
+- `main.js` führt `way`, den Weg durch die Menüs: „Zurück“ geht genau eine Stufe zurück. Die
+  Garage ist auch aus Pokal und Streckenwahl erreichbar, nie während einer Fahrt.
+- Im Ziel wird im selben Bild gewertet und gespeichert, das Ergebnis folgt 2,6 s später. Wird die
+  Seite in dieser Zeit verdeckt, erscheint es sofort.
+- Beim Verlassen der Seite hält das Rennen an, auch wenn die Strecke gerade noch lädt. Nichts
+  läuft von selbst weiter: Musik kommt nach der Rückkehr erst mit der ersten Berührung, das Rennen
+  mit „Weiterfahren“ und 1,2 s Vorlauf.
+- Lenkung und Lenkhilfe wirken aus der Pause heraus sofort (`run.setControls`).
+- Geht Speichern nicht, fährt der Geist dieser Sitzung aus dem Arbeitsspeicher mit.
+- Der Hintergrund am Anfang ist die Strecke des nächsten Rennens im offenen Pokal, sonst die
+  Kairunde; danach bleibt die zuletzt gefahrene.
+- `globalThis.rennspiel` gibt es nur für Tests.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in

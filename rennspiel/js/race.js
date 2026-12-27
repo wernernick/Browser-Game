@@ -7,6 +7,7 @@
 //     stats von myStats; steering eine id aus STEERING; ghost von loadGhost oder null
 //   run.advance(dt, { steer, drift, turbo })     je Bild, dt in Sekunden; in der Pause weglassen
 //   for (const e of run.drainEvents()) …
+//   run.setControls({ steering, assist })         geänderte Einstellung sofort übernehmen
 //   run.reset()                                  zurück auf die Straße (kostet Zeit)
 //
 // Zustand: phase 'countdown' | 'racing' | 'finished', countdown (Sekunden), time (Rennzeit),
@@ -102,7 +103,7 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
   const run = {
     track, laps: race.laps, phase: trial ? 'racing' : 'countdown', countdown: trial ? 0 : COUNTDOWN, time: 0,
     cars: [], order: [], ghost: null,
-    advance, step, reset, drainEvents, takeDistance, setGhost,
+    advance, step, reset, drainEvents, takeDistance, setGhost, setControls,
     get blend() { return rest / STEP; },
   };
   addCars();
@@ -134,8 +135,14 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
     return car;
   }
 
+  function ownSetup(controls) {
+    return createSetup({ stats, grip: weather, steering: STEERING[controls.steering]?.factor ?? 1, assist: controls.assist });
+  }
+
+  function setControls(controls) { run.cars[0].setup = ownSetup(controls); }
+
   function addCars() {
-    const own = createSetup({ stats, grip: weather, steering: STEERING[steering]?.factor ?? 1, assist });
+    const own = ownSetup({ steering, assist });
     if (trial) {
       const car = addCar(PLAYER, own, {}, -TRIAL_RUN_UP, 0);
       car.turbo = 0;

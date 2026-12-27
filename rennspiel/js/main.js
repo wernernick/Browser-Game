@@ -1,306 +1,506 @@
-// Rennspiel (Prototyp) – verbindet Strecke, Auto, Bild und Eingabe. Passt die Auflösung an
-// die Bildrate an. Mit ?stufe=0…5 in der Adresse bleibt die Grafikstufe fest.
+// Rennspiel – App-Start, Menüwege, Rennablauf, Speichern und Ton.
 
-import { ROAD, createTrack, pointAt, wrapAngle } from './track.js';
-import { STEP, createCar, placeCar, stepCar } from './car.js';
-import { createWorld } from './world.js';
-import { LEVELS, createRenderer } from './render.js';
+import { CARS, CUPS, DRIVERS, PAINTS, TRACKS, TROPHIES } from './config.js';
+import {
+  STORAGE_KEY, abandonCup, addDistance, buyCar, buyUpgrade, changeSetting, clearSave, createCupRace, createSingleRace,
+  createTrial, finishRace, isTrackOpen, loadGhost, loadState, myStats, ownsCar, paintCar, recordLap, recordOf,
+  saveGhost, saveState, selectCar, startCup, unlockTrophy,
+} from './state.js';
+import { SHAPES } from './tracks.js';
+import { createRun } from './race.js';
+import { createStage } from './stage.js';
+import { createHud } from './hud.js';
+import { createSound, songFor } from './sound.js';
 import { createInput } from './input.js';
+import { createUI } from './ui.js';
+import {
+  fillBroken, fillConfirm, fillCup, fillCups, fillGarage, fillPause, fillResult, fillSettings, fillTitle, fillTracks,
+  fillTrophies, panelOf, setLoading,
+} from './screens.js';
 
-const BEST_KEY = 'rennspiel-prototyp-bestzeit';
+const STATUS_TEXT = {
+  corrupt: 'Der Spielstand war beschädigt. Eine Sicherung wurde angelegt.',
+  newer: 'Der Spielstand stammt aus einer neueren Version. Eine Sicherung wurde angelegt.',
+  unavailable: 'Speichern ist in diesem Browser nicht möglich.',
+};
+const AFTER_FINISH = 2.6;        // Sekunden von der Ziellinie bis zum Ergebnis
+const GET_READY = 1.2;           // so lange steht das Rennen nach der Pause noch still
+const CAR_IDS = Object.keys(CARS);
+/** Einzelrennen und Zeitfahren teilen sich einen Bildschirm. */
+const SCREEN_OF = { single: 'tracks', trial: 'tracks' };
+
 const $ = (id) => document.getElementById(id);
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const { state, status } = loadState();
+const sound = createSound();
+const input = createInput($('drive'));
+const hud = createHud();
+const told = new Set(state.trophies);          // Erfolge, die schon angezeigt wurden
+const ghosts = new Map();                      // Geister dieser Sitzung, falls Speichern nicht geht
+const choices = { single: { track: 'kai' }, trial: { track: 'kai' } };
+const garage = { car: state.car, tab: 'paint' };
 
-const app = $('app');
-const track = createTrack();
-const car = createCar(track);
-car.bestLap = loadBest();
-Object.assign(car, { pitch: 0, roll: 0, slope: 0, climb: 0, roadDir: 0 });
-
-let view = null;
-let input = null;
-let mode = 'menu';                 // menu | drive | broken
+let stage = null;                // null = kein WebGL 2
+let screen = 'load';             // null = es wird gefahren
+let way = ['title'];             // Weg durch die Menüs, der letzte ist offen
+let question = null;             // bei 'confirm': was „Ja“ auslöst
+let loaded = null;               // { track, light } der gebauten Umgebung
+let race = null;
+let run = null;                  // null = kein Rennen offen
+let ending = null;               // nach der Ziellinie: { wait, result, order }
+let hold = 0;                    // Sekunden bis zum Weiterfahren nach der Pause
+let left = false;                // Seite während des Ladens verlassen
 let last = null;
-let rest = 0;
-let before = null;                 // Lage vor dem letzten Rechenschritt, zum Glätten
-const camera = { eye: [0, 0, 0], target: [0, 0, 1], up: [0, 1, 0], fov: 1, dir: car.dir, blur: 0, wide: 0, lift: 0, around: 0 };
-const puffs = [];
-let puffClock = 0;
+let stale = false;               // ein anderer Tab hat inzwischen gespeichert
+let saveFailed = false;
 
-// --- Grafikstufe nach Bildrate ----------------------------------------------------------------
+/** Die Fahrt steht: Pause samt Unterseiten. */
+const frozen = () => run !== null && screen !== null && screen !== 'result';
+const quiet = () => document.hidden || frozen() || screen === 'broken';
 
-const fixed = new URLSearchParams(location.search).get('stufe');
-const pacing = { level: fixed !== null ? clamp(Number(fixed) || 0, 0, LEVELS.length - 1) : 4, times: [], wait: 1.5, tried: null, best: LEVELS.length - 1, calm: 0, locked: fixed !== null };
-
-function setLevel(n) {
-  pacing.level = n;
-  pacing.times = [];
-  pacing.wait = 0.7;
-  view.setQuality(LEVELS[n]);
-  layout();
+function persist() {
+  if (stale) return;
+  const ok = saveState(state);
+  if (!ok && !saveFailed) ui.notice(STATUS_TEXT.unavailable);
+  saveFailed = !ok;
 }
 
-/** Entscheidet jede Sekunde: bei Rucklern eine Stufe runter, nach langer Ruhe wieder eine hoch. */
-function pace(dt) {
-  if (pacing.wait > 0) { pacing.wait -= dt; return; }
-  pacing.times.push(dt);
-  const total = pacing.times.reduce((a, b) => a + b, 0);
-  if (total < 1) return;
-  const middle = [...pacing.times].sort((a, b) => a - b)[pacing.times.length >> 1];
-  const mean = total / pacing.times.length;
-  const { width, height } = $('game');
-  $('rate').textContent = `${Math.round(1 / mean)} Bilder/s · ${width}×${height} · Stufe ${pacing.level}`;
-  pacing.times = [];
-  if (pacing.locked) return;
-  if (mean > 1 / 52) {
-    pacing.calm = 0;
-    // Brachten zwei Stufen weniger nichts, bremst das Gerät selbst (z. B. Stromsparmodus)
-    if (pacing.tried && pacing.tried.level - pacing.level >= 2 && middle > pacing.tried.middle * 0.9 && middle < 1 / 27) {
-      pacing.locked = true;
-      setLevel(pacing.tried.level);
-      return;
-    }
-    pacing.tried ??= { level: pacing.level, middle };
-    if (pacing.level > 0) {
-      pacing.best = Math.min(pacing.best, pacing.level - 1);
-      setLevel(pacing.level - 1);
-    }
-    return;
-  }
-  pacing.tried = null;
-  pacing.calm += 1;
-  const top = LEVELS.findLastIndex((l, i) => i === 0 || LEVELS[i - 1].pixels < (window.devicePixelRatio || 1));
-  if (pacing.calm >= 8 && pacing.level < Math.min(pacing.best, top)) {
-    pacing.calm = 0;
-    setLevel(pacing.level + 1);
-  }
+/** Neue Erfolge seit dem letzten Aufruf. */
+function freshTrophies() {
+  const fresh = state.trophies.filter((id) => !told.has(id));
+  fresh.forEach((id) => told.add(id));
+  return fresh;
 }
 
-function layout() {
-  if (!view) return;
-  const pixels = Math.min(LEVELS[pacing.level].pixels, Math.max(1, window.devicePixelRatio || 1));
-  view.resize(app.clientWidth * pixels, app.clientHeight * pixels);
+function announceTrophies() {
+  const fresh = freshTrophies();
+  if (fresh.length === 0) return;
+  sound.play('trophy');
+  ui.notice(`Erfolg: ${fresh.map((id) => TROPHIES[id].name).join(', ')}`);
 }
 
-// --- Bild ------------------------------------------------------------------------------------------
+// --- Menüs -----------------------------------------------------------------------------------
 
-const POSE = ['x', 'y', 'z', 'dir', 'slip', 'steer', 'wheel', 'speed'];
-const pose = () => Object.fromEntries(POSE.map((k) => [k, car[k]]));
+const fill = {
+  title: () => fillTitle(state),
+  cups: () => fillCups(state),
+  cup: () => fillCup(state),
+  single: () => fillTracks(state, 'single', choices.single),
+  trial: () => fillTracks(state, 'trial', choices.trial),
+  garage: () => fillGarage(state, garage.car, garage.tab),
+  settings: () => fillSettings(state),
+  trophies: () => fillTrophies(state),
+  pause: () => fillPause(race),
+};
 
-/** Auto zwischen zwei Rechenschritten, damit es bei jeder Bildrate gleichmäßig rollt. */
-function smooth(t) {
-  const out = { ...car };
-  if (!before) return out;
-  for (const k of POSE) out[k] = before[k] + (k === 'dir' ? wrapAngle(car.dir - before.dir) : car[k] - before[k]) * t;
-  return out;
+function open(name) {
+  screen = name;
+  ui.show(name);
+  input.enabled = name === null;
+  sound.pause(quiet());
+  draw(0);
 }
 
-function follow(shown, dt) {
-  const ease = (rate) => 1 - Math.exp(-rate * dt);
-  const road = pointAt(track, car.s);
-  shown.roadDir = road.dir;
-  shown.climb = road.slope;
-  car.slope += (-Math.atan(road.slope) * Math.cos(car.dir - road.dir) - car.slope) * ease(12);
-  car.pitch += (clamp(-car.accel * 0.0011, -0.018, 0.035) - car.pitch) * ease(7);
-  car.roll += (clamp(car.turn * car.speed * 0.0011, -0.055, 0.055) - car.roll) * ease(7);
-  Object.assign(shown, { slope: car.slope, pitch: car.pitch, roll: car.roll });
+const refresh = () => fill[way.at(-1)]?.();
 
-  const portrait = app.clientHeight > app.clientWidth;
-  const pull = clamp(car.speed / 80, 0, 1);
-  camera.dir = wrapAngle(camera.dir + wrapAngle(shown.dir + shown.slip * 0.55 - camera.dir) * ease(7));
-  camera.wide += ((car.boosting ? 1 : 0) - camera.wide) * ease(3);
-  const distance = (portrait ? 6.6 : 6.2) + camera.wide * 0.9 + pull * 0.5;
-  const height = (portrait ? 2.3 : 2) - camera.wide * 0.15;
-  const shake = (car.hit * 0.09 + (Math.abs(car.scrape) ? 0.02 : 0) + pull ** 4 * 0.008 + camera.wide * 0.01) * (mode === 'drive' ? 1 : 0);
-  const jolt = () => (Math.random() - 0.5) * 2 * shake;
-  const view = camera.dir + camera.around;
-  const [s, c] = [Math.sin(view), Math.cos(view)];
-  const under = pointAt(track, car.s - distance).y;
-  camera.lift += (under - shown.y - camera.lift) * ease(8);
-  camera.eye = [shown.x - s * distance + jolt(), shown.y + Math.max(camera.lift, -1.2) + height + jolt(), shown.z - c * distance + jolt()];
-  camera.target = [shown.x + s * 9, shown.y + road.slope * 9 + (portrait ? 0.35 : 0.4), shown.z + c * 9];
-  const tilt = -car.roll * 0.35;
-  camera.up = [c * tilt, 1, -s * tilt];
-  const aspect = app.clientWidth / Math.max(1, app.clientHeight);
-  const across = (0.92 + pull * 0.2 + camera.wide * 0.16) * (portrait ? 0.78 : 1.12);
-  // Blickwinkel über die Breite festlegen, aber senkrecht begrenzen
-  camera.fov = clamp(2 * Math.atan(Math.tan(across / 2) / aspect), 0.6, 1.35);
-  camera.blur = clamp((car.speed - 35) / 45, 0, 1) * 0.055 + camera.wide * 0.07;
+function go(...path) {
+  way = path;
+  question = null;
+  refresh();
+  open(SCREEN_OF[way.at(-1)] ?? way.at(-1));
+  if (screen === 'tracks') $('tracks').querySelector('.is-on')?.scrollIntoView({ block: 'nearest' });
 }
 
-function updatePuffs(shown, dt) {
-  const [s, c] = [Math.sin(shown.dir), Math.cos(shown.dir)];
-  const at = (x, y, z) => [shown.x + x * c + z * s, shown.y + y, shown.z - x * s + z * c];
-  puffClock += dt;
-  const smoke = car.drifting && Math.abs(car.slip) > 0.12;
-  while (puffClock > 0.016) {
-    puffClock -= 0.016;
-    if (puffs.length > 130) continue;
-    if (smoke || (car.speed > 30 && Math.random() < 0.3)) {
-      for (const x of [0.8, -0.8]) {
-        const strong = smoke ? 0.2 : 0.045;
-        puffs.push({ p: at(x + (Math.random() - 0.5) * 0.3, 0.2, -1.6), v: [(Math.random() - 0.5) * 2 + s * car.speed * 0.3, 0.8, (Math.random() - 0.5) * 2 + c * car.speed * 0.3], size: 0.35, grow: smoke ? 3 : 2, life: 0.8, age: 0, color: [0.62, 0.55, 0.48], alpha: strong });
-      }
-    }
-    if (car.boosting) {
-      for (const x of [0.56, -0.56]) puffs.push({ p: at(x, 0.34, -2.45), v: [s * car.speed * 0.94, 0, c * car.speed * 0.94], size: 0.13 + Math.random() * 0.07, grow: -0.6, life: 0.1, age: 0, color: [0.35, 0.6, 1.6], alpha: -1 });
-    }
-    if (car.scrape && car.speed > 8) {
-      for (let i = 0; i < 2; i++) puffs.push({ p: at(car.scrape * 1.0, 0.4 + Math.random() * 0.3, Math.random() * 3 - 1.5), v: [s * car.speed * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 3, c * car.speed * 0.6 + (Math.random() - 0.5) * 6], size: 0.05, grow: 0, life: 0.35, age: 0, color: [2.4, 1.3, 0.4], alpha: -1.5, fall: 14 });
-    }
-  }
-  for (let i = puffs.length - 1; i >= 0; i--) {
-    const q = puffs[i];
-    q.age += dt;
-    if (q.age >= q.life) { puffs.splice(i, 1); continue; }
-    q.v[1] -= (q.fall ?? 0) * dt;
-    for (let k = 0; k < 3; k++) q.p[k] += q.v[k] * dt;
-    q.size += q.grow * dt;
-  }
-  return puffs.map((q) => [...q.p, Math.max(0.01, q.size), ...q.color, q.alpha * (1 - q.age / q.life)]);
+function ask(text, yes) {
+  question = yes;
+  fillConfirm(text);
+  open('confirm');
 }
 
-// --- Anzeigen ----------------------------------------------------------------------------------------
-
-const time = (t) => (t === null ? '–:––,–' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')},${Math.floor((t * 10) % 10)}`);
-
-function setText(id, text) {
-  const el = $(id);
-  if (el.textContent !== text) el.textContent = text;
-}
-
-function drawMap() {
-  const xs = track.samples.map((p) => -p.x);
-  const zs = track.samples.map((p) => -p.z);
-  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  $('map').setAttribute('viewBox', `${x0 - 45} ${z0 - 45} ${x1 - x0 + 90} ${z1 - z0 + 90}`);
-  const path = `M${track.samples.filter((_, i) => i % 5 === 0).map((p) => `${-p.x | 0} ${-p.z | 0}`).join('L')}Z`;
-  for (const line of $('map').querySelectorAll('path')) line.setAttribute('d', path);
-}
-
-function showNumbers(shown) {
-  setText('speed', String(Math.round(car.speed * 3.6)));
-  setText('time', time(car.total < 0 ? 0 : car.lapTime));
-  setText('best', time(car.bestLap));
-  setText('lap', `Runde ${car.lap}`);
-  $('turbo').style.transform = `scaleX(${car.turbo.toFixed(3)})`;
-  app.classList.toggle('is-boosting', car.boosting);
-  $('dot').setAttribute('transform', `translate(${(-shown.x).toFixed(1)} ${(-shown.z).toFixed(1)})`);
-}
-
-function loadBest() {
-  try {
-    const value = Number(localStorage.getItem(BEST_KEY));
-    return value > 5 && Number.isFinite(value) ? value : null;
-  } catch { return null; }
-}
-
-function saveBest() {
-  try { localStorage.setItem(BEST_KEY, String(car.bestLap)); } catch { /* privater Modus */ }
-}
-
-let toastTimer = 0;
-function toast(text) {
-  $('toast').textContent = text;
-  $('toast').classList.add('is-on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $('toast').classList.remove('is-on'), 2600);
-}
-
-// --- Ablauf ---------------------------------------------------------------------------------------------
-
-function setMode(next) {
-  mode = next;
-  app.dataset.mode = next;
-  input?.clear();
-  rest = 0;
-  before = null;
-}
-
-function restart() {
-  placeCar(track, car, -14);
-  Object.assign(car, { total: -14, laps: 0, lap: 1, lapTime: 0, lastLap: null, turbo: 0.4 });
-  puffs.length = 0;
-  camera.dir = car.dir;
-  setMode('drive');
-}
-
-function frame(now) {
-  if (mode === 'broken') return;
-  requestAnimationFrame(frame);
-  if (document.hidden) { last = null; return; }
-  const dt = last === null ? 0 : (now - last) / 1000;
-  last = now;
-  const step = Math.min(0.1, Math.max(0, dt));
-  if (mode === 'drive') {
-    rest += step;
-    const wanted = input.read();
-    while (rest >= STEP) {
-      rest -= STEP;
-      before = pose();
-      const old = car.bestLap;
-      if (stepCar(track, car, wanted)) {
-        const record = old === null || car.lastLap < old;
-        if (record) saveBest();
-        toast(record ? `Neue Bestzeit ${time(car.lastLap)}` : `Runde ${time(car.lastLap)}`);
-      }
-    }
-  }
-  const shown = smooth(rest / STEP);
-  follow(shown, step);
-  view.draw({ car: shown, camera, puffs: updatePuffs(shown, mode === 'drive' ? step : 0) });
-  showNumbers(shown);
-  if (dt > 0 && dt < 0.5) pace(dt);
+function openMenu(...path) {
+  run = null;
+  race = null;
+  ending = null;
+  hold = 0;
+  sound.park();
+  sound.music('menu');
+  go(...path);
 }
 
 function fail(title, text) {
-  mode = 'broken';
-  app.dataset.mode = 'broken';
-  $('broken-title').textContent = title;
-  $('broken-text').textContent = text;
+  run = null;
+  sound.park();
+  sound.music(null);
+  fillBroken(title, text);
+  open('broken');
 }
 
-function start() {
+const imageLost = () => fail('Das Bild wurde unterbrochen', 'Das Handy hat dem Spiel den Grafikspeicher entzogen. Lade es neu, dein Spielstand bleibt.');
+
+// --- Rennen ----------------------------------------------------------------------------------
+
+/** Baut die Umgebung, wenn nötig hinter der Ladeanzeige. false, wenn das Bild verloren ging. */
+async function load({ track, light }) {
+  if (loaded?.track === track && loaded.light === light) return true;
+  setLoading(`${TRACKS[track].name} wird gebaut …`);
+  open('load');
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  if (screen === 'broken') return false;
   try {
-    view = createRenderer($('game'), createWorld(track));
+    stage.loadTrack(track, light);
+  } catch (error) {
+    console.error(error);
+    imageLost();
+    return false;
+  }
+  loaded = { track, light };
+  last = null;                   // die Ladezeit zählt nicht als Bild
+  return true;
+}
+
+async function begin(next) {
+  if (!next) {
+    sound.play('no');
+    return;
+  }
+  left = false;
+  if (!await load(next)) return;
+  race = next;
+  startRun();
+  if (left) pause();
+}
+
+/** Der Geist zur Bestzeit; ohne Speicher der aus dieser Sitzung. */
+function ghostFor(track) {
+  const saved = loadGhost(state, track);
+  if (saved) return saved;
+  const own = ghosts.get(track);
+  return own && own.time === recordOf(state, track)?.time ? own : null;
+}
+
+function startRun() {
+  const { steering, assist } = state.settings;
+  const trial = race.mode === 'trial';
+  run = createRun(race, {
+    shape: SHAPES[race.track], stats: myStats(state), steering, assist, ghost: trial ? ghostFor(race.track) : null,
+  });
+  ending = null;
+  hold = 0;
+  sound.park();
+  stage.startRace(run, { carId: state.car, paint: state.garage[state.car].paint });
+  hud.start(run, { trial, best: trial ? recordOf(state, race.track)?.time : null });
+  open(null);
+  sound.music(songFor(race));
+}
+
+/** Gefahrene Meter gutschreiben, auch bei abgebrochenen Rennen. */
+function countDistance() {
+  const { meters, driftMeters } = run.takeDistance();
+  addDistance(state, meters, driftMeters);
+}
+
+function leaveRun() {
+  countDistance();
+  persist();
+}
+
+/** Im Ziel: sofort werten und speichern, erst dann feiern. */
+function score({ order, trophies }) {
+  countDistance();
+  const result = finishRace(state, race, order);
+  if (result) trophies.forEach((id) => unlockTrophy(state, id));
+  persist();
+  if (result) ending = { wait: AFTER_FINISH, result, order };
+  else openMenu(...menuAfter(race));
+}
+
+function trialLap({ time, frames }) {
+  countDistance();
+  const { track } = race;
+  const record = recordLap(state, track, time);
+  persist();
+  if (!record || !frames) return;
+  const { car } = recordOf(state, track);
+  ghosts.set(track, { time, car, paint: state.garage[car].paint, frames });
+  if (!stale) saveGhost(state, track, frames);
+  run.setGhost(ghostFor(track));
+}
+
+function showResult() {
+  const { result, order } = ending;
+  const fresh = freshTrophies();
+  ending = null;
+  sound.park();
+  sound.music('menu');
+  if (fresh.length > 0) sound.play('trophy');
+  fillResult(race, result, order, fresh);
+  open('result');
+}
+
+function pause() {
+  if (screen !== null) return;
+  if (ending) {
+    showResult();                // schon gewertet, da gibt es nichts anzuhalten
+    return;
+  }
+  leaveRun();
+  go('pause');
+}
+
+function resume() {
+  open(null);
+  if (run.phase !== 'racing') return;
+  hold = GET_READY;
+  hud.toast('Gleich geht es weiter …');
+}
+
+/** Wohin es nach einem Rennen oder Abbruch geht. */
+function menuAfter({ mode }) {
+  if (mode !== 'cup') return ['title', mode];
+  return state.cup ? ['title', 'cups', 'cup'] : ['title', 'cups'];
+}
+
+// --- Knöpfe ----------------------------------------------------------------------------------
+
+function applySettings() {
+  sound.set(state.settings);
+  stage.setEffects(state.settings.effects);
+  run?.setControls(state.settings);
+}
+
+function turnGarage(step) {
+  garage.car = CAR_IDS[(CAR_IDS.indexOf(garage.car) + step + CAR_IDS.length) % CAR_IDS.length];
+  refresh();
+}
+
+/** Nach einem Kauf oder einer Wahl in der Garage. */
+function changed(ok, name) {
+  sound.play(ok ? name : 'no');
+  if (!ok) return;
+  persist();
+  refresh();
+  announceTrophies();
+}
+
+function openCup(id) {
+  if (!startCup(state, id)) return;
+  persist();
+  go('title', 'cups', 'cup');
+}
+
+const actions = {
+  show({ id }) {
+    if (id === 'garage') garage.car = state.car;
+    if (id === 'cups' && state.cup) go('title', 'cups', 'cup');
+    else go(...way, id);
+  },
+  back: () => go(...way.slice(0, -1)),
+
+  'cup-start': ({ id }) => {
+    if (!state.cup) {
+      openCup(id);
+      return;
+    }
+    ask({ title: 'Neuen Pokal beginnen?', text: `Der offene ${CUPS[state.cup.id].name} wird dabei aufgegeben.`, yes: 'Neu beginnen' }, () => openCup(id));
+  },
+  'cup-race': () => begin(createCupRace(state)),
+  'cup-abandon': () => ask({ title: 'Pokal aufgeben?', text: 'Die Punkte dieses Pokals gehen verloren, dein Preisgeld behältst du.', yes: 'Aufgeben' }, () => {
+    abandonCup(state);
+    persist();
+    go('title', 'cups');
+  }),
+
+  track({ id }) {
+    choices[way.at(-1)] = { ...choices[way.at(-1)], track: id, light: undefined };
+    refresh();
+  },
+  laps({ value }) {
+    choices.single.laps = JSON.parse(value);
+    refresh();
+  },
+  light({ value }) {
+    choices.single.light = JSON.parse(value);
+    refresh();
+  },
+  start() {
+    const { track, laps, light } = choices[way.at(-1)];
+    begin(way.at(-1) === 'trial' ? createTrial(state, track) : createSingleRace(state, track, { laps, light }));
+  },
+
+  'car-prev': () => turnGarage(-1),
+  'car-next': () => turnGarage(1),
+  'car-buy': () => changed(buyCar(state, garage.car), 'buy'),
+  'car-select': () => changed(selectCar(state, garage.car), 'tap'),
+  tab({ id }) {
+    garage.tab = id;
+    refresh();
+  },
+  paint: ({ id }) => changed(paintCar(state, garage.car, id), 'paint'),
+  upgrade: ({ id }) => changed(buyUpgrade(state, garage.car, id), 'tune'),
+
+  pause,
+  resume,
+  restart: startRun,
+  quit() {
+    const path = menuAfter(race);
+    openMenu(...path);
+    announceTrophies();
+  },
+  'reset-car': () => run?.reset(),
+
+  next: () => openMenu(...menuAfter(race)),
+  again: () => begin(createSingleRace(state, race.track, race)),
+
+  set({ id, value }) {
+    if (!changeSetting(state, id, JSON.parse(value))) return;
+    applySettings();
+    if (id === 'quality') stage.setQuality(state.settings.quality);
+    sound.unlock();              // war beides aus, gibt es noch keinen Ton
+    persist();
+    refresh();
+    draw(0);
+  },
+  'clear-save': () => ask({ title: 'Von vorn beginnen?', text: 'Autos, Preisgeld, Pokale, Bestzeiten und Einstellungen werden gelöscht.', yes: 'Alles löschen' }, () => {
+    clearSave();
+    stale = true;                // beim Verlassen nicht noch einmal speichern
+    location.reload();
+  }),
+  confirm: () => question?.(),
+  cancel: () => go(...way),
+  reload: () => location.reload(),
+};
+const ownSound = new Set(['car-buy', 'car-select', 'paint', 'upgrade', 'cup-race', 'start']);
+const tapped = Object.fromEntries(Object.entries(actions).map(([name, act]) => [name, (data) => {
+  if (!ownSound.has(name)) sound.play('tap');
+  act(data);
+}]));
+
+const ui = createUI(tapped, {
+  touched() {
+    sound.pause(quiet());        // nach der Rückkehr spielt Musik erst mit der ersten Berührung
+    sound.unlock();
+  },
+  escape() {
+    if (screen === null) pause();
+    else if (screen === 'pause') resume();
+    else if (screen === 'confirm') actions.cancel();
+    else if (!['load', 'broken', 'result'].includes(screen) && way.length > 1) actions.back();
+  },
+  turned: (angle) => stage.turnCar(angle),
+});
+
+// --- Ablauf ----------------------------------------------------------------------------------
+
+function drive(dt) {
+  if (hold > 0) {
+    hold -= dt;
+    return 0;
+  }
+  run.advance(dt, input.read());
+  const events = run.drainEvents();
+  hud.handle(events);
+  sound.handle(events, run);
+  for (const event of events) {
+    if (event.car !== 'player') continue;
+    if (event.type === 'finish') score(event);
+    else if (event.type === 'lap' && race.mode === 'trial') trialLap(event);
+  }
+  return dt;
+}
+
+function draw(dt) {
+  if (!loaded || screen === 'load' || screen === 'broken') return;
+  if (run) {
+    stage.drawRace(run, dt);
+    if (screen === null) hud.draw(run);
+    return;
+  }
+  const carId = screen === 'garage' ? garage.car : state.car;
+  const paint = ownsCar(state, carId) ? state.garage[carId].paint : shopPaint(carId);
+  stage.showCar({ carId, paint, dt, panel: panelOf(screen) });
+}
+
+/** Autos im Laden zeigen den Lack ihres Fahrers, sonst den ersten. */
+const shopPaint = (carId) => Object.values(DRIVERS).find(({ car }) => car === carId)?.paint ?? Object.keys(PAINTS)[0];
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = last === null ? 0 : Math.max(0, (now - last) / 1000);
+  last = now;
+  if (screen !== null && !['title', 'garage', 'result'].includes(screen)) return;
+  stage.pace(dt);                // vor dem Zeichnen: eine neue Größe leert das Bild
+  let moved = Math.min(0.1, dt);
+  if (screen === null) moved = drive(moved);
+  else if (run) {
+    run.advance(moved, null);    // hinter dem Ergebnis rollen alle aus
+    run.drainEvents();
+  }
+  draw(moved);
+  if (screen !== null || !run) return;
+  sound.drive(run, { carId: state.car, light: race.light });
+  if (!ending) return;
+  ending.wait -= dt;
+  if (ending.wait <= 0) showResult();
+}
+
+function resized() {
+  if (screen === 'broken') return;
+  stage.resize();
+  draw(0);
+}
+
+async function start() {
+  try {
+    stage = createStage($('game'));
   } catch (error) {
     console.error(error);
     fail('3D geht hier nicht', 'Dieses Spiel braucht WebGL 2. Auf dem iPhone ist es ab iOS 15 dabei; ein Update von iOS oder ein anderer Browser hilft meist.');
     return;
   }
-  input = createInput($('drive'));
-  $('game').addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    fail('Das Bild wurde unterbrochen', 'Das Handy hat dem Spiel den Grafikspeicher entzogen. Lade es neu, die Bestzeit bleibt.');
+  $('game').addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    imageLost();
   });
-  $('play').addEventListener('click', () => setMode('drive'));
-  $('restart').addEventListener('click', restart);
-  $('pause').addEventListener('click', () => { if (mode === 'drive') openMenu(); });
-  window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Escape' && e.code !== 'KeyP') return;
-    if (mode === 'drive') openMenu();
-    else if (mode === 'menu') setMode('drive');
-  });
-  const leave = () => { input.clear(); if (mode === 'drive') openMenu(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
-  window.addEventListener('blur', () => input.clear());
-  window.addEventListener('pagehide', leave);
-  new ResizeObserver(layout).observe(app);
-  drawMap();
-  setLevel(pacing.level);
-  pacing.wait = 1.5;
-  app.dataset.mode = 'menu';
+  applySettings();
+  if (state.settings.quality !== 'auto') stage.setQuality(state.settings.quality);
+  // Die Strecke des nächsten Pokalrennens liegt bereit und dient als Hintergrund
+  const next = createCupRace(state);
+  if (next && isTrackOpen(state, next.track)) choices.single.track = next.track;
+  if (!await load(next ?? { track: 'kai', light: TRACKS.kai.light })) return;
+  openMenu('title');
+  if (STATUS_TEXT[status]) ui.notice(STATUS_TEXT[status]);
+  new ResizeObserver(resized).observe($('app'));
   requestAnimationFrame(frame);
 }
 
-function openMenu() {
-  $('menu-title').textContent = 'Pause';
-  $('play').textContent = 'Weiterfahren';
-  $('restart').hidden = false;
-  setMode('menu');
+/** Seite verlassen: alles loslassen, Rennen anhalten, Ton aus. */
+function leave() {
+  left = true;
+  input.clear();
+  pause();
 }
 
-$('reload').addEventListener('click', () => location.reload());
-globalThis.rennspiel = { car, track, ROAD, pacing, camera, toMode: setMode };   // nur für Tests
-// Erst die Ladeanzeige zeigen, dann rechnen
-requestAnimationFrame(() => setTimeout(start, 30));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    leave();
+    sound.pause(true);
+  } else if (stale) {
+    location.reload();
+  } else {
+    last = null;
+  }
+});
+addEventListener('blur', leave);
+// Gespeichert wird bei jeder Änderung sofort. Der Browser kann die Seite eingefroren
+// aufheben: Bis zur Rückkehr kann der Spielstand weitergelaufen sein, dann neu laden.
+addEventListener('pagehide', (event) => {
+  leave();
+  sound.pause(true);
+  if (event.persisted) stale = true;
+});
+addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
+addEventListener('storage', (event) => {
+  if (event.key === STORAGE_KEY && document.hidden) stale = true;
+});
+
+globalThis.rennspiel = { state, get stage() { return stage; }, get run() { return run; }, get race() { return race; } };   // nur für Tests
+start();

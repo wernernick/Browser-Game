@@ -1,4 +1,4 @@
-// Rennspiel – füllt die Bildschirme aus neu.html. Entscheidet nichts und hört auf nichts:
+// Rennspiel – füllt die Bildschirme aus index.html. Entscheidet nichts und hört auf nichts:
 // Klicks auf [data-action] verarbeitet ui.js.
 //
 //   showScreen(name | null)       ein Bildschirm oder das Rennen; 'load', 'title', 'garage', 'cups',

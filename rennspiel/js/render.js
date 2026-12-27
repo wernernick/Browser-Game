@@ -9,7 +9,6 @@
 //     cars[0] ist das eigene Auto (volles Netz), um das sich Schatten und Spiegelbild drehen.
 //     Je Auto die Haltung aus shownCar(), dazu carId, color (colorOf), pitch, roll, slope,
 //     roadDir, climb; ghost genauso; camera { eye, target, up, fov (senkrecht), blur }
-//     Statt cars geht auch car: das einzelne Auto des Prototyps
 //   view.stats                    Dreiecke im Hauptbild: { cars, world, calls }
 //
 // Zeichenbudget: Gegner unter 40 m mittel, sonst fern; Schatten und Spiegelbild nehmen eine
@@ -21,7 +20,7 @@ import { LAYER, LAYERS, SIZE, paintNoise, paintTextures } from './textures.js';
 import { DEFAULT_CAR, buildCar, carSpec } from './model.js';
 import { lightOf } from './light.js';
 
-/** Von sparsam bis schön; pixels = Gerätepixel je CSS-Pixel. main.js wählt nach Bildrate. */
+/** Von sparsam bis schön; pixels = Gerätepixel je CSS-Pixel. stage.js wählt nach Bildrate. */
 export const LEVELS = [
   { pixels: 0.8, samples: 0, mirror: 0, shadow: 1024, soft: false, near: 2, rain: 220 },
   { pixels: 1, samples: 2, mirror: 0, shadow: 1024, soft: true, near: 2, rain: 320 },
@@ -491,7 +490,7 @@ export function createRenderer(canvas, world = null) {
     gl.disable(gl.BLEND);
   }
 
-  function draw({ car: single, cars = [single], camera, puffs: list = [], ghost = null, time = 0 }) {
+  function draw({ cars, camera, puffs: list = [], ghost = null, time = 0 }) {
     if (gl.isContextLost() || !targets || !scenery) return;
     const [car] = cars;
     const { light: weather, road, solid } = scenery;

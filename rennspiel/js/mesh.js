@@ -1,4 +1,4 @@
-// Rennspiel (Prototyp) – Werkzeug zum Bauen von Netzen. Eckpunkt: Ort 3, Normale 3,
+// Rennspiel – Werkzeug zum Bauen von Netzen. Eckpunkt: Ort 3, Normale 3,
 // Textur 2, Farbe 3, Schicht 1 (Nummer in textures.js), zusammen STRIDE Zahlen.
 
 export const STRIDE = 12;

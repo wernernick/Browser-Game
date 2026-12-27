@@ -7,7 +7,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spielesammlung</title>
-  <meta name="description" content="Vier Spiele für das Handy: Nodeflow, Colonia Aurelia, Super Dieter und Flipper.">
+  <meta name="description" content="Fünf Spiele für das Handy: Nodeflow, Colonia Aurelia, Super Dieter, Flipper und Abendrennen.">
   <meta name="theme-color" content="#23262e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -62,11 +62,13 @@
     .dieter { --tone: #ffd23f; --ink: #1d2b3a; }
     .flipper { --tone: #35104f; --ink: #ffe9f6; }
     .flipper img { object-position: 50% 90%; }
+    .rennen { --tone: #ff9d2e; --ink: #1a0d04; }
+    .rennen img { object-position: 50% 70%; }
     .dieter img { image-rendering: pixelated; }
     @media (orientation: landscape), (min-width: 760px) {
       body { max-width: 1160px; }
-      ul { flex-direction: row; align-items: stretch; }
-      li { min-height: 200px; max-height: 420px; }
+      ul { flex-flow: row wrap; align-items: stretch; }
+      li { flex-basis: 150px; min-height: 200px; max-height: 420px; }
       .game-text { padding-inline: 12px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; min-height: 96px; }
     }
   </style>
@@ -89,6 +91,10 @@
     <li><a class="game flipper" href="./flipper/" data-save="flipper-save">
       <img src="./covers/flipper.jpg?v=1" width="960" height="540" alt="">
       <div class="game-text"><div><h2>Flipper</h2><p>Neon-Automat mit Kirmes-Tisch</p></div><span class="go">Spielen</span></div>
+    </a></li>
+    <li><a class="game rennen" href="./rennspiel/" data-save="rennspiel-save">
+      <img src="./covers/rennspiel.jpg?v=1" width="960" height="540" alt="">
+      <div class="game-text"><div><h2>Abendrennen</h2><p>Autorennen in 3D mit Garage</p></div><span class="go">Spielen</span></div>
     </a></li>
   </ul>
   <script>
