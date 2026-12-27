@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="de">
+<!-- Bildschirme: [data-screen="…"], gezeigt von showScreen() in js/screens.js.
+     Knöpfe tragen data-action, dazu data-id oder data-value (Wert als JSON):
+       play, resume-run, scores, trophies, settings, help, back, pause, resume, restart, quit,
+       start (id = Zahl der Spieler), set (id = Einstellung, value), scores-of (value = Stufe),
+       bonus-next, letter (id = Zeichen), erase, name-done, again
+     Stoßtaste: [data-nudge="-1|1"]. Flipper sind die linke und rechte Hälfte von #app. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Flipper</title>
+  <meta name="description" content="Flipperautomat im Arcade-Look für das Handy: die Mitternachtskirmes.">
+  <meta name="theme-color" content="#0c0520">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Flipper">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%2312082b'/%3E%3Ccircle%20cx='16'%20cy='11'%20r='4'%20fill='%23dfe8ff'/%3E%3Cg%20stroke-width='3'%20stroke-linecap='round'%3E%3Cpath%20d='M7%2020l6.5%203.5'%20stroke='%23ff4fa3'/%3E%3Cpath%20d='M25%2020l-6.5%203.5'%20stroke='%2335e0ff'/%3E%3C/g%3E%3C/svg%3E">
+  <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module
+       eintragen, sonst mischt der Browser-Cache alte und neue Dateien. -->
+  <link rel="stylesheet" href="./style.css?v=1">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/config.js": "./js/config.js?v=1",
+      "./js/display.js": "./js/display.js?v=1",
+      "./js/engine.js": "./js/engine.js?v=1",
+      "./js/font.js": "./js/font.js?v=1",
+      "./js/icons.js": "./js/icons.js?v=1",
+      "./js/input.js": "./js/input.js?v=1",
+      "./js/main.js": "./js/main.js?v=1",
+      "./js/render.js": "./js/render.js?v=1",
+      "./js/rules.js": "./js/rules.js?v=1",
+      "./js/screens.js": "./js/screens.js?v=1",
+      "./js/sound.js": "./js/sound.js?v=1",
+      "./js/state.js": "./js/state.js?v=1",
+      "./js/tables.js": "./js/tables.js?v=1",
+      "./js/ui.js": "./js/ui.js?v=1"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- .is-portrait setzt layout(); --side ist die Breite der Spalten im Querformat -->
+  <main id="app" class="app" data-screen-open="title">
+    <header id="hud" class="hud">
+      <canvas id="display" class="display" role="img" aria-label="Punktanzeige"></canvas>
+      <ul id="missions" class="missions"></ul>
+    </header>
+
+    <div id="stage" class="stage">
+      <div id="world" class="world">
+        <canvas id="back"></canvas>
+        <canvas id="game" aria-label="Flippertisch"></canvas>
+        <canvas id="front"></canvas>
+      </div>
+      <div class="flash"></div>
+    </div>
+
+    <div id="side-right" class="side-right">
+      <div id="nudge" class="nudge" role="group" aria-label="Automat anstoßen">
+        <button type="button" data-nudge="-1" aria-label="Nach links stoßen"><i data-icon="push-left"></i></button>
+        <button type="button" data-nudge="1" aria-label="Nach rechts stoßen"><i data-icon="push-right"></i></button>
+      </div>
+      <ol id="standings" class="standings"></ol>
+    </div>
+    <button type="button" class="btn btn-icon" id="pause-button" data-action="pause" aria-label="Pause"><i data-icon="pause"></i></button>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section class="screen screen-title" data-screen="title" hidden>
+      <div class="logo">
+        <div id="hero" class="hero"></div>
+        <h1>Flipper</h1>
+        <p>Mitternachtskirmes</p>
+      </div>
+      <div class="title-menu">
+        <button type="button" class="btn btn-main" id="resume-run" data-action="resume-run" hidden><span>Weiterspielen</span><small id="resume-text"></small></button>
+        <button type="button" class="btn btn-main" id="play" data-action="play"><span>Neues Spiel</span></button>
+        <div class="row">
+          <button type="button" class="btn" data-action="scores"><i data-icon="list"></i>Rangliste</button>
+          <button type="button" class="btn" data-action="trophies"><i data-icon="cup"></i>Erfolge</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" data-action="settings"><i data-icon="gear"></i>Optionen</button>
+          <button type="button" class="btn" data-action="help"><i data-icon="help"></i>Hilfe</button>
+        </div>
+        <a class="btn" href="../"><i data-icon="games"></i>Alle Spiele</a>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="players" hidden>
+      <div class="panel">
+        <div class="head">
+          <h2>Wer spielt?</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body players">
+          <p class="note" id="players-warning">Das offene Spiel wird dadurch beendet.</p>
+          <div class="counts" id="player-count"></div>
+          <p class="hint">Zu mehreren spielt ihr abwechselnd, jede Kugel reihum.</p>
+          <div class="setting" id="player-difficulty"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="scores" hidden>
+      <div class="panel">
+        <div class="head">
+          <h2>Rangliste</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="tabs" id="score-tabs"></div>
+        <ol class="body scores" id="score-list"></ol>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="trophies" hidden>
+      <div class="panel panel-wide">
+        <div class="head">
+          <h2>Erfolge</h2>
+          <span class="tally" id="trophy-count"></span>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <ul class="body trophies" id="trophy-list"></ul>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="settings" hidden>
+      <div class="panel">
+        <div class="head">
+          <h2>Optionen</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body" id="setting-list"></div>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="help" hidden>
+      <div class="panel panel-wide">
+        <div class="head">
+          <h2>Hilfe</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body help">
+          <p>Um Mitternacht erwacht ein verlassener Rummelplatz. Schalte Bude für Bude das Licht wieder ein.</p>
+          <ul class="controls-help">
+            <li><i data-icon="pull"></i><span><b>Abschuss:</b> Finger nach unten ziehen und loslassen. Weiter gezogen heißt kräftiger.</span></li>
+            <li><i data-icon="flippers"></i><span><b>Flipper:</b> links oder rechts auf den Bildschirm tippen. Halten fängt die Kugel.</span></li>
+            <li><i data-icon="push-right"></i><span><b>Stoßen:</b> die Pfeiltasten unter den Flippern, quer oben rechts. Zu oft hintereinander gibt Tilt: Die Kugel ist verloren.</span></li>
+          </ul>
+          <div class="help-table">
+            <div class="plan"><canvas id="plan" role="img" aria-label="Tischplan mit den Nummern der Aufgaben"></canvas></div>
+            <div>
+              <h3>Fünf Aufgaben</h3>
+              <ol class="mission-help" id="mission-help"></ol>
+            </div>
+          </div>
+          <h3>Mehr Punkte</h3>
+          <ul class="tips">
+            <li><b>Multiball:</b> Alle drei Enten umwerfen öffnet die Losbude. Zwei gefangene Kugeln starten das Spiel mit drei Kugeln, dann zählen die Rampen als Jackpot.</li>
+            <li><b>Bonus:</b> Alle Lichterbahnen ganz oben erhöhen den Faktor. Die Flipper schieben die Lichter weiter.</li>
+            <li><b>Finale:</b> Leuchten alle fünf Buden, startet es in der Losbude.</li>
+          </ul>
+          <p class="hint">Tastatur: Pfeile links und rechts oder A und D für die Flipper, Leertaste oder Pfeil nach unten zum Abschießen, Q und E zum Stoßen, Esc macht Pause.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen-veil" data-screen="pause" hidden>
+      <div class="panel panel-small">
+        <h2>Pause</h2>
+        <ol class="standings" id="pause-standings"></ol>
+        <button type="button" class="btn btn-main" data-action="resume"><i data-icon="play"></i>Weiter</button>
+        <div class="row">
+          <button type="button" class="btn" data-action="settings"><i data-icon="gear"></i>Optionen</button>
+          <button type="button" class="btn" data-action="help"><i data-icon="help"></i>Hilfe</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" data-action="restart">Neues Spiel</button>
+          <button type="button" class="btn" data-action="quit">Titelbild</button>
+        </div>
+        <p class="hint" id="pause-note"></p>
+      </div>
+    </section>
+
+    <section class="screen screen-veil" data-screen="bonus" hidden>
+      <div class="panel panel-small">
+        <h2 id="bonus-title">Bonus</h2>
+        <div class="bonus-sum" id="bonus-sum">
+          <span id="bonus-base"></span><b id="bonus-factor"></b>
+          <strong id="bonus-points"></strong>
+        </div>
+        <p class="note" id="bonus-tilt">Zu kräftig gestoßen. Der Bonus dieser Kugel verfällt.</p>
+        <ol class="standings" id="bonus-standings"></ol>
+        <button type="button" class="btn btn-main" data-action="bonus-next"><span id="bonus-next"></span></button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="name" hidden>
+      <div class="panel panel-name">
+        <h2 id="name-rank"></h2>
+        <p class="note" id="name-player"></p>
+        <div class="slots" id="name-slots" role="img"></div>
+        <div class="letters" id="letters"></div>
+        <button type="button" class="btn btn-main" data-action="name-done"><i data-icon="check"></i>Eintragen</button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="over" hidden>
+      <div class="panel panel-small">
+        <h2 id="over-title"></h2>
+        <ol class="standings standings-big" id="over-list"></ol>
+        <button type="button" class="btn btn-main" data-action="again"><i data-icon="restart"></i>Noch ein Spiel</button>
+        <div class="row">
+          <button type="button" class="btn" data-action="scores">Rangliste</button>
+          <button type="button" class="btn" data-action="quit">Titelbild</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <noscript>Flipper braucht JavaScript.</noscript>
+  <script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>

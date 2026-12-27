@@ -138,6 +138,35 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
   die Kugel darunter muss sichtbar bleiben. Die Klappe der Abschussbahn meldet keine Punkte.
 - `trophy` kann mehrmals kommen; `unlockTrophy` gibt nur beim ersten Mal `true` zurück.
 
+## Festgelegt in Paket 4 (Nutzung in den Dateiköpfen)
+- **Aufbau:** `index.html` mit allen Bildschirmen und Knöpfen (`data-action`, Liste ganz oben),
+  `js/screens.js` füllt sie und hört auf nichts. Dazu `js/font.js`, die eigene Leuchtschrift.
+- **Maße** liest `render.js` nur aus dem Tisch: Schürze, Lampen, Farben und Tischplan folgen
+  Änderungen in `tables.js`. Fest ist nur die Bemalung in `ART` (Riesenrad mit den fünf
+  Aufgaben-Lampen, Flächen, zwei Schriftzüge); ein Tisch ohne Eintrag bekommt eine schlichte.
+- **Ebenen:** drei Leinwände übereinander, zwei davon ruhen. Kamera und Wackeln verschieben nur
+  `#world`. Kugeln auf der Rampe sind eigene Elemente über den Schienen.
+- **Blitze:** Bildschirm höchstens zweimal, ein Bauteil höchstens dreimal je Sekunde; bei
+  schnellen Treffern bleibt es an. `effects = false` gibt es an `view` und an `display`.
+
+**Für Paket 5**
+- Start: `createRenderer(world, table)`, `createDisplay(canvas)`, `createSound(table)`, dann
+  `await loadFont()`, `showScreen('title')`, `layout(view, display)`. `layout()` auch nach
+  jedem `showScreen()` und bei `resize`. Kein eigenes `view.resize()` daneben.
+- Je Bild: beide Ereignislisten an `sound.handle`, die der Physik an `view.handle`, die der
+  Regeln an `view.handleRules`, an `display.handle` die der Regeln und `tilt`, `warning` der
+  Physik. Dann `view.draw(dt, machine, rules)`, `display.draw(dt, { run, rules, machine })`,
+  `fillSide(rules, state.run)`, `sound.music(songFor(rules))`.
+- Pause: `advance()` auslassen und `view.draw(0, …)`; Titelbild: ohne `machine` und `rules`.
+  Bei jeder neuen Kugel `view.reset()` und `display.clear()`.
+- `run` zeigt nach `saveBall` schon auf die nächste Kugel. Bis die Abrechnung zu ist, deshalb
+  `display.draw` und `fillSide` nicht mit den alten `rules` aufrufen.
+- Neue Erfolge meldet nichts von selbst: gibt `unlockTrophy` `true` zurück, `showNotice()` und
+  `sound.play('trophy')` aufrufen.
+- Stoßtaste: `[data-nudge]`, `.is-down` für gedrückt. Sie liegt im Hochformat auf der Schürze
+  und darf keinen Flipper auslösen, ebenso die Pause-Taste.
+- `typeName`, `eraseName`, `enteredName` gelten auch für die Tastatur.
+
 ## Ablauf eines Spiels
 - `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.
   Nach `extra` und `next` liegt die nächste Kugel bereit, nach `over` folgt `finishRun`, dann
