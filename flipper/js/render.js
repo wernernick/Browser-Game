@@ -30,6 +30,7 @@ const NIGHT = '#0c0520';
 const FONT = 'Kirmes, ui-monospace, Menlo, monospace';
 const MAX_PIXELS = 2.4e6;          // je Leinwand; mehr bremst Handys, ohne schöner zu sein
 const VIEW_HEIGHT = 50;            // so viele cm sind im Querformat mindestens zu sehen
+const PAN = 480;                   // schnellster Schwenk der Kamera in cm je Sekunde
 const BLINK = 1.5;                 // Lampen: Wechsel je Sekunde
 const FLASH_GAP = 0.36;            // zwischen zwei Blitzen: unter drei je Sekunde
 const GLOW_TIME = 0.4;
@@ -556,6 +557,7 @@ export function createRenderer(world, table) {
   const inserts = insertsOf(table).map((insert) => ({ ...insert, path: insertPath(insert) }));
   const booths = boothsOnWheel(table, art.wheel);
   const plunger = table.parts.find((p) => p.type === 'plunger');
+  const right = innerRight(table);
   const idle = new Machine(table);          // liefert ruhende Flipper und Ziele fürs Titelbild
   const glows = new Map();                  // Farbe -> Leuchtfleck
   const risers = [0, 1, 2, 3].slice(0, RULES.maxBallsInPlay).map(() => {
@@ -931,13 +933,20 @@ export function createRenderer(world, table) {
   function moveCamera(dt, machine) {
     const seen = view.height / css;
     const last = Math.max(0, FIELD.height - seen);
-    const balls = machine?.balls.filter((b) => b.state !== 'held') ?? [];
-    const low = balls.reduce((a, b) => (!a || b.y > a.y ? b : a), null) ?? machine?.balls[0];
+    // Kugeln in der Abschussbahn zählen erst, wenn auf dem Tisch keine mehr rollt.
+    const moving = machine?.balls.filter((b) => b.state !== 'held') ?? [];
+    const onTable = moving.filter((b) => b.state === 'free' && b.x < right);
+    const balls = onTable.length ? onTable : moving;
+    const low = balls.reduce((a, b) => (!a || b.y > a.y ? b : a), null) ?? machine?.balls[0] ?? null;
     const wish = low ? low.y + Math.max(-9, Math.min(9, (low.vy ?? 0) * 0.07)) - seen * 0.48 : last;
     const goal = Math.min(last, Math.max(0, wish));
     if (camera === null) camera = goal;
     camera += (goal - camera) * (1 - Math.exp(-dt * 6));
-    if (low) camera = Math.min(low.y - 5, Math.max(low.y + 5 - seen, camera));
+    if (low) {
+      // Im Bild halten; geht die unterste Kugel verloren, schnell schwenken statt springen
+      const inside = Math.min(low.y - 5, Math.max(low.y + 5 - seen, camera));
+      camera += Math.max(-PAN * dt, Math.min(PAN * dt, inside - camera));
+    }
     camera = Math.min(last, Math.max(0, camera));
   }
 

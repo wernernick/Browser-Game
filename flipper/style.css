@@ -218,6 +218,12 @@ h3 { color: var(--yellow); font: 16px/1.3 var(--sign); }
   .logo p { letter-spacing: 0; }
   .title-menu { max-width: 330px; }
 }
+@media (orientation: landscape) and (max-width: 620px) {
+  .logo h1 { font-size: 32px; }
+  .logo p { font-size: 13px; }
+  .title-menu { max-width: 300px; }
+  .title-menu .row i { display: none; }
+}
 .app:not(.is-portrait) .title-menu { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
 /* Spielerzahl */
@@ -288,11 +294,22 @@ h3 { color: var(--yellow); font: 16px/1.3 var(--sign); }
 .key:active { background-color: var(--pink); color: var(--night); }
 .key-wide { grid-column: span 3; }
 .key-wide + .key-wide { grid-column: span 4; }
-.app:not(.is-portrait) .panel-name { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-items: center; max-width: 740px; padding: 8px 12px; }
-.app:not(.is-portrait) .letters { grid-column: 1 / -1; grid-template-columns: repeat(12, 1fr); }
-.app:not(.is-portrait) .panel-name h2 { font-size: 16px; }
-.app:not(.is-portrait) .panel-name .btn-main { grid-column: 1 / -1; min-height: 46px; }
-.app:not(.is-portrait) .key-wide, .app:not(.is-portrait) .key-wide + .key-wide { grid-column: span 3; }
+.app:not(.is-portrait) .panel-name {
+  display: grid;
+  grid-template: "rank player" "slots done" "letters letters" / minmax(0, 1fr) minmax(0, max-content);
+  gap: 5px 14px;
+  align-items: center;
+  max-width: 740px;
+  padding: 7px 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.app:not(.is-portrait) .panel-name h2 { grid-area: rank; font-size: 16px; }
+.app:not(.is-portrait) .panel-name .note { grid-area: player; font-size: 14px; }
+.app:not(.is-portrait) .slots { grid-area: slots; }
+.app:not(.is-portrait) .panel-name .btn-main { grid-area: done; min-height: 44px; }
+.app:not(.is-portrait) .letters { grid-area: letters; grid-template-columns: repeat(11, minmax(44px, 1fr)); }
+.app:not(.is-portrait) .key-wide, .app:not(.is-portrait) .key-wide + .key-wide { grid-column: auto; font: 600 14px/1 system-ui, sans-serif; }
 
 /* Endstand */
 .standings-big li { align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
