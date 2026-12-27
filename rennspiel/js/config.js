@@ -1,0 +1,131 @@
+// Rennspiel – Definitionen und Grundwerte. Nur Daten: kein DOM, keine Imports.
+// Das Fahrgefühl steht in HANDLING (car.js); hier stehen nur Faktoren darauf (1 = unverändert).
+// Preise und Preisgelder sind Startwerte, Paket 3 stimmt sie ab. ids nie umbenennen (Spielstand).
+
+const freeze = (value) => {
+  if (value && typeof value === 'object') Object.values(value).forEach(freeze);
+  return Object.freeze(value);
+};
+
+/** Gegner: speed = Tempo im Vergleich zu sauberem Fahren mit einem gleich starken Auto. */
+export const DIFFICULTIES = freeze({
+  easy:   { name: 'Leicht', speed: 0.88, prize: 0.8 },
+  normal: { name: 'Normal', speed: 0.95, prize: 1 },
+  hard:   { name: 'Schwer', speed: 1, prize: 1.3 },
+});
+
+/** Wie schnell die Lenkung einschlägt (Faktor auf HANDLING.steerIn). */
+export const STEERING = freeze({
+  soft:   { name: 'Weich', factor: 0.75 },
+  normal: { name: 'Normal', factor: 1 },
+  direct: { name: 'Direkt', factor: 1.4 },
+});
+
+/** Licht und Wetter. grip: Faktor auf die Haftung, für alle Autos gleich. */
+export const LIGHTS = freeze({
+  evening: { name: 'Abendsonne', grip: 1 },
+  night:   { name: 'Nacht', grip: 1 },
+  rain:    { name: 'Regen', grip: 0.88 },
+});
+
+export const REGIONS = freeze({
+  harbour: { name: 'Hafen' }, city: { name: 'Innenstadt' },
+  highway: { name: 'Stadtautobahn' }, coast: { name: 'Küste' },
+});
+
+/**
+ * Strecken; den Verlauf liefert tracks.js unter derselben id. rev bei jeder Änderung
+ * am Verlauf erhöhen: alte Bestzeiten und Geister dieser Strecke entfallen dann.
+ */
+export const TRACKS = freeze({
+  kai:      { name: 'Kairunde', region: 'harbour', light: 'evening', rev: 1 },   // aus dem Prototyp
+  docks:    { name: 'Containerhof', region: 'harbour', light: 'night', rev: 1 },
+  altstadt: { name: 'Altstadtring', region: 'city', light: 'rain', rev: 1 },
+  neon:     { name: 'Lichterallee', region: 'city', light: 'night', rev: 1 },
+  tangente: { name: 'Westtangente', region: 'highway', light: 'evening', rev: 1 },
+  klippe:   { name: 'Klippenstraße', region: 'coast', light: 'evening', rev: 1 },
+});
+
+/** Autos, selbst entworfen. top, accel, grip, turbo: Faktoren auf HANDLING. */
+export const CARS = freeze({
+  falter:   { name: 'Falter', text: 'Klein und gutmütig, ideal zum Anfangen.', price: 0, top: 0.9, accel: 0.95, grip: 1, turbo: 0.95 },
+  dachs:    { name: 'Dachs', text: 'Schwerer Kombi, der gut aus Kurven zieht.', price: 9000, top: 0.93, accel: 1.05, grip: 1, turbo: 0.95 },
+  kiebitz:  { name: 'Kiebitz', text: 'Leichter Flitzer für enge Strecken.', price: 18000, top: 0.95, accel: 1.02, grip: 1.12, turbo: 1 },
+  otter:    { name: 'Otter', text: 'Rutscht willig und lädt den Turbo schnell.', price: 32000, top: 0.99, accel: 1.05, grip: 1, turbo: 1.18 },
+  habicht:  { name: 'Habicht', text: 'Gemacht für lange Geraden.', price: 55000, top: 1.07, accel: 1.06, grip: 1.02, turbo: 1.05 },
+  nordwind: { name: 'Nordwind', text: 'Das schnellste Auto der Stadt.', price: 90000, top: 1.1, accel: 1.15, grip: 1.1, turbo: 1.1 },
+});
+export const FIRST_CAR = 'falter';
+
+/** Tuning je Auto. gain: Zuwachs je Stufe auf den genannten Faktor. */
+export const UPGRADES = freeze({
+  engine: { name: 'Motor', stat: 'accel', gain: 0.03 },
+  gears:  { name: 'Getriebe', stat: 'top', gain: 0.02 },
+  tires:  { name: 'Reifen', stat: 'grip', gain: 0.03 },
+  turbo:  { name: 'Turbo', stat: 'turbo', gain: 0.05 },
+});
+/** Preis der Stufen 1 bis 3: fester Teil plus Anteil am Autopreis. */
+export const UPGRADE_PRICES = freeze([
+  { base: 1500, share: 0.05 }, { base: 3000, share: 0.09 }, { base: 5000, share: 0.14 },
+]);
+
+/** Lacke, kostenlos. */
+export const PAINTS = freeze({
+  kupfer: { name: 'Kupfer', color: '#b5561f' }, rubin: { name: 'Rubin', color: '#9c1226' },
+  nacht:  { name: 'Nachtblau', color: '#12284f' }, eis: { name: 'Eisblau', color: '#6fa9c4' },
+  moos:   { name: 'Moos', color: '#2f5a34' }, gold: { name: 'Sandgold', color: '#c79a3c' },
+  silber: { name: 'Silber', color: '#a9adb2' }, kohle: { name: 'Kohle', color: '#1d1f22' },
+});
+
+export const PLAYER = 'player';
+
+/** Die sieben Gegner. style: 0 vorsichtig bis 1 draufgängerisch, für ai.js. */
+export const DRIVERS = freeze({
+  mira:  { name: 'Mira', car: 'kiebitz', paint: 'eis', style: 0.4 },
+  jonte: { name: 'Jonte', car: 'dachs', paint: 'moos', style: 0.2 },
+  salka: { name: 'Salka', car: 'habicht', paint: 'rubin', style: 0.9 },
+  bruno: { name: 'Bruno', car: 'dachs', paint: 'gold', style: 0.7 },
+  ilvy:  { name: 'Ilvy', car: 'otter', paint: 'silber', style: 0.6 },
+  tarek: { name: 'Tarek', car: 'nordwind', paint: 'kohle', style: 0.8 },
+  oda:   { name: 'Oda', car: 'falter', paint: 'nacht', style: 0.1 },
+});
+
+/**
+ * Meisterschaft. Ein Pokal öffnet sich, sobald der vorige auf dem Treppchen beendet wurde
+ * (Schwierigkeit egal). Strecken öffnen sich mit dem ersten Pokal, der sie enthält.
+ * strength: Stärke der Gegnerautos (gleicher Maßstab wie carStrength in state.js).
+ */
+export const CUPS = freeze({
+  hafen:  { name: 'Hafenpokal', strength: 0.96, prize: 1000, bonus: 3000,
+    races: [{ track: 'kai', laps: 2 }, { track: 'docks', laps: 3 }, { track: 'kai', laps: 3, light: 'night' }] },
+  stadt:  { name: 'Stadtpokal', strength: 1.02, prize: 1800, bonus: 6000,
+    races: [{ track: 'altstadt', laps: 3 }, { track: 'neon', laps: 3 }, { track: 'docks', laps: 3, light: 'rain' }] },
+  kueste: { name: 'Küstenpokal', strength: 1.08, prize: 3000, bonus: 10000,
+    races: [{ track: 'tangente', laps: 3 }, { track: 'klippe', laps: 3 }, { track: 'altstadt', laps: 3, light: 'evening' }, { track: 'klippe', laps: 3, light: 'rain' }] },
+  nacht:  { name: 'Großer Nachtpreis', strength: 1.16, prize: 5000, bonus: 20000,
+    races: [{ track: 'neon', laps: 3 }, { track: 'tangente', laps: 3, light: 'night' }, { track: 'kai', laps: 3, light: 'rain' }, { track: 'klippe', laps: 3, light: 'night' }] },
+});
+
+export const RACING = freeze({
+  cupPoints: [10, 8, 6, 5, 4, 3, 2, 1],                       // je Rennen, nach Platz
+  prizeByPlace: [1, 0.75, 0.6, 0.45, 0.35, 0.3, 0.25, 0.2],   // Anteil am Preisgeld
+  podium: 3,
+  singlePrize: 900,          // Einzelrennen über defaultLaps, mal carStrength; mehr Runden zahlen anteilig mehr
+  minLaps: 1, defaultLaps: 3, maxLaps: 5,
+  maxMoney: 1e9,
+});
+
+export const GHOST = freeze({ rate: 5, maxSeconds: 180 });     // Aufnahmen je Sekunde; längere Runden zählen nicht
+
+/** Erfolge; count: Zähler aus state.stats, der den Wert erreichen muss. Andere meldet race.js. */
+export const TROPHIES = freeze({
+  firstWin:   { name: 'Erster Sieg', text: 'Gewinne ein Rennen.', count: 'wins', goal: 1 },
+  wins25:     { name: 'Seriensieger', text: 'Gewinne 25 Rennen.', count: 'wins', goal: 25 },
+  km500:      { name: 'Dauerläufer', text: 'Fahre 500 Kilometer.', count: 'meters', goal: 500000 },
+  drift10:    { name: 'Querfahrer', text: 'Drifte insgesamt 10 Kilometer.', count: 'driftMeters', goal: 10000 },
+  cleanRace:  { name: 'Kratzerfrei', text: 'Gewinne ein Rennen, ohne eine Leitplanke zu berühren.' },
+  comeback:   { name: 'Von ganz hinten', text: 'Gewinne, nachdem du in der letzten Runde Letzter warst.' },
+  fullGarage: { name: 'Volle Garage', text: 'Besitze alle Autos.' },
+  allCups:    { name: 'Stadtmeister', text: 'Gewinne alle vier Pokale.' },
+  hardCups:   { name: 'Unschlagbar', text: 'Gewinne alle vier Pokale auf Schwer.' },
+});
