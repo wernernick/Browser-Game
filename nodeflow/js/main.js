@@ -95,7 +95,13 @@ document.addEventListener('visibilitychange', () => {
   else catchUp(Date.now());
 });
 // Ein verdeckter Tab hat beim Verstecken schon gespeichert.
-window.addEventListener('pagehide', () => { if (!document.hidden) persist(); });
+window.addEventListener('pagehide', (event) => {
+  if (!document.hidden) persist();
+  // Der Browser kann die Seite eingefroren aufheben. Bis zur Rückkehr kann der Spielstand
+  // weitergelaufen sein: dann nichts Altes speichern, sondern neu laden.
+  if (event.persisted) stale = true;
+});
+window.addEventListener('pageshow', (event) => { if (event.persisted) location.reload(); });
 window.addEventListener('storage', (event) => {
   if (event.key === STORAGE_KEY && document.hidden) stale = true;
 });

@@ -1,0 +1,30 @@
+{
+  "name": "Colonia Aurelia",
+  "short_name": "Aurelia",
+  "description": "Baue eine römische Stadt – Aufbauspiel für das Handy.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "../",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#2b2118",
+  "theme_color": "#2b2118",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%237a2e22'/%3E%3Cg%20fill='%23f2e6cc'%3E%3Crect%20x='128'%20y='120'%20width='256'%20height='36'%20rx='6'/%3E%3Crect%20x='148'%20y='156'%20width='216'%20height='24'/%3E%3Crect%20x='170'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='238'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='306'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='148'%20y='350'%20width='216'%20height='24'/%3E%3Crect%20x='128'%20y='374'%20width='256'%20height='30'%20rx='6'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%237a2e22'/%3E%3Cg%20fill='%23f2e6cc'%3E%3Crect%20x='128'%20y='120'%20width='256'%20height='36'%20rx='6'/%3E%3Crect%20x='148'%20y='156'%20width='216'%20height='24'/%3E%3Crect%20x='170'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='238'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='306'%20y='180'%20width='36'%20height='170'/%3E%3Crect%20x='148'%20y='350'%20width='216'%20height='24'/%3E%3Crect%20x='128'%20y='374'%20width='256'%20height='30'%20rx='6'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

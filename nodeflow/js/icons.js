@@ -87,6 +87,7 @@ export const UI_PATHS = Object.freeze({
   contract: '<path d="M7 3h7l4 4v14H7ZM14 3v5h4M10 13h5M10 17h5"/>',
   reboot: '<path d="M7 6.5a8 8 0 1 0 10 0M12 3v9"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  games: '<path d="M7 7h10a5 5 0 0 1 5 5v2.5a2.5 2.5 0 0 1-4.6 1.4L16 14H8l-1.4 1.9A2.5 2.5 0 0 1 2 14.5V12a5 5 0 0 1 5-5zM7 9v3M5.5 10.5h3M16.5 10.5h.01"/>',
   check: '<path d="m4 12.5 5 5L20 6.5"/>',
   lock: '<path d="M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
   warning: '<path d="M12 4 21 20H3ZM12 10v4M12 17v.5"/>',

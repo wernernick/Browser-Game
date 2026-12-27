@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+<!-- Bildschirme: [data-screen="…"], gezeigt von showScreen() in js/screens.js.
+     Knöpfe tragen data-action, Listen dazu data-id:
+       play, resume-run, levels, hats, settings, help, back, pause, resume, restart, quit,
+       next, again, retry, level (id), hat (id),
+       set (data-id = Einstellung, data-value = Wert als JSON)
+     Tasten: [data-key="left|right|jump|action"]. -->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <title>Super Dieter</title>
+  <meta name="description" content="Hüpfspiel für das Handy: Dieter holt sein Gemüse zurück.">
+  <meta name="theme-color" content="#1d2b3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Dieter">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%208%208'%3E%3Cpath%20fill='%23ffd23f'%20d='M1%201h6v6H1z'/%3E%3Cpath%20d='M2%203h1v1H2zM5%203h1v1H5zM2%205h4v1H2z'/%3E%3C/svg%3E">
+  <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module
+       eintragen, sonst mischt der Browser-Cache alte und neue Dateien. -->
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/backdrop.js": "./js/backdrop.js?v=3",
+      "./js/config.js": "./js/config.js?v=3",
+      "./js/engine.js": "./js/engine.js?v=3",
+      "./js/font.js": "./js/font.js?v=3",
+      "./js/icons.js": "./js/icons.js?v=3",
+      "./js/input.js": "./js/input.js?v=3",
+      "./js/levels.js": "./js/levels.js?v=3",
+      "./js/main.js": "./js/main.js?v=3",
+      "./js/render.js": "./js/render.js?v=3",
+      "./js/screens.js": "./js/screens.js?v=3",
+      "./js/sound.js": "./js/sound.js?v=3",
+      "./js/sprites.js": "./js/sprites.js?v=3",
+      "./js/state.js": "./js/state.js?v=3",
+      "./js/ui.js": "./js/ui.js?v=3"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app" class="app" data-screen-open="title">
+    <header id="hud" class="hud" hidden>
+      <span class="hud-hearts" id="hud-hearts" role="img"></span>
+      <span class="hud-item"><i data-icon="radish"></i><span id="hud-radishes">0</span></span>
+      <span class="hud-item"><i data-icon="gnome"></i><span id="hud-gnomes">0/3</span></span>
+      <span class="hud-item hud-time"><i data-icon="clock"></i><span id="hud-time">0:00</span></span>
+      <button type="button" class="btn btn-icon" data-action="pause" aria-label="Pause"><i data-icon="pause"></i></button>
+    </header>
+
+    <!-- resize() in render.js setzt die Größe der Leinwand -->
+    <div id="stage" class="stage"><canvas id="game" aria-label="Spielbild"></canvas></div>
+
+    <!-- .is-swapped tauscht die Seiten, .has-can zeigt die Gießkanne, --scale vergrößert -->
+    <div id="controls" class="controls" hidden>
+      <div class="pad pad-move">
+        <div class="key" data-key="left"><i data-icon="left"></i></div>
+        <div class="key" data-key="right"><i data-icon="right"></i></div>
+      </div>
+      <div class="pad pad-act">
+        <div class="key key-action" data-key="action"><i data-icon="can"></i></div>
+        <div class="key key-jump" data-key="jump"><i data-icon="jump"></i></div>
+      </div>
+    </div>
+
+    <p id="banner" class="banner" role="status" hidden></p>
+
+    <section class="screen screen-title" data-screen="title" hidden>
+      <h1 class="sr-only">Super Dieter</h1>
+      <div class="title-menu">
+        <button type="button" class="btn btn-main" id="resume-run" data-action="resume-run" hidden><span>Weiter</span><small id="resume-level"></small></button>
+        <button type="button" class="btn btn-main" id="play" data-action="play"><span>Los geht’s</span></button>
+        <div class="row">
+          <button type="button" class="btn" data-action="levels"><i data-icon="map"></i>Level</button>
+          <button type="button" class="btn" data-action="hats"><i data-icon="hat-straw"></i>Mützen</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" data-action="settings"><i data-icon="gear"></i>Optionen</button>
+          <button type="button" class="btn" data-action="help"><b>?</b>Hilfe</button>
+        </div>
+        <a class="btn" href="../"><i data-icon="games"></i>Alle Spiele</a>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="levels" hidden>
+      <div class="panel panel-wide">
+        <div class="head">
+          <h2>Level</h2>
+          <span class="purse"><i data-icon="gnome"></i><span id="levels-gnomes"></span></span>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body" id="level-list"></div>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="hats" hidden>
+      <div class="panel panel-wide">
+        <div class="head">
+          <h2>Mützen</h2>
+          <span class="purse"><i data-icon="radish"></i><span id="hats-radishes"></span></span>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body">
+          <p class="note">Mützen sind nur zum Angeben. Bezahlt wird mit Radieschen.</p>
+          <div class="hats" id="hat-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="settings" hidden>
+      <div class="panel">
+        <div class="head">
+          <h2>Optionen</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body" id="setting-list"></div>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="help" hidden>
+      <div class="panel">
+        <div class="head">
+          <h2>Hilfe</h2>
+          <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
+        </div>
+        <div class="body help">
+          <p>Die Roboter der Firma Blitzblank haben Dieters Gemüse eingesaugt. Hol es zurück und lauf in jedem Level zum Gartentor.</p>
+          <ul>
+            <li><i data-icon="jump"></i><span><b>Springen:</b> kurz tippen für kleine, halten für hohe Sprünge.</span></li>
+            <li><i data-icon="mower"></i><span>Spring den meisten Gegnern auf den Kopf. Den Laubbläser besiegt nur Wasser.</span></li>
+            <li><i data-icon="barrel"></i><span><b>Regentonne:</b> Hier geht es nach einem Sturz weiter.</span></li>
+            <li><i data-icon="coffee"></i><span><b>Thermoskanne:</b> Dieter rennt schneller.</span></li>
+            <li><i data-icon="can"></i><span><b>Gießkanne:</b> spritzt Wasser auf Gegner.</span></li>
+            <li><i data-icon="umbrella"></i><span><b>Regenschirm:</b> Springen halten, um zu gleiten.</span></li>
+            <li><i data-icon="gnome"></i><span>In jedem Level stecken drei <b>Gartenzwerge</b>.</span></li>
+          </ul>
+          <p class="note">Tastatur: Pfeile oder A und D, Leertaste springt, X oder Umschalt spritzt, Esc macht Pause.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen-veil" data-screen="pause" hidden>
+      <div class="panel panel-small">
+        <h2>Pause</h2>
+        <p class="note" id="pause-level"></p>
+        <button type="button" class="btn btn-main" data-action="resume"><i data-icon="play"></i>Weiter</button>
+        <button type="button" class="btn" data-action="restart"><i data-icon="restart"></i>Level neu starten</button>
+        <button type="button" class="btn" data-action="settings"><i data-icon="gear"></i>Optionen</button>
+        <button type="button" class="btn" data-action="quit"><i data-icon="map"></i>Zur Levelauswahl</button>
+        <a class="btn" href="../"><i data-icon="games"></i>Alle Spiele</a>
+      </div>
+    </section>
+
+    <section class="screen screen-veil" data-screen="won" hidden>
+      <div class="panel panel-small">
+        <h2 id="won-title">Geschafft!</h2>
+        <p class="note" id="won-level"></p>
+        <div class="gnomes" id="won-gnomes" role="img"></div>
+        <dl class="stats" id="won-stats"></dl>
+        <button type="button" class="btn btn-main" id="won-next" data-action="next"><i data-icon="right"></i>Nächstes Level</button>
+        <div class="row">
+          <button type="button" class="btn" data-action="again"><i data-icon="restart"></i>Nochmal</button>
+          <button type="button" class="btn" data-action="quit"><i data-icon="map"></i>Level</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen screen-veil" data-screen="lost" hidden>
+      <div class="panel panel-small">
+        <h2>Kopf hoch, Dieter!</h2>
+        <p class="note" id="lost-text"></p>
+        <button type="button" class="btn btn-main" data-action="retry"><i data-icon="restart"></i>Weiter geht’s</button>
+        <button type="button" class="btn" data-action="quit"><i data-icon="map"></i>Zur Levelauswahl</button>
+      </div>
+    </section>
+  </div>
+  <noscript>Super Dieter braucht JavaScript.</noscript>
+  <script type="module" src="./js/main.js?v=3"></script>
+</body>
+</html>

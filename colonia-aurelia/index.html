@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Colonia Aurelia</title>
+  <meta name="description" content="Baue eine römische Stadt – Aufbauspiel für das Handy.">
+  <meta name="theme-color" content="#2b2118">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Aurelia">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%237a2e22'/%3E%3Cpath%20d='M7%208h18M10%208v16M16%208v16M22%208v16M7%2024h18'%20stroke='%23f2e6cc'%20stroke-width='3'/%3E%3C/svg%3E">
+  <!-- Version: Bei jeder Veröffentlichung ALLE ?v=… in dieser Datei auf dieselbe neue
+       Zahl setzen und neue Module in die Import-Map eintragen. Sonst mischt der
+       Browser-Cache alte und neue Dateien. -->
+  <link rel="stylesheet" href="./style.css?v=7">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/advisor.js": "./js/advisor.js?v=7",
+      "./js/config.js": "./js/config.js?v=7",
+      "./js/engine.js": "./js/engine.js?v=7",
+      "./js/icons.js": "./js/icons.js?v=7",
+      "./js/levels.js": "./js/levels.js?v=7",
+      "./js/panels.js": "./js/panels.js?v=7",
+      "./js/render.js": "./js/render.js?v=7",
+      "./js/signs.js": "./js/signs.js?v=7",
+      "./js/sound.js": "./js/sound.js?v=7",
+      "./js/sprites.js": "./js/sprites.js?v=7",
+      "./js/state.js": "./js/state.js?v=7",
+      "./js/texts.js": "./js/texts.js?v=7",
+      "./js/tour-models.js": "./js/tour-models.js?v=7",
+      "./js/tour-path.js": "./js/tour-path.js?v=7",
+      "./js/tour.js": "./js/tour.js?v=7",
+      "./js/ui.js": "./js/ui.js?v=7",
+      "./js/walkers.js": "./js/walkers.js?v=7"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="hud">
+      <div class="stat" title="Denare"><span data-icon="money"></span><output id="money">0</output></div>
+      <div class="stat" title="Einwohner"><span data-icon="people"></span><output id="population">0</output></div>
+      <div class="stat" title="Monat"><span data-icon="calendar"></span><output id="month">0</output></div>
+      <button type="button" id="goals-button" class="btn"><span data-icon="goals"></span> <span id="goals-label">Ziele</span> <span id="goals-count"></span></button>
+    </header>
+
+    <main class="map-wrap">
+      <canvas id="map" aria-label="Stadtkarte"></canvas>
+
+      <div class="speed" role="group" aria-label="Tempo">
+        <button type="button" class="btn" data-speed="0" aria-label="Pause" data-icon="pause"></button>
+        <button type="button" class="btn" data-speed="1" aria-label="Normal" data-icon="play"></button>
+        <button type="button" class="btn" data-speed="3" aria-label="Schnell" data-icon="fast"></button>
+        <progress id="month-progress" max="1" value="0" aria-label="Fortschritt im Monat"></progress>
+      </div>
+
+      <div class="corner">
+        <button type="button" id="undo-button" class="btn" aria-label="Rückgängig" data-icon="undo" disabled></button>
+        <button type="button" id="sound-button" class="btn" aria-label="Ton" aria-pressed="true" data-icon="sound-on"></button>
+      </div>
+
+      <div class="notices">
+        <div id="warning" class="warning" role="alert" hidden><span data-icon="warning"></span><span id="warning-text"></span></div>
+        <div id="events" class="events" hidden></div>
+        <div id="toast" class="toast" role="status" hidden></div>
+      </div>
+
+      <div id="advisor" class="advisor" hidden>
+        <button type="button" id="advisor-go" class="advisor-go"><span data-icon="advisor"></span><span id="advisor-text"></span></button>
+        <button type="button" id="advisor-close" class="btn" aria-label="Berater ausblenden" data-icon="close"></button>
+      </div>
+
+      <section id="info" class="info" aria-live="polite" hidden>
+        <div class="info-head">
+          <h2 id="info-title"></h2>
+          <button type="button" id="info-close" class="btn" aria-label="Schließen" data-icon="close"></button>
+        </div>
+        <p id="info-text"></p>
+        <dl id="info-rows" class="rows"></dl>
+        <ul id="info-problems" class="problems"></ul>
+        <button type="button" id="info-trade" class="btn" hidden><span data-icon="trade"></span> Handel einstellen</button>
+        <div id="info-actions" class="btn-row" hidden>
+          <button type="button" id="info-cancel" class="btn">Abbrechen</button>
+          <button type="button" id="info-confirm" class="btn btn-primary">Bauen</button>
+        </div>
+      </section>
+    </main>
+
+    <nav id="tools" class="tools" aria-label="Bauen">
+      <button type="button" class="tool" data-tool="look" aria-pressed="true"><canvas data-paint="look"></canvas><span class="tool-name">Ansehen</span><span class="tool-cost"></span></button>
+      <button type="button" class="tool" data-tool="demolish" aria-pressed="false"><canvas data-paint="demolish"></canvas><span class="tool-name">Abriss</span><span class="tool-cost"></span></button>
+      <button type="button" class="tool" data-tool="road" aria-pressed="false"><canvas data-paint="road"></canvas><span class="tool-name">Straße</span><span class="tool-cost">4</span></button>
+      <button type="button" class="tool" data-tool="house" aria-pressed="false"><canvas data-paint="house"></canvas><span class="tool-name">Wohnplatz</span><span class="tool-cost">15</span></button>
+      <button type="button" class="tool" data-tool="well" aria-pressed="false"><canvas data-paint="well"></canvas><span class="tool-name">Brunnen</span><span class="tool-cost">40</span></button>
+      <button type="button" class="tool" data-tool="farm" aria-pressed="false"><canvas data-paint="farm"></canvas><span class="tool-name">Weizenhof</span><span class="tool-cost">150</span></button>
+      <button type="button" class="tool" data-tool="granary" aria-pressed="false"><canvas data-paint="granary"></canvas><span class="tool-name">Speicher</span><span class="tool-cost">160</span></button>
+      <button type="button" class="tool" data-tool="market" aria-pressed="false"><canvas data-paint="market"></canvas><span class="tool-name">Markt</span><span class="tool-cost">120</span></button>
+      <button type="button" class="tool" data-tool="forum" aria-pressed="false"><canvas data-paint="forum"></canvas><span class="tool-name">Forum</span><span class="tool-cost">200</span></button>
+      <button type="button" class="tool" data-tool="temple" aria-pressed="false"><canvas data-paint="temple"></canvas><span class="tool-name">Tempel</span><span class="tool-cost">300</span></button>
+      <button type="button" class="tool" data-tool="baths" aria-pressed="false"><canvas data-paint="baths"></canvas><span class="tool-name">Therme</span><span class="tool-cost">350</span></button>
+      <button type="button" class="tool" data-tool="theatre" aria-pressed="false"><canvas data-paint="theatre"></canvas><span class="tool-name">Theater</span><span class="tool-cost">450</span></button>
+      <button type="button" class="tool" data-tool="harbour" aria-pressed="false"><canvas data-paint="harbour"></canvas><span class="tool-name">Hafen</span><span class="tool-cost">300</span></button>
+      <button type="button" class="tool" data-tool="claypit" aria-pressed="false"><canvas data-paint="claypit"></canvas><span class="tool-name">Tongrube</span><span class="tool-cost">140</span></button>
+      <button type="button" class="tool" data-tool="pottery" aria-pressed="false"><canvas data-paint="pottery"></canvas><span class="tool-name">Töpferei</span><span class="tool-cost">180</span></button>
+      <button type="button" class="tool" data-tool="garden" aria-pressed="false"><canvas data-paint="garden"></canvas><span class="tool-name">Garten</span><span class="tool-cost">25</span></button>
+    </nav>
+  </div>
+
+  <!-- Ziele, Vorräte, Neustart -->
+  <dialog id="goals-modal" class="modal" aria-labelledby="goals-title">
+    <h2 id="goals-title">Ziele</h2>
+    <p id="goals-text"></p>
+    <ul id="goals-list" class="goals"></ul>
+    <h3>Stadt</h3>
+    <dl class="rows">
+      <dt><span data-icon="grain"></span> Getreide</dt><dd id="stock-grain">0</dd>
+      <dt><span data-icon="clay"></span> Ton</dt><dd id="stock-clay">0</dd>
+      <dt><span data-icon="pottery"></span> Geschirr</dt><dd id="stock-pottery">0</dd>
+      <dt><span data-icon="trade"></span> Handel je Monat</dt><dd id="stat-trade">0</dd>
+      <dt>Arbeiter / Stellen</dt><dd id="stat-workers">0 / 0</dd>
+      <dt>Steuern je Monat</dt><dd id="stat-taxes">0</dd>
+      <dt>Unterhalt je Monat</dt><dd id="stat-upkeep">0</dd>
+    </dl>
+    <div class="btn-row">
+      <button type="button" id="settings-button" class="btn"><span data-icon="settings"></span> Einstellungen</button>
+      <button type="button" id="trade-button" class="btn"><span data-icon="trade"></span> Handel</button>
+    </div>
+    <button type="button" id="tour-button" class="btn"><span data-icon="tour"></span> 3D-Rundgang</button>
+    <button type="button" id="restart-button" class="btn btn-danger"><span data-icon="restart"></span> <span id="restart-label">Mission neu starten</span></button>
+    <button type="button" id="missions-button" class="btn"><span data-icon="missions"></span> Missionen</button>
+    <a class="btn" href="../"><span data-icon="games"></span> Alle Spiele</a>
+    <form method="dialog"><button class="btn btn-primary btn-wide" autofocus>Weiterbauen</button></form>
+  </dialog>
+
+  <dialog id="missions-modal" class="modal" aria-labelledby="missions-title">
+    <h2 id="missions-title">Colonia Aurelia</h2>
+    <button type="button" id="free-button" class="mission mission-free"><strong><span data-icon="free"></span> Freies Spiel</strong><span id="free-status">Ohne Ziele, auf einer eigenen Karte</span></button>
+    <h3>Missionen</h3>
+    <ul id="mission-list" class="missions"></ul>
+    <a class="btn btn-wide" href="../"><span data-icon="games"></span> Alle Spiele</a>
+  </dialog>
+
+  <!-- Vor dem Start: Schwierigkeit, Ereignisse, im freien Spiel auch die Karte -->
+  <dialog id="start-modal" class="modal" aria-labelledby="start-title">
+    <h2 id="start-title"></h2>
+    <p id="start-text"></p>
+    <ul id="start-goals" class="goals"></ul>
+    <div id="start-form"></div>
+    <div class="btn-row modal-foot">
+      <button type="button" id="start-cancel" class="btn">Zurück</button>
+      <button type="button" id="start-confirm" class="btn btn-primary">Starten</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings-modal" class="modal" aria-labelledby="settings-title">
+    <h2 id="settings-title">Einstellungen</h2>
+    <button type="button" id="sound-switch" class="switch" role="switch" aria-checked="true">Ton</button>
+    <button type="button" id="guide-switch" class="switch" role="switch" aria-checked="true">Berater</button>
+    <h3>Diese Stadt</h3>
+    <div id="settings-form"></div>
+    <form method="dialog" class="modal-foot"><button class="btn btn-primary btn-wide">Fertig</button></form>
+  </dialog>
+
+  <dialog id="trade-modal" class="modal" aria-labelledby="trade-title">
+    <h2 id="trade-title">Handel im Hafen</h2>
+    <p id="trade-text"></p>
+    <div id="trade-form"></div>
+    <form method="dialog" class="modal-foot"><button class="btn btn-primary btn-wide">Fertig</button></form>
+  </dialog>
+
+  <!-- Vollbild; Inhalt und Ablauf: js/tour.js, wird erst beim Öffnen geladen -->
+  <dialog id="tour-modal" class="tour" aria-label="Rundgang durch die Stadt">
+    <div class="tour-view" data-tour="view"></div>
+    <div class="tour-modes" data-tour="modes" role="group" aria-label="Art des Rundgangs">
+      <button type="button" class="btn" data-tour="guided" aria-pressed="true">Geführt</button>
+      <button type="button" class="btn" data-tour="free" aria-pressed="false">Frei gehen</button>
+    </div>
+    <div class="tour-bar">
+      <div class="tour-stick" data-tour="stick" role="img" aria-label="Steuerknopf: hoch und runter gehen, seitlich lenken. Am Rechner gehen auch die Pfeiltasten."><i data-tour="knob"></i></div>
+      <p class="tour-text" role="status"><strong data-tour="title"></strong><span data-tour="text"></span></p>
+      <button type="button" class="btn" data-tour="pause" aria-label="Pause" data-icon="pause"></button>
+      <button type="button" class="btn" data-tour="close" aria-label="Rundgang schließen" data-icon="close"></button>
+    </div>
+  </dialog>
+
+  <dialog id="victory-modal" class="modal" aria-labelledby="victory-title">
+    <h2 id="victory-title">Ziel erreicht!</h2>
+    <p id="victory-text"></p>
+    <form method="dialog" class="btn-row">
+      <button class="btn" value="stay">Weiterbauen</button>
+      <button class="btn btn-primary" value="missions">Missionen</button>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-modal" class="modal" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Bist du sicher?</h2>
+    <p id="confirm-text"></p>
+    <form method="dialog" class="btn-row">
+      <button class="btn" value="cancel">Abbrechen</button>
+      <button class="btn btn-danger" value="ok">Ja</button>
+    </form>
+  </dialog>
+
+  <noscript><p class="noscript">Colonia Aurelia braucht JavaScript.</p></noscript>
+
+  <script type="module">
+    import { mountIcons } from './js/icons.js';
+    import { paintIcon } from './js/render.js';
+    mountIcons(document);
+    for (const el of document.querySelectorAll('[data-paint]')) paintIcon(el, el.dataset.paint);
+  </script>
+  <script type="module" src="./js/main.js?v=7"></script>
+</body>
+</html>

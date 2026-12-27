@@ -34,7 +34,8 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
-button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+button, a.btn { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+a.btn { text-decoration: none; }
 button:disabled { cursor: default; opacity: .42; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 h2 { font-size: 16px; letter-spacing: .04em; }
@@ -78,6 +79,8 @@ body[data-view="contract"] .factory-only { display: none; }
   padding: 4px 12px;
   border-width: 0 0 1px;
 }
+.hud-games { margin-left: -4px; color: var(--muted); }
+.hud-main { margin-right: auto; }
 .hud-main, .hud-side { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .hud-icon { color: var(--accent); }
 .hud-icon .ui-icon { width: 24px; height: 24px; }

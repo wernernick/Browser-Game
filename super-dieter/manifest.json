@@ -1,0 +1,30 @@
+{
+  "name": "Super Dieter",
+  "short_name": "Super Dieter",
+  "description": "Hüpfspiel für das Handy: Dieter holt sein Gemüse zurück.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "../",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#17352b",
+  "theme_color": "#17352b",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%232f7d5b'/%3E%3Cpath%20d='M256%20210C236%20150%20190%20120%20150%20118C158%20168%20196%20204%20256%20210C250%20150%20262%20112%20300%2084C326%20130%20312%20180%20256%20210Z'%20fill='%23bfe36b'/%3E%3Cpath%20d='M256%20200C330%20200%20366%20246%20358%20298C350%20350%20296%20372%20262%20424C258%20432%20254%20432%20250%20424C216%20372%20162%20350%20154%20298C146%20246%20182%20200%20256%20200Z'%20fill='%23e2375a'/%3E%3Cpath%20d='M198%20262C206%20240%20222%20230%20242%20228'%20fill='none'%20stroke='%23fff'%20stroke-width='14'%20stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%232f7d5b'/%3E%3Cpath%20d='M256%20210C236%20150%20190%20120%20150%20118C158%20168%20196%20204%20256%20210C250%20150%20262%20112%20300%2084C326%20130%20312%20180%20256%20210Z'%20fill='%23bfe36b'/%3E%3Cpath%20d='M256%20200C330%20200%20366%20246%20358%20298C350%20350%20296%20372%20262%20424C258%20432%20254%20432%20250%20424C216%20372%20162%20350%20154%20298C146%20246%20182%20200%20256%20200Z'%20fill='%23e2375a'/%3E%3Cpath%20d='M198%20262C206%20240%20222%20230%20242%20228'%20fill='none'%20stroke='%23fff'%20stroke-width='14'%20stroke-linecap='round'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
