@@ -211,6 +211,22 @@ die Import-Map.
   Kairunde; danach bleibt die zuletzt gefahrene.
 - `globalThis.rennspiel` gibt es nur für Tests.
 
+## Leistung (nach Paket 5, Thread 4)
+Ziel: weniger Arbeit je Bild bei gleichem Bild. 64 Augenblicke auf sechs Strecken, alt gegen neu:
+höchstens 0,005 % der Bildpunkte weichen sichtbar ab.
+
+- **Löcher getrennt:** Shader mit `discard` verhindern auf Handy-Grafikchips das Überspringen von
+  Verdecktem. `splitHoles` in render.js legt Laub und angeschnittene Radkästen ans Ende des Netzes;
+  gezeichnet wird erst alles Dichte, dann die Löcher, dann Durchscheinendes. Neue Ebenen mit
+  Löchern gehören in `isLeafy` und in die Abfrage `leaf` in shaders.js, neue Ausschnitte am Auto in `nearArch`.
+- **Nur Nötiges:** Schatten werfen nur Netze, deren Schatten ins Bild oder Spiegelbild fallen kann;
+  das Spiegelbild endet an der Straße (`mirrorTop`). Wer in `ROAD_FS` die Wellen oder die 190 m
+  ändert, passt `mirrorTop` an.
+- **Grafikstufe:** Runter nach zwei langsamen Sekunden nacheinander, wieder hoch nach `CALM` ruhigen
+  Sekunden; nach vier Fehlversuchen bleibt eine Stufe gesperrt.
+- **`warmUp`** zeichnet vor dem ersten Rennen einmal alles, was sonst erst mittendrin entstünde.
+- Gemessen am PC ohne Grafikkarte: 3 bis 6 % weniger Zeit je Bild. Der Gewinn auf dem iPhone ist offen.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in

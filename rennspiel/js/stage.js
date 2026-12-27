@@ -27,6 +27,7 @@ import { LEVELS, colorOf, createRenderer } from './render.js';
 import { carSpec } from './model.js';
 
 const FIRST_LEVEL = 4;
+const CALM = [8, 20, 60, 180];     // ruhige Sekunden vor der nächsten Stufe, je nachdem wie oft sie schon zu viel war
 const MAX_PUFFS = 150;
 const SMOKE_RANGE = 70;            // Meter, bis zu denen Gegner qualmen und spritzen
 const SPOT = -34;                  // Titel und Garage: Weg vor der Startlinie
@@ -37,7 +38,7 @@ const paints = Object.fromEntries(Object.entries(PAINTS).map(([id, { color }]) =
 export function createStage(canvas) {
   const view = createRenderer(canvas);
   const camera = { eye: [0, 0, 0], target: [0, 0, 1], up: [0, 1, 0], fov: 1, dir: 0, blur: 0, wide: 0, lift: 0, around: 0 };
-  const pacing = { level: FIRST_LEVEL, times: [], wait: 1.5, tried: null, best: LEVELS.length - 1, calm: 0, locked: false, rate: 0 };
+  const pacing = { level: FIRST_LEVEL, times: [], sum: 0, wait: 1.5, tried: null, failed: LEVELS.map(() => 0), slow: 0, calm: 0, locked: false, rate: 0 };
   let loaded = null;               // { id, light, track }
   let own = { carId: 'nordwind', paint: 'kupfer' };
   let lean = new Map();            // Nicken, Neigen und Steigung je Auto, weich nachgeführt
@@ -76,6 +77,7 @@ export function createStage(canvas) {
     view.prepare(carId, true);
     for (const car of run.cars.slice(1)) view.prepare(car.carId);
     if (run.ghost) view.prepare(run.ghost.carId ?? carId);
+    view.warmUp([carId, ...run.cars.slice(1).map((car) => car.carId)]);
     lean = new Map();
     puffs = [];
     const [me] = run.cars;
@@ -206,7 +208,7 @@ export function createStage(canvas) {
   // --- Grafikstufe ----------------------------------------------------------------------------
 
   function setLevel(n) {
-    Object.assign(pacing, { level: n, times: [], wait: 0.7 });
+    Object.assign(pacing, { level: n, times: [], sum: 0, slow: 0, calm: 0, wait: 0.7 });
     view.setQuality(LEVELS[n]);
     resize();
   }
@@ -215,24 +217,31 @@ export function createStage(canvas) {
     const fixed = new URLSearchParams(globalThis.location?.search ?? '').get('stufe');
     const wish = fixed !== null ? Number(fixed) || 0 : value;
     const auto = wish === 'auto';
-    Object.assign(pacing, { locked: !auto, tried: null, best: LEVELS.length - 1, calm: 0 });
+    Object.assign(pacing, { locked: !auto, tried: null, failed: LEVELS.map(() => 0) });
     setLevel(auto ? FIRST_LEVEL : clamp(Math.round(Number(wish)) || 0, 0, LEVELS.length - 1));
   }
 
-  /** Entscheidet jede Sekunde: bei Rucklern eine Stufe runter, nach langer Ruhe wieder eine hoch. */
+  /**
+   * Entscheidet jede Sekunde. Runter geht es erst, wenn zwei Sekunden nacheinander viele
+   * Bilder zu spät kommen: einzelne Hänger liegen nicht an der Grafik. Nach ruhiger Zeit geht es
+   * wieder hoch; eine Stufe, die mehrmals zu viel war, bekommt immer längere Pausen.
+   */
   function pace(dt) {
     if (!(dt > 0) || dt > 0.5) return;
     if (pacing.wait > 0) { pacing.wait -= dt; return; }
     pacing.times.push(dt);
-    const total = pacing.times.reduce((a, b) => a + b, 0);
-    if (total < 1) return;
+    pacing.sum += dt;
+    if (pacing.sum < 1) return;
     const middle = [...pacing.times].sort((a, b) => a - b)[pacing.times.length >> 1];
-    const mean = total / pacing.times.length;
-    pacing.rate = Math.round(1 / mean);
+    const late = pacing.times.filter((t) => t > 1 / 56).length / pacing.times.length;
+    pacing.rate = Math.round(pacing.times.length / pacing.sum);
     pacing.times = [];
+    pacing.sum = 0;
     if (pacing.locked) return;
-    if (mean > 1 / 52) {
+    if (pacing.rate < 52) {
       pacing.calm = 0;
+      pacing.slow = late > 0.1 ? pacing.slow + 1 : 0;
+      if (pacing.slow < 2) return;
       // Brachten zwei Stufen weniger nichts, bremst das Gerät selbst (z. B. Stromsparmodus)
       if (pacing.tried && pacing.tried.level - pacing.level >= 2 && middle > pacing.tried.middle * 0.9 && middle < 1 / 27) {
         pacing.locked = true;
@@ -241,20 +250,19 @@ export function createStage(canvas) {
       }
       pacing.tried ??= { level: pacing.level, middle };
       if (pacing.level > 0) {
-        pacing.best = Math.min(pacing.best, pacing.level - 1);
+        pacing.failed[pacing.level] += 1;
         setLevel(pacing.level - 1);
       }
       return;
     }
+    pacing.slow = 0;
     pacing.tried = null;
     pacing.calm += 1;
     const dense = globalThis.devicePixelRatio || 1;
     let top = 0;
     LEVELS.forEach((l, i) => { if (i === 0 || LEVELS[i - 1].pixels < dense) top = i; });
-    if (pacing.calm >= 8 && pacing.level < Math.min(pacing.best, top)) {
-      pacing.calm = 0;
-      setLevel(pacing.level + 1);
-    }
+    const next = pacing.level + 1;
+    if (next <= top && pacing.failed[next] < CALM.length && pacing.calm >= CALM[pacing.failed[next]]) setLevel(next);
   }
 
   function resize() {

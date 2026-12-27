@@ -14,7 +14,11 @@ uniform samplerCube uSky;
 uniform sampler2DShadow uShadow;
 uniform mat4 uLight;
 uniform sampler2D uNoise;
-uniform int uPass;            // 0 Bild, 1 Spiegelbild der nassen Straße
+#ifdef PASS
+const int uPass = PASS;       // 0 Bild, 1 Spiegelbild der nassen Straße
+#else
+uniform int uPass;
+#endif
 uniform vec4 uPlane;
 uniform float uSoft;
 uniform vec3 uLow, uHigh, uSide, uLampColor;
@@ -31,7 +35,7 @@ float shade(vec3 p, vec3 n) {
   float edge = max(abs(q.x), abs(q.y));
   if (edge > 1.) return 1.;
   float sum = texture(uShadow, s);
-  if (uSoft > 0.) {
+  if (uSoft > 0. && uPass == 0) {
     sum += texture(uShadow, s + vec3(uSoft, uSoft * .4, 0.)) + texture(uShadow, s + vec3(-uSoft * .4, uSoft, 0.))
       + texture(uShadow, s + vec3(-uSoft, -uSoft * .4, 0.)) + texture(uShadow, s + vec3(uSoft * .4, -uSoft, 0.));
     sum /= 5.;
@@ -84,6 +88,7 @@ layout(location=2) in vec2 aUv;
 layout(location=3) in vec3 aColor;
 layout(location=4) in float aLayer;
 uniform mat4 uView;
+invariant gl_Position;
 out vec3 vPos, vNormal, vColor;
 out vec2 vUv;
 flat out float vLayer;
@@ -93,7 +98,13 @@ void main() {
   gl_Position = uView * vec4(aPos, 1.);
 }`;
 
-export const WORLD_FS = `${HEAD}${COMMON}
+// discard hindert Handy-Grafikchips daran, Verdecktes zu überspringen. Darum gibt es Umgebung und
+// Autos je dreimal: ohne Löcher, mit Löchern (Laub, Radkästen) und für das Spiegelbild.
+const OPAQUE = '#define PASS 0\n';
+const HOLES = '#define PASS 0\n#define HOLES\n';
+const MIRROR = '#define PASS 1\n#define HOLES\n';
+
+const worldFs = (kind) => `${HEAD}${kind}${COMMON}
 uniform sampler2DArray uTex;
 uniform float uLeaf, uLamp, uSigns, uWater;
 in vec3 vPos, vNormal, vColor;
@@ -102,10 +113,16 @@ in float vLamp;
 flat in float vLayer;
 out vec4 o;
 void main() {
-  if (uPass == 1 && dot(vec4(vPos, 1.), uPlane) < .02) discard;
+#if PASS == 1
+  if (dot(vec4(vPos, 1.), uPlane) < .02) discard;
+#endif
   vec4 t = texture(uTex, vec3(vUv, vLayer));
+#ifdef HOLES
   bool leaf = abs(vLayer - uLeaf - .5) < 1.;
   if (leaf && t.a < .42) discard;
+#else
+  const bool leaf = false;
+#endif
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uEye - vPos);
   if (!leaf && !gl_FrontFacing && uPass == 0) n = -n;
@@ -148,7 +165,11 @@ void main() {
   o = finish(haze(c, vPos), 1.);
 }`;
 
-export const ROAD_FS = `${HEAD}${COMMON}
+export const WORLD_FS = worldFs(OPAQUE);
+export const LEAF_FS = worldFs(HOLES);
+export const WORLD_MIRROR_FS = worldFs(MIRROR);
+
+export const ROAD_FS = `${HEAD}${OPAQUE}${COMMON}
 uniform sampler2DArray uTex;
 uniform sampler2D uMirror;
 uniform vec2 uSize;
@@ -202,6 +223,7 @@ void main() {
   float under = 1.;
   for (int i = 0; i < int(uCarCount); i++) {
     vec2 d = vPos.xz - uCars[i].xy;
+    if (dot(d, d) > 9.2) continue;
     vec2 q = abs(vec2(d.x * uCars[i].w - d.y * uCars[i].z, d.x * uCars[i].z + d.y * uCars[i].w));
     under *= 1. - .85 * smoothstep(1.25, .45, q.x) * smoothstep(2.75, 1.7, q.y);
   }
@@ -225,15 +247,17 @@ void main() {
   vec3 r = reflect(-v, n);
   r.y = abs(r.y) + .01;
   float rough = mix(3.6, .4, pool);
-  vec3 mirror = sky(r, rough) * .8;
-  if (uMirrorOn > 0.) {
+  // Nah zählt nur das Spiegelbild, fern nur der Himmel
+  float away = uMirrorOn > 0. ? smoothstep(90., 190., far) : 1.;
+  vec3 mirror = away > 0. ? sky(r, rough) * .8 : vec3(0.);
+  if (away < 1.) {
     vec2 at = gl_FragCoord.xy / uSize + bump * vec2(1.3, 2.6) * (1. - .6 * pool);
     vec3 e = textureLod(uMirror, at, 0.).rgb;
     if (pool < .99) {
       float k = (1. - pool) * .012;
       e = (e + textureLod(uMirror, at + vec2(k * .4, k * 2.), 0.).rgb + textureLod(uMirror, at - vec2(k * .4, k * 2.), 0.).rgb) / 3.;
     }
-    mirror = mix(e / max(1.01 - e, .01), mirror, smoothstep(90., 190., far));
+    mirror = mix(e / max(1.01 - e, .01), mirror, away);
   }
   float f = .035 + .965 * pow(1. - max(dot(n, v), 0.), 5.);
   c += mirror * min(1., f * 1.25 + .05 * pool) * mix(.5, 1., pool) * min(1., under + .25);
@@ -248,6 +272,7 @@ layout(location=1) in vec3 aNormal;
 layout(location=2) in vec2 aUv;
 layout(location=4) in float aLayer;
 uniform mat4 uView, uModel;
+invariant gl_Position;
 out vec3 vPos, vNormal, vLocal, vLocalNormal;
 out vec2 vUv;
 flat out float vPart;
@@ -258,7 +283,7 @@ void main() {
 }`;
 
 /** Radkästen werden aus der Karosserie geschnitten; auch der Schattenwurf braucht das. */
-export const CAR_FS = `${HEAD}${COMMON}
+const carFs = (kind) => `${HEAD}${kind}${COMMON}
 uniform vec3 uPaint;
 uniform sampler2DArray uTex;
 uniform float uPlate;
@@ -286,16 +311,21 @@ vec3 around(vec3 r, float lod) {
 }
 
 void main() {
-  if (uPass == 1 && dot(vec4(vPos, 1.), uPlane) < .0) discard;
+#if PASS == 1
+  if (dot(vec4(vPos, 1.), uPlane) < .0) discard;
+#endif
   int part = int(vPart + .5);
   vec3 p = vLocal;
   float side = abs(p.x);
   vec3 n = normalize(vNormal);
   vec3 v = normalize(uEye - vPos);
+#ifdef HOLES
+  // dieselbe Grenze wie nearArch in render.js
   if (part == 0 && side > .5) {
     float arch = min(length(p.zy - uShape[0].xz), length(p.zy - uShape[0].yz));
     if (arch < uShape[0].w && p.y < uShape[0].z * 2.2) discard;
   }
+#endif
   // durch den Radkasten sieht man die Innenseite: dunkel
   if (part == 0 && dot(n, v) < -.25) { o = finish(haze(vec3(.006), vPos), 0.); return; }
   vec3 paint = uPaint, glow = vec3(0.);
@@ -398,7 +428,19 @@ void main() {
   o = finish(haze(c + glow, vPos), 0.);
 }`;
 
+export const CAR_FS = carFs(OPAQUE);
+export const CAR_HOLES_FS = carFs(HOLES);
+export const CAR_MIRROR_FS = carFs(MIRROR);
+
+/** Schattenwurf ohne Löcher: nur die Tiefe. */
+export const DEPTH_VS = `${HEAD}
+layout(location=0) in vec3 aPos;
+uniform mat4 uView;
+void main() { gl_Position = uView * vec4(aPos, 1.); }`;
 export const DEPTH_FS = `${HEAD}
+void main() {}`;
+
+export const LEAF_DEPTH_FS = `${HEAD}
 uniform sampler2DArray uTex;
 uniform float uLeaf;
 in vec3 vPos, vNormal, vColor;
