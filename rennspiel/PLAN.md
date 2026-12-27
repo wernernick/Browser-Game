@@ -91,6 +91,16 @@ Bildes werden nicht gezeichnet. Die Rechenzeit von `race.js` bleibt unter 2 ms j
 - Beim Neubeginnen eines Pokals nachfragen, wenn einer offen ist.
 - Die Bestzeit des Prototyps wird nicht übernommen, weil sich das Fahrverhalten ändert.
 
+## Hinweise aus der Prüfung von Paket 1
+- **Paket 2:** `order` hat auch dann alle acht ids, wenn Autos noch unterwegs sind. Die Erfolge
+  `cleanRace` und `comeback` meldet race.js.
+- **Paket 3:** Das erste Auto hat Stärke 0,935, der Hafenpokal 0,96. Belegen, dass er auf
+  „Schwer“ ohne Tuning schaffbar ist, oder ihn bewusst schwer lassen und das hier festhalten.
+  Voll getunt (1,016) liegt der Falter über Dachs und Kiebitz ab Werk; ein neues Auto muss
+  sich trotzdem lohnen.
+- **Paket 5:** Kein Autowechsel, während im Zeitfahren eine Runde läuft, denn `recordLap` trägt
+  das gewählte Auto ein. Nach „Noch einmal“ ein neues `race` anlegen, wenn `done` true ist.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in

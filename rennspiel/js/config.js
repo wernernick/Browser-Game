@@ -52,7 +52,7 @@ export const CARS = freeze({
   dachs:    { name: 'Dachs', text: 'Schwerer Kombi, der gut aus Kurven zieht.', price: 9000, top: 0.93, accel: 1.05, grip: 1, turbo: 0.95 },
   kiebitz:  { name: 'Kiebitz', text: 'Leichter Flitzer für enge Strecken.', price: 18000, top: 0.95, accel: 1.02, grip: 1.12, turbo: 1 },
   otter:    { name: 'Otter', text: 'Rutscht willig und lädt den Turbo schnell.', price: 32000, top: 0.99, accel: 1.05, grip: 1, turbo: 1.18 },
-  habicht:  { name: 'Habicht', text: 'Gemacht für lange Geraden.', price: 55000, top: 1.07, accel: 1.06, grip: 1.02, turbo: 1.05 },
+  bussard:  { name: 'Bussard', text: 'Gemacht für lange Geraden.', price: 55000, top: 1.07, accel: 1.06, grip: 1.02, turbo: 1.05 },
   nordwind: { name: 'Nordwind', text: 'Das schnellste Auto der Stadt.', price: 90000, top: 1.1, accel: 1.15, grip: 1.1, turbo: 1.1 },
 });
 export const FIRST_CAR = 'falter';
@@ -83,7 +83,7 @@ export const PLAYER = 'player';
 export const DRIVERS = freeze({
   mira:  { name: 'Mira', car: 'kiebitz', paint: 'eis', style: 0.4 },
   jonte: { name: 'Jonte', car: 'dachs', paint: 'moos', style: 0.2 },
-  salka: { name: 'Salka', car: 'habicht', paint: 'rubin', style: 0.9 },
+  salka: { name: 'Salka', car: 'bussard', paint: 'rubin', style: 0.9 },
   bruno: { name: 'Bruno', car: 'dachs', paint: 'gold', style: 0.7 },
   ilvy:  { name: 'Ilvy', car: 'otter', paint: 'silber', style: 0.6 },
   tarek: { name: 'Tarek', car: 'nordwind', paint: 'kohle', style: 0.8 },
