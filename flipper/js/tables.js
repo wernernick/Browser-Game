@@ -36,9 +36,9 @@ function ramp(side, group) {
     id: `${id}-${side}`, type: 'arc', layer: 1, pos: [turn, 30], radius, from: 180, to: 360, bounce: 'metal',
   });
   return [
-    { id: `ramp-in-${side}`, type: 'ramp', points: at([[11.8, 45], [16.2, 45]]), dir: [0, -1], from: 0, to: 1 },
+    { id: `ramp-in-${side}`, type: 'ramp', points: at([[11.8, 45], [17.2, 45]]), dir: [0, -1], from: 0, to: 1 },
     rail('rail-up-a', [[10.5, 46], [10.5, 45], [12, 39], [12, 30]]),
-    rail('rail-up-b', [[17.5, 46], [17.5, 45], [16, 39], [16, 30]]),
+    rail('rail-up-b', [[18.5, 46], [18.5, 45], [16, 39], [16, 30]]),
     curve('curve-a', 1.5),
     curve('curve-b', 5.5),
     rail('rail-down-a', [[9, 30], [9, 70.5]]),
@@ -48,7 +48,7 @@ function ramp(side, group) {
 }
 
 const MIDNIGHT_FAIR = {
-  id: 'midnight-fair', rev: 1, name: 'Mitternachtskirmes',
+  id: 'midnight-fair', rev: 2, name: 'Mitternachtskirmes',
   roles: { lights: 'lights', ramps: 'ramps', bank: 'ducks', hole: 'lottery' },
   parts: [
     // Rahmen und Abschuss
@@ -58,13 +58,15 @@ const MIDNIGHT_FAIR = {
     { id: 'plunger', type: 'plunger', pos: [49.75, 98] },
 
     // Unten: Flipper, Schleudern, Innen- und Außenbahnen
-    { id: 'flipper-left', type: 'flipper', side: 'left', pos: [13.3, 88], length: 8.5 },
-    { id: 'flipper-right', type: 'flipper', side: 'right', pos: [34.2, 88], length: 8.5 },
-    ...pair('guide', { type: 'wall', points: [[4, 69.7], [4, 81.5], [12.4, 86.2]] }),
+    // Auch halb gehoben muss zwischen den Flippern mehr als eine Kugel Platz sein: Sonst
+    // sperren sie beim blinden Dauerdrücken die Mitte.
+    { id: 'flipper-left', type: 'flipper', side: 'left', pos: [13.3, 88], length: 7.8, rest: 22, swing: 50 },
+    { id: 'flipper-right', type: 'flipper', side: 'right', pos: [34.2, 88], length: 7.8, rest: 22, swing: 50 },
+    ...pair('guide', { type: 'wall', points: [[3.4, 70.3], [3.4, 81.5], [12.4, 86.2]] }),
     ...pair('sling-back', { type: 'wall', points: [[9, 70], [9, 78], [15, 81.6]] }),
     ...pair('sling', { type: 'sling', group: 'slings', points: [[9, 70], [15, 81.6]] }),
-    ...pair('outlane', { type: 'lane', group: 'outlanes', points: [[0, 75], [4, 75]] }),
-    ...pair('inlane', { type: 'lane', group: 'inlanes', points: [[4, 75], [9, 75]] }),
+    ...pair('outlane', { type: 'lane', group: 'outlanes', points: [[0, 75], [3.4, 75]] }),
+    ...pair('inlane', { type: 'lane', group: 'inlanes', points: [[3.4, 75], [9, 75]] }),
 
     // Oberer Flipper
     { id: 'flipper-upper', type: 'flipper', side: 'right', pos: [46, 58], length: 5.6 },
@@ -83,7 +85,7 @@ const MIDNIGHT_FAIR = {
     // Inseln zwischen Umlauf und Rampe, unten mit Zielen, oben schräg zur Mitte
     ...pair('island', { type: 'wall', points: [[10.8, 50], [10.8, 34]] }),
     ...pair('island-side', { type: 'wall', points: [[5.5, 50], [5.5, 27]] }),
-    ...pair('island-roof', { type: 'wall', points: [[5.5, 27], [17.2, 41.5], [17.2, 47]], bounce: 'rubber' }),
+    ...pair('island-roof', { type: 'wall', points: [[5.5, 27], [18.2, 41.5], [18.2, 47]], bounce: 'rubber' }),
     ...pair('star', { type: 'target', group: 'stars', points: [[5.5, 50], [10.8, 50]] }),
     { id: 'star-side', type: 'target', group: 'stars', points: [[42.7, 62], [42.7, 66]] },
 

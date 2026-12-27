@@ -184,7 +184,8 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
   Nach `extra` und `next` liegt die nächste Kugel bereit, nach `over` folgt `finishRun`, dann
   erst die Namenseingabe. Nach jedem dieser Schritte speichern.
 - Eine Kugel endet, wenn keine mehr im Spiel ist und der Kugelretter nicht greift. Der
-  Retter gilt je Kugel einmal, ab dem ersten Treffer `saveTime` Sekunden lang.
+  Retter gilt ab dem ersten Treffer `saveTime` Sekunden lang und rettet einmal. Jede geschaffte
+  Aufgabe schaltet ihn für `missionSaveTime` Sekunden neu ein, auch wenn er schon verbraucht ist.
 - **Tilt:** Flipper aus, keine Punkte mehr, der Bonus dieser Kugel verfällt, kein Retter.
   Punkte von vorher bleiben.
 - Bonus und Multiplikator beginnen mit jeder Kugel neu, der Aufgabenfortschritt bleibt je

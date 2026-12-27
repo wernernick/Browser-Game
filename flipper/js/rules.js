@@ -16,7 +16,8 @@
 //   score, factor, bonus, tilted
 //   mission      { mission, hits, left } oder null, finale { open: Set, left } oder null
 //   multiball    { lit: Set der Rampen mit Jackpot } oder null
-//   saverLeft    Sekunden; vor dem ersten Treffer die volle Zeit, 0 = vorbei
+//   saverLeft    Sekunden; vor dem ersten Treffer die volle Zeit, 0 = vorbei;
+//                nach einer geschafften Aufgabe leuchtet der Retter wieder
 //   missionState(id)   'open' | 'ready' (Finale wartet) | 'active' | 'done'
 //   lamps()      Map Bauteil-id -> 'on' | 'blink'
 //
@@ -155,7 +156,7 @@ export class Rules {
     const part = this.parts.get(e.id);
     if (!part || part.type === 'gate') return;             // Klappe der Abschussbahn zählt nie
     const first = this.saver.until === null;
-    if (first) this.saver.until = this.clock + DIFFICULTIES[this.run.difficulty].saveTime;
+    if (first) this.lightSaver(DIFFICULTIES[this.run.difficulty].saveTime);
 
     const points = part.score ?? PARTS[part.type].score;
     this.add(points);
@@ -290,6 +291,7 @@ export class Rules {
     this.mission = null;
     this.progress[`done:${mission.id}`] = 1;
     this.count('missions');
+    this.lightSaver(S.missionSaveTime);
     this.bonus += S.bonus.mission;
     this.award('missionDone', mission.score, `${mission.name} geschafft!`, { id: mission.id });
     if (S.extraBallMissions.includes(this.progress.missions)) this.giveExtraBall();
@@ -351,6 +353,11 @@ export class Rules {
     const { used, until } = this.saver;
     if (used || this.tilted) return 0;
     return until === null ? DIFFICULTIES[this.run.difficulty].saveTime : Math.max(0, until - this.clock);
+  }
+
+  /** Der Retter leuchtet ab dem ersten Treffer und nach jeder geschafften Aufgabe neu. */
+  lightSaver(time) {
+    this.saver = { used: false, until: this.clock + time };
   }
 
   tilt() {
