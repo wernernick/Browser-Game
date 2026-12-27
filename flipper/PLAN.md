@@ -35,7 +35,7 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
 1. **Daten und Spielstand:** `manifest.json`, `js/config.js` (Maße, Physik, Bauteile,
    Schwierigkeit), `js/state.js` (Bestenlisten, Erfolge, offenes Spiel zwischen den Kugeln).
 2. **Physik:** `js/engine.js`, rein rechnend, ohne DOM. Bekommt Tisch und Schwierigkeit;
-   Eingabe `{ left, right, plunger, nudge }`. Feste Rechenschritte, Kugel gegen alle
+   Eingabe `{ left, right, plunger, nudge }` (genau im Dateikopf). Feste Rechenschritte, Kugel gegen alle
    Bauteile aus `PARTS`, schwingende Flipper mit echtem Schwung (fangen, zielen,
    weiterreichen möglich), mehrere Kugeln auch gegeneinander, zwei Ebenen. Meldet Treffer
    als Ereignisse mit Bauteil-id. Kugeln verlassen nie das Feld; eine festhängende Kugel
@@ -63,15 +63,58 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
 
 ## Vereinbarte Formate
 - **Ereignisse der Physik (Paket 2):** `{ type, id?, group?, ball, x, y, speed }` mit `type`
-  aus `hit` (Bumper, Schleuder, Ziel, Fallziel, Rollbahn, Klappe), `spin`, `ramp` (ganz
-  durchfahren), `caught`, `ejected`, `launched`, `flip`, `nudge`, `warning`, `tilt`, `drain`
-  (eine Kugel weg, `left` = noch im Spiel), `unstuck`. Befehle der Regeln an die Physik:
+  aus `hit` (Bumper, Schleuder, Ziel, Fallziel, Rollbahn, Klappe), `bank` (Fallziel-Gruppe
+  fertig), `spin`, `ramp` (ganz durchfahren), `caught`, `ejected`, `launched`, `flip`, `nudge`,
+  `warning`, `tilt`, `wall` (nur für den Ton), `drain` (eine Kugel weg, `left` = noch im
+  Spiel), `unstuck`. Befehle der Regeln an die Physik:
   Kugel nachlegen, Fangloch festhalten oder freigeben, Fallziele aufstellen.
 - **Aufgabe (Paket 3):** `{ id, name, text, start: { group, hits }, goal: { group, hits },
   time?, score }`; `time` in Sekunden, abgelaufen heißt: Aufgabe wieder offen.
 - **Ereignisse der Regeln (Paket 3):** `{ type, text?, points?, id? }` mit `type` aus `score`,
   `missionStart`, `missionDone`, `missionFailed`, `multiball`, `jackpot`, `combo`, `ballSaved`,
   `extraBall`, `bonus`, `finale`, `finaleWon`, `trophy`, `ballOver`.
+
+## Festgelegt in Paket 2 (`js/engine.js`, Nutzung im Dateikopf)
+- **Rampen** bestehen aus zwei Linien mit Rollrichtung `dir`: Auffahrt `from: 0, to: 1` und
+  Ausgang `from: 1, to: 0`. Nur der Ausgang meldet `ramp` und gibt Punkte. Rollt die Kugel an
+  der Auffahrt zurück, ist sie wieder auf dem Spielfeld, ohne Ereignis. Ein Ausgang ist
+  rückwärts nicht befahrbar, und Kugeln auf dem Spielfeld rollen unter ihm hindurch.
+- **Fallziele** bleiben unten, bis die Regeln `resetDrops(group)` aufrufen; die Physik stellt
+  nie von selbst auf. Das letzte einer Gruppe meldet `bank`.
+- **Winkel:** 0 zeigt nach rechts und wächst im Uhrzeigersinn (90 unten, 180 links, 270 oben).
+  Ein Bogen läuft von `from` im Uhrzeigersinn bis `to`; der obere Halbkreis ist 180 bis 360.
+  Flipper: `rest` Grad unter der Waagerechten, `swing` Ausschlag nach oben, für `right`
+  gespiegelt; beide je Flipper änderbar.
+- **Stoßen** hat eine Richtung: `nudge` ist -1 (links), 0 oder 1 (rechts). Es zählt der
+  Wechsel, Dauerdrücken ist ein Stoß. Folgen zwei Stöße in weniger als `nudgeCalm` Sekunden
+  aufeinander, gibt es eine Verwarnung, nach `tiltWarnings` Verwarnungen Tilt. Die
+  Oberfläche teilt die Stoßtaste in eine linke und eine rechte Hälfte.
+- **Festhängen:** Wer `stuckTime` Sekunden kaum vom Fleck kommt, wird angestoßen, immer
+  kräftiger; nach vier Versuchen liegt die Kugel wieder am Abschuss. Eine Kugel auf einem
+  gehobenen Flipper, oder an eine solche gelehnt, hängt nicht fest.
+
+**Für Paket 3**
+- `checkTable(table)` nennt Fehler eines Tisches; `new Machine()` wirft bei Fehlern.
+- Nach `tilt` selbst merken, dass getiltet ist: Mit dem Verlust der letzten Kugel hebt die
+  Physik die Sperre auf. `left` im Ereignis `drain` zählt Kugeln in Fanglöchern mit (`held`).
+- Kugelretter und Multiball: `addBall({ auto: true })`. Höchstens `maxBallsInPlay` Kugeln.
+- Eine zu schwach geschossene Kugel rollt zurück an den Abschuss; dann kommt `launched` noch
+  einmal. Der Retter beginnt deshalb wie geplant erst mit dem ersten Treffer.
+- Klappe und Rollbahn melden auch `hit`; am Ende der Abschussbahn darf das nicht als erster
+  Treffer zählen.
+- Bumper, Schleudern und Fanglöcher streuen leicht (4 Grad, 8 % Tempo). Ohne das lief die
+  Kugel auf dem Prüftisch in simulierten Spielen endlos dieselbe Runde. Den echten Tisch mit
+  vielen Startwerten auf solche Runden prüfen.
+- Gemessen auf Stufe „Normal“ (Prüftisch nur mit Wänden und Flippern): Aus dem gefangenen
+  Zustand, Flipper lösen und wieder drücken, schießt der linke Flipper je nach Zeitpunkt etwa
+  45 bis 85 Grad über der Waagerechten nach rechts, die besten Schüsse bis an den oberen Rand. Eine Rampe,
+  die 37 cm hoch führt, braucht an der Auffahrt gut 110 cm/s. Der Abschuss kommt ab
+  etwa 30 % Kraft aus der Bahn.
+
+**Für Paket 4 und 5**
+- Kurze Berührungen zwischen zwei Bildern muss die Eingabe mindestens ein Bild lang melden.
+- `plunger` als Zahl 0 bis 1 (gezogener Weg), beim Loslassen 0. `charge` zeigt die Kraft.
+- `machine.balls` mit `layer: 1` über die Rampe zeichnen, sonst darunter.
 
 ## Ablauf eines Spiels
 - `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.

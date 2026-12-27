@@ -21,28 +21,37 @@ export const PHYSICS = freeze({
   flipper: { length: 8.2, radius: 1, rest: 28, swing: 56, upSpeed: 1100, downSpeed: 600 },  // Grad, Grad/s
   plunger: { minSpeed: 90, maxSpeed: 300, chargeTime: 1.1 },
   bumperKick: 150, slingKick: 130,
+  slingTrigger: 25,          // ab diesem Aufprall löst eine Schleuder aus
+  targetTrigger: 12,         // ab diesem Aufprall zählt ein Ziel oder fällt ein Fallziel
+  hole: { radius: 1.6, maxSpeed: 220, hold: 1 },   // schnellere Kugeln springen über das Loch
   nudge: 28,                 // Tempo, das ein Stoß gegen den Automaten gibt
+  nudgeCalm: 1.2,            // ein Stoß, der früher auf den letzten folgt, gibt eine Verwarnung
+  stuckTime: 4,              // so lange liegt eine Kugel still, bis sie angestoßen wird
 });
 
 /**
  * Bauteile eines Tisches (tables.js). Gemeinsam: id (eindeutig), type, group?
  * (für Aufgaben), layer? (0 Spielfeld, 1 Rampe). points = [x, y][], pos = [x, y].
  * score: Grundpunkte je Treffer.
+ * Winkel: 0 zeigt nach rechts, größer werdend im Uhrzeigersinn (90 = nach unten,
+ * 270 = nach oben). Ein Bogen läuft im Uhrzeigersinn von `from` bis `to`, to > from.
+ * Flipper: rest = Grad unter der Waagerechten in Ruhe, swing = Ausschlag nach oben.
+ * dir = Richtung, in der die Kugel durch Klappe oder Rampenlinie rollt.
  */
 export const PARTS = freeze({
   wall:    { name: 'Bande', fields: 'points, bounce?: wall|rubber|metal', score: 0 },
   arc:     { name: 'Bogen', fields: 'pos, radius, from, to, bounce?', score: 0 },
-  flipper: { name: 'Flipper', fields: 'pos, side: left|right, length?', score: 0 },
+  flipper: { name: 'Flipper', fields: 'pos, side: left|right, length?, rest?, swing?', score: 0 },
   plunger: { name: 'Abschuss', fields: 'pos', score: 0 },
   bumper:  { name: 'Bumper', fields: 'pos, radius', score: 100 },
   sling:   { name: 'Schleuder', fields: 'points', score: 10 },
   target:  { name: 'Ziel', fields: 'points', score: 500 },
-  drop:    { name: 'Fallziel', fields: 'points', score: 500 },       // group fertig: stellt sich auf
+  drop:    { name: 'Fallziel', fields: 'points', score: 500 },       // bleibt unten, bis die Regeln es aufstellen
   lane:    { name: 'Rollbahn', fields: 'points', score: 250 },
   spinner: { name: 'Drehtor', fields: 'points', score: 50 },         // je Umdrehung
   gate:    { name: 'Klappe', fields: 'points, dir: [x, y]', score: 0 },   // nur in Richtung dir offen
   hole:    { name: 'Fangloch', fields: 'pos, eject: [vx, vy], hold?', score: 1000 },
-  ramp:    { name: 'Rampe', fields: 'points, from, to: layer', score: 2000 },  // Übergang zwischen Ebenen
+  ramp:    { name: 'Rampe', fields: 'points, dir: [x, y], from, to: layer', score: 2000 },  // zählt beim Verlassen (1 nach 0)
 });
 
 /** Schwierigkeit: gilt für ein ganzes Spiel, eigene Bestenliste je Stufe. */
