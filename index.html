@@ -7,7 +7,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spielesammlung</title>
-  <meta name="description" content="Drei Spiele für das Handy: Nodeflow, Colonia Aurelia und Super Dieter.">
+  <meta name="description" content="Vier Spiele für das Handy: Nodeflow, Colonia Aurelia, Super Dieter und Flipper.">
   <meta name="theme-color" content="#23262e">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -60,12 +60,14 @@
     .nodeflow { --tone: #0d1a30; --ink: #d9f8ff; }
     .aurelia { --tone: #7a2e22; --ink: #fbeed3; }
     .dieter { --tone: #ffd23f; --ink: #1d2b3a; }
+    .flipper { --tone: #35104f; --ink: #ffe9f6; }
+    .flipper img { object-position: 50% 90%; }
     .dieter img { image-rendering: pixelated; }
     @media (orientation: landscape), (min-width: 760px) {
       body { max-width: 1160px; }
       ul { flex-direction: row; align-items: stretch; }
       li { min-height: 200px; max-height: 420px; }
-      .game-text { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; min-height: 96px; }
+      .game-text { padding-inline: 12px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; min-height: 96px; }
     }
   </style>
 </head>
@@ -83,6 +85,10 @@
     <li><a class="game dieter" href="./super-dieter/" data-save="super-dieter-save">
       <img src="./covers/super-dieter.png?v=1" width="1200" height="675" alt="">
       <div class="game-text"><div><h2>Super Dieter</h2><p>Hüpfspiel mit 12 Leveln</p></div><span class="go">Spielen</span></div>
+    </a></li>
+    <li><a class="game flipper" href="./flipper/" data-save="flipper-save">
+      <img src="./covers/flipper.jpg?v=1" width="960" height="540" alt="">
+      <div class="game-text"><div><h2>Flipper</h2><p>Neon-Automat für 1 bis 4 Spieler</p></div><span class="go">Spielen</span></div>
     </a></li>
   </ul>
   <script>

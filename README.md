@@ -1,6 +1,6 @@
 # Spielesammlung
 
-Drei Browserspiele für das Handy mit gemeinsamem Startmenü. Reines HTML, CSS und
+Vier Browserspiele für das Handy mit gemeinsamem Startmenü. Reines HTML, CSS und
 JavaScript ohne Build-Schritt, veröffentlicht über GitHub Pages.
 
 | Ordner | Spiel | Spielstand (`localStorage`) |
@@ -8,6 +8,7 @@ JavaScript ohne Build-Schritt, veröffentlicht über GitHub Pages.
 | `nodeflow/` | Nodeflow mit Casino | `nodeflow-infinite-save`, `-backup` |
 | `colonia-aurelia/` | Colonia Aurelia, übernommen aus `ceasar-3` (ca7dec9) | `colonia-aurelia-save`, `-backup` |
 | `super-dieter/` | Super Dieter, übernommen aus `super-dieter` (9a96901) | `super-dieter-save`, `-backup` |
+| `flipper/` | Flipper mit dem Tisch „Mitternachtskirmes“ | `flipper-save`, `-backup` |
 
 `index.html` ist das Startmenü, die Bilder dazu liegen in `covers/`.
 

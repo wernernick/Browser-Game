@@ -1,7 +1,7 @@
 {
   "name": "Spielesammlung",
   "short_name": "Spiele",
-  "description": "Drei Spiele für das Handy.",
+  "description": "Vier Spiele für das Handy.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

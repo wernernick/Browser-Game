@@ -167,6 +167,17 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
   und darf keinen Flipper auslösen, ebenso die Pause-Taste.
 - `typeName`, `eraseName`, `enteredName` gelten auch für die Tastatur.
 
+## Festgelegt in Paket 5 (`js/input.js`, `js/ui.js`, `js/main.js`)
+- **Ablauf** steht allein in `main.js`; ein neuer Knopf braucht `data-action` in `index.html`
+  und eine gleichnamige Aktion dort. „Zurück“ führt nach `home` (Titel, Pause oder Endstand).
+- **Flipper** bewegen sich sofort beim Aufsetzen. Nur wenn allein die Kugel am Abschuss liegt,
+  erst beim Loslassen: So verschiebt ein Zug nach unten die Lichter nicht.
+- **Speichern:** beim Abschuss, nach jeder Kugel (vor der Abrechnung, die letzte gleich mit
+  Bestenliste) und nach jeder Einstellung. Beim Verlassen ist deshalb nichts mehr zu tun.
+- **Pause** kommt auch, wenn das Fenster den Fokus verliert. Danach steht das Spiel noch
+  1,5 Sekunden still, damit die Daumen wieder liegen.
+- **Namen:** Der zuletzt benutzte wird nur im Einzelspiel vorgeschlagen und gemerkt.
+
 ## Ablauf eines Spiels
 - `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.
   Nach `extra` und `next` liegt die nächste Kugel bereit, nach `over` folgt `finishRun`, dann
