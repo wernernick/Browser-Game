@@ -1,0 +1,30 @@
+{
+  "name": "Flipper",
+  "short_name": "Flipper",
+  "description": "Flipperautomat im Arcade-Look für das Handy.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "../",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "any",
+  "background_color": "#12082b",
+  "theme_color": "#12082b",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%2312082b'/%3E%3Ccircle%20cx='256'%20cy='186'%20r='62'%20fill='%23dfe8ff'/%3E%3Ccircle%20cx='236'%20cy='164'%20r='18'%20fill='%23fff'/%3E%3Cg%20fill='none'%20stroke-width='40'%20stroke-linecap='round'%3E%3Cpath%20d='M120%20316L222%20372'%20stroke='%23ff3d9a'/%3E%3Cpath%20d='M392%20316L290%20372'%20stroke='%232de2ff'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20512%20512'%3E%3Crect%20width='512'%20height='512'%20fill='%2312082b'/%3E%3Ccircle%20cx='256'%20cy='186'%20r='62'%20fill='%23dfe8ff'/%3E%3Ccircle%20cx='236'%20cy='164'%20r='18'%20fill='%23fff'/%3E%3Cg%20fill='none'%20stroke-width='40'%20stroke-linecap='round'%3E%3Cpath%20d='M120%20316L222%20372'%20stroke='%23ff3d9a'/%3E%3Cpath%20d='M392%20316L290%20372'%20stroke='%232de2ff'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

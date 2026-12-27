@@ -1,0 +1,100 @@
+# Flipper – Bauplan
+
+Ein vollständiger Flipperautomat im Arcade-Look, zuerst für das Handy. Tisch, Figuren,
+Grafik, Klänge und Musik sind selbst erfunden. Kein bestehender Automat, keine Marke,
+kein Film und keine bekannte Melodie dient als Vorlage. Texte auf Deutsch.
+
+Teil der Spielesammlung: Ordner `flipper/`, Regeln im `README.md` ganz oben (eigener
+Speicher-Schlüssel, kein `"id"` im Manifest, Rückweg „Alle Spiele“ auf `../`).
+
+## Der erste Tisch: „Mitternachtskirmes“
+Um Mitternacht erwacht ein verlassener Rummelplatz. Die Kugel schaltet Bude für Bude das
+Licht wieder ein: Geisterbahn, Riesenrad, Schießbude, Autoscooter, Losbude. Sind alle
+fünf Aufgaben geschafft, beginnt das Finale im Lichtermeer.
+
+**Was „Vollversion“ hier heißt:** zwei Flipper unten und ein dritter weiter oben,
+Abschuss mit einstellbarer Kraft, Bumper, Schleudern, Fallziele, Drehtor, zwei Rampen,
+Fanglöcher, Kugelretter, fünf Aufgaben, Multiball mit Jackpot, Kombos, Bonus mit
+Multiplikator, Zusatzkugeln, Stoßen mit Tilt, Finale, Bestenlisten, Erfolge und
+Wechselspiel für ein bis vier Personen an einem Gerät. Ein zweiter Tisch ist als Daten
+vorgesehen und kommt erst, wenn der erste sich gut spielt.
+
+## Aussehen: Arcade
+- Spielhalle der Achtziger: fast schwarzes Violett, Neonlinien in Pink, Cyan und Gelb,
+  Chromkugel, blinkende Lampen, Rasterzeilen nur dezent. Der Weg der Kugel bleibt immer
+  gut sichtbar: Leuchten gehört an Bauteile, nicht über die Kugel.
+- Oben eine Punktanzeige aus einzelnen Leuchtpunkten mit kleinen eigenen Animationen
+  (Jackpot, Multiball, Aufgabe geschafft).
+- Hochformat zeigt den ganzen Tisch ohne Scrollen. Im Querformat folgt das Bild der Kugel
+  weich, Anzeige und Aufgaben stehen daneben.
+- Blitze höchstens dreimal je Sekunde; `settings.effects` schaltet Blitze und Wackeln ab.
+
+## Pakete (jedes geht durch Thread Q, danach auf `main`)
+Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
+
+1. **Daten und Spielstand:** `manifest.json`, `js/config.js` (Maße, Physik, Bauteile,
+   Schwierigkeit), `js/state.js` (Bestenlisten, Erfolge, offenes Spiel zwischen den Kugeln).
+2. **Physik:** `js/engine.js`, rein rechnend, ohne DOM. Bekommt Tisch und Schwierigkeit;
+   Eingabe `{ left, right, plunger, nudge }`. Feste Rechenschritte, Kugel gegen alle
+   Bauteile aus `PARTS`, schwingende Flipper mit echtem Schwung (fangen, zielen,
+   weiterreichen möglich), mehrere Kugeln auch gegeneinander, zwei Ebenen. Meldet Treffer
+   als Ereignisse mit Bauteil-id. Kugeln verlassen nie das Feld; eine festhängende Kugel
+   wird nach einigen Sekunden angestoßen. Gleiche Eingaben ergeben denselben Verlauf.
+   Dazu ein schlichter Prüftisch nur für Tests. Liefert auch Tilt und Kugelverlust.
+3. **Tisch und Regeln:** `js/tables.js` (`TABLES`, je Tisch `{ id, rev, name, parts,
+   missions }`; bei Änderungen `rev` erhöhen) und `js/rules.js` (Punkte, Aufgaben,
+   Multiball, Jackpot, Kombos, Bonus, Kugelretter, Zusatzkugeln, Finale, Erfolge). Regeln
+   lesen Ereignisse der Physik und melden eigene für Anzeige und Ton. Dauerhafter
+   Fortschritt steckt nur in Zählern (`progress` in state.js). Mit simulierten Spielen
+   belegen: jede Rampe und jedes Ziel ist vom Flipper aus erreichbar, keine Stelle hält die
+   Kugel fest, kein Dauerpunkte-Trick, eine Kugel dauert im Mittel 40 bis 90 Sekunden auf
+   „Normal“ bei mittelmäßigem Spiel.
+4. **Grafik, Oberfläche, Ton:** `index.html`, `style.css`, `js/render.js` (ruhende
+   Teile vorgezeichnet, je Bild nur Bewegtes), `js/display.js` (Punktanzeige), `js/icons.js`,
+   `js/sound.js` (Klänge und Musik selbst erzeugt, WebAudio, erst nach der ersten
+   Berührung). Titelbild, Spielerzahl, Anleitung mit Tischplan, Pause, Kugel-Abrechnung,
+   Namenseingabe, Bestenlisten, Erfolge, Einstellungen.
+5. **Zusammenbau und Steuerung:** `js/input.js`, `js/ui.js`, `js/main.js`. Linke und rechte
+   Bildschirmhälfte sind die Flipper, sofort beim Aufsetzen und mit beiden Daumen
+   gleichzeitig; Abschuss durch Ziehen nach unten; Stoßen über eine eigene Taste; dazu
+   Tastatur. Pause beim Verlassen, Weiterspielen ab der letzten Kugel, Import-Map mit
+   `?v=1`. Zuletzt der Eintrag im Startmenü: Karte in `index.html`, Bild in `covers/`, Zeile
+   in `README.md`.
+
+## Vereinbarte Formate
+- **Ereignisse der Physik (Paket 2):** `{ type, id?, group?, ball, x, y, speed }` mit `type`
+  aus `hit` (Bumper, Schleuder, Ziel, Fallziel, Rollbahn, Klappe), `spin`, `ramp` (ganz
+  durchfahren), `caught`, `ejected`, `launched`, `flip`, `nudge`, `warning`, `tilt`, `drain`
+  (eine Kugel weg, `left` = noch im Spiel), `unstuck`. Befehle der Regeln an die Physik:
+  Kugel nachlegen, Fangloch festhalten oder freigeben, Fallziele aufstellen.
+- **Aufgabe (Paket 3):** `{ id, name, text, start: { group, hits }, goal: { group, hits },
+  time?, score }`; `time` in Sekunden, abgelaufen heißt: Aufgabe wieder offen.
+- **Ereignisse der Regeln (Paket 3):** `{ type, text?, points?, id? }` mit `type` aus `score`,
+  `missionStart`, `missionDone`, `missionFailed`, `multiball`, `jackpot`, `combo`, `ballSaved`,
+  `extraBall`, `bonus`, `finale`, `finaleWon`, `trophy`, `ballOver`.
+
+## Ablauf eines Spiels
+- `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.
+  Nach `extra` und `next` liegt die nächste Kugel bereit, nach `over` folgt `finishRun`, dann
+  erst die Namenseingabe. Nach jedem dieser Schritte speichern.
+- Eine Kugel endet, wenn keine mehr im Spiel ist und der Kugelretter nicht greift. Der
+  Retter gilt je Kugel einmal, ab dem ersten Treffer `saveTime` Sekunden lang.
+- **Tilt:** Flipper aus, keine Punkte mehr, der Bonus dieser Kugel verfällt, kein Retter.
+  Punkte von vorher bleiben.
+- Bonus und Multiplikator beginnen mit jeder Kugel neu, der Aufgabenfortschritt bleibt je
+  Spieler das ganze Spiel. Eine laufende Aufgabe und ein Multiball enden mit der Kugel.
+- Pause friert alles ein. Wird die Seite mitten in einer Kugel geschlossen, verfallen die
+  Punkte dieser Kugel. Beim Weiterspielen `resumeBall` aufrufen: einmal je Spiel wird sie
+  wiederholt, danach zählt sie als verloren. Das sagt die Oberfläche in einem Satz.
+- Passt `runFor` nicht zum Tisch (neue Fassung), das offene Spiel mit Hinweis verwerfen.
+
+## Prüfpunkte für Thread Q
+- Läuft ohne Build-Step; alle Importe relativ mit `.js`.
+- Nur eigene Grafiken, Klänge und Namen; nichts erinnert an einen bekannten Automaten.
+- Die Kugel geht bei Höchsttempo und bei schwingenden Flippern durch nichts hindurch;
+  große Zeitsprünge, vier Kugeln und Dauerdrücken ergeben keine Fehler.
+- Flipper reagieren im nächsten Bild nach der Berührung; 60 Bilder je Sekunde mit vier Kugeln.
+- Brauchbar von 360 × 640 bis 932 × 430 px, übrige Touch-Ziele mindestens 44 × 44 px, kein
+  ungewolltes Zoomen, Scrollen oder Markieren.
+- Kein Ton vor der ersten Berührung und keiner bei Stummschaltung.
+- Leerer oder kaputter Spielstand wird abgefangen; die anderen Spiele bleiben unberührt.
