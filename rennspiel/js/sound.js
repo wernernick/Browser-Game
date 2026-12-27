@@ -158,7 +158,7 @@ export function createSound() {
     out.ratio.value = 5;
     out.connect(context.destination);
     effects = volume(enabled.sound ? VOLUME : 0);
-    tune = volume(MUSIC);
+    tune = volume(enabled.music ? MUSIC : 0);
     effects.connect(out);
     tune.connect(out);
     // Echo für Melodie und Lauf
@@ -478,6 +478,7 @@ export function createSound() {
     set({ sound = enabled.sound, music = enabled.music }) {
       Object.assign(enabled, { sound, music });
       if (effects) effects.gain.value = sound ? VOLUME : 0;
+      if (tune) tune.gain.value = music ? MUSIC : 0;
       if (!sound) park();
       refresh();
     },

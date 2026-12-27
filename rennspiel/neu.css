@@ -238,6 +238,9 @@ tr.is-me td { background: #ff9d2e33; }
   [data-screen="pause"] .panel { width: min(100%, 560px); grid-template-columns: 1fr 1fr; }
   [data-screen="pause"] h2, [data-screen="pause"] p { grid-column: 1 / -1; }
 }
+@media (orientation: landscape) and (max-width: 700px) {
+  .entry { font-size: 13px; padding: 5px 3px; }
+}
 @media (orientation: landscape) and (max-width: 640px) {
   .menu { width: 50%; gap: 7px; }
   .entry { font-size: 12.5px; padding: 5px 2px; }

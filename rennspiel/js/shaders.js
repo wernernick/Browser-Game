@@ -280,7 +280,7 @@ vec3 around(vec3 r, float lod) {
   float tall = .06 + .62 * smoothstep(.3, .75, texture(uNoise, vec2(place, .37)).b);
   float wall = smoothstep(tall + .05, tall - .05, r.y) * smoothstep(-.1, 0., r.y);
   vec3 street = mix(vec3(.10, .085, .07), vec3(.34, .22, .13), texture(uNoise, vec2(place * 4., r.y * .8)).r);
-  if (uLamps > 0.) street = street * uStreet + vec3(1.1, .7, .3) * uLamps * .5 * step(.62, texture(uNoise, vec2(place * 9., floor(r.y * 14.) * .13)).g);
+  if (uLamps > 0.) street = street * uStreet + vec3(1.1, .7, .3) * uLamps * .16 * smoothstep(.4, .9, texture(uNoise, vec2(place * 5., r.y * .9)).g);
   c = mix(c, street, wall * .82);
   return mix(c, vec3(.075, .068, .062) * uStreet + sky(vec3(r.x, .08, r.z), 5.) * .12, smoothstep(.0, -.12, r.y));
 }

@@ -34,6 +34,7 @@ export const LEVELS = [
 const PAINT = [0.012, 0.115, 0.15];
 const SODIUM = [1.6, 0.98, 0.44];
 const NEAR = 40;                   // Meter, bis zu denen Gegner das mittlere Netz bekommen
+const VEIL = 0.16;                 // Deckkraft eines Gegners, der zwischen Kamera und Auto steckt
 const DARK_CARS = 8;               // so viele Autos verdunkeln die Straße unter sich
 const MAX_BEAMS = 4;
 const SHADOW_SIZE = 62;            // halbe Breite des Schattenbereichs in Metern
@@ -50,6 +51,12 @@ function multiply(a, b) {
     for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
   }
   return out;
+}
+
+/** Weicher Übergang von 0 bei a nach 1 bei b, auch mit a > b. */
+function smooth(a, b, v) {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
 function perspective(fov, aspect, near, far) {
@@ -459,6 +466,31 @@ export function createRenderer(canvas, world = null) {
       .map(({ shown, far }, i) => ({ shown, detail: far < NEAR && i < level.near ? 1 : 2 }));
   }
 
+  /** 1 = normal, bis VEIL durchscheinend: Gegner zwischen Kamera und eigenem Auto verdecken sonst alles. */
+  function veilOf(rival, car, eye) {
+    const [ex, ez] = [eye[0] - car.x, eye[2] - car.z];
+    const length = Math.hypot(ex, ez) || 1;
+    const [dx, dz] = [rival.x - car.x, rival.z - car.z];
+    const back = (dx * ex + dz * ez) / length;
+    const side = Math.abs(dx * ez - dz * ex) / length;
+    return 1 - (1 - VEIL) * smooth(2.2, 3.6, back) * smooth(2.7, 1.8, side);
+  }
+
+  /** Blendet ein Auto über das fertige Bild; erst nur die Tiefe, damit sein Inneres verborgen bleibt. */
+  function drawVeiled({ shown, detail, veil }, values) {
+    const uniforms = use(programs.car, values);
+    gl.colorMask(false, false, false, false);
+    drawCar(uniforms, shown, detail);
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND);
+    gl.blendColor(0, 0, 0, veil);
+    gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthFunc(gl.LEQUAL);
+    drawCar(uniforms, shown, detail, true);
+    gl.depthFunc(gl.LESS);
+    gl.disable(gl.BLEND);
+  }
+
   function draw({ car: single, cars = [single], camera, puffs: list = [], ghost = null, time = 0 }) {
     if (gl.isContextLost() || !targets || !scenery) return;
     const [car] = cars;
@@ -545,7 +577,8 @@ export function createRenderer(canvas, world = null) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const inScene = use(programs.car, main);
     drawCar(inScene, own, 0, true);
-    for (const { shown, detail } of chooseDetail(others, camera.eye, planes)) drawCar(inScene, shown, detail, true);
+    const rivals = chooseDetail(others, camera.eye, planes).map((r) => ({ ...r, veil: veilOf(r.shown.car, car, camera.eye) }));
+    for (const { shown, detail, veil } of rivals) if (veil > 0.99) drawCar(inScene, shown, detail, true);
     use(programs.world, main);
     drawMeshes(solid, planes, true);
     const under = new Float32Array(DARK_CARS * 4);
@@ -562,6 +595,7 @@ export function createRenderer(canvas, world = null) {
     gl.depthFunc(gl.LESS);
     if (ghost) drawGhost(pose(ghost), view, camera.eye);
     drawPuffs(list, view, look);
+    for (const rival of rivals) if (rival.veil <= 0.99) drawVeiled(rival, main);
     if (weather.rain > 0) drawRain(view, camera.eye, car, time);
 
     // 4. Kanten glätten, Leuchten
