@@ -62,7 +62,7 @@ export const DIFFICULTIES = freeze({
 });
 
 export const RULES = freeze({
-  maxPlayers: 4,
+  maxPlayers: 1,             // der Spielstand kann mehr, die Oberfläche nicht
   maxExtraBalls: 3,          // so viele kann man auf Vorrat haben
   extraBallsPerGame: 3,      // so viele kann man je Spiel verdienen, danach gibt es Punkte
   freeRetries: 1,            // so oft je Spiel wird eine abgebrochene Kugel wiederholt

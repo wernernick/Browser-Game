@@ -199,10 +199,9 @@ export function finishRun(state, now = Date.now()) {
   if (!has(state.tables, run.tableId)) state.tables[run.tableId] = emptyTable();
   const table = state.tables[run.tableId];
   const list = table.scores[run.difficulty];
-  const solo = run.players.length === 1;
   const results = run.players.map(({ score }, i) => {
     const id = state.nextScoreId++;
-    if (score > 0) list.push({ id, name: solo ? state.name : `SPIEL. ${i + 1}`, score, at: now });
+    if (score > 0) list.push({ id, name: state.name, score, at: now });
     return { player: i, score, id };
   });
   list.sort(byScore);

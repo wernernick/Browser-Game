@@ -15,7 +15,7 @@ import { createSound, songFor } from './sound.js';
 import { createInput } from './input.js';
 import { createUI } from './ui.js';
 import {
-  layout, fillTitle, fillPlayers, fillScores, fillTrophies, fillSettings, fillHelp, fillPause,
+  layout, fillTitle, fillNew, fillScores, fillTrophies, fillSettings, fillHelp, fillPause,
   fillBonus, countBonus, finishBonus, fillName, typeName, eraseName, enteredName, fillOver, fillSide,
   bestScore, showNotice,
 } from './screens.js';
@@ -51,9 +51,7 @@ let screen = 'title';            // null = es wird gespielt
 let home = 'title';              // dorthin führt „Zurück“
 let after = null;                // nach dem Verlust der Kugel: { wait, show() }
 let hold = 0;                    // Sekunden bis zum Weiterspielen nach der Pause
-let results = null;              // Endstand aus finishRun() und dazu …
-let names = [];
-let entries = [];                // … Plätze, für die noch ein Name fehlt
+let result = null;               // Endstand aus finishRun()
 let last = null;
 let stale = false;               // ein anderer Tab hat inzwischen gespeichert
 let saveFailed = false;
@@ -85,7 +83,7 @@ function open(name) {
 
 function openHome() {
   if (home === 'title') fillTitle(state, table);
-  if (home === 'pause') fillPause(state, rules.score);
+  if (home === 'pause') fillPause(run, rules.score);
   open(home);
 }
 
@@ -116,36 +114,34 @@ function newBall() {
   hold = 0;
   view.reset();
   display.clear();
-  if (run.players.length > 1) display.say(`Spieler ${run.current + 1}`);
   open(null);
 }
 
-function startGame(playerCount) {
+function startGame() {
   machine = null;
-  startRun(state, table, playerCount);
+  startRun(state, table);
   persist();
   newBall();
 }
 
-/** Alle Kugeln sind gespielt: Punkte eintragen und speichern, dann nach Namen fragen. */
+/** Alle Kugeln sind gespielt: Punkte eintragen und gleich speichern. */
 function finishGame() {
-  const solo = state.run.players.length === 1;
-  results = finishRun(state);
-  names = results.map(() => undefined);
-  if (solo && state.name !== NO_NAME) names[0] = state.name;
-  entries = results.filter((result) => result.rank !== null);
+  [result] = finishRun(state);
   persist();
 }
 
-function askNames() {
-  if (entries.length === 0) {
-    home = 'over';
-    fillOver(results, names);
-    open('over');
+function showOver() {
+  home = 'over';
+  fillOver(result, state.name);
+  open('over');
+}
+
+function showResult() {
+  if (result.rank === null) {
+    showOver();
     return;
   }
-  const solo = results.length === 1;
-  fillName(entries[0], solo && state.name !== NO_NAME ? state.name : '');
+  fillName(result, state.name === NO_NAME ? '' : state.name);
   open('name');
 }
 
@@ -181,11 +177,15 @@ function resume() {
 
 const actions = {
   play() {
-    fillPlayers(state);
-    open('players');
+    if (!state.run) {
+      startGame();
+      return;
+    }
+    fillNew(state);
+    open('new');
   },
-  start: ({ id }) => startGame(Number(id)),
-  again: () => startGame(results.length),
+  start: startGame,
+  again: startGame,
   'resume-run': () => {
     if (!runFor(state, table)) {
       openTitle();
@@ -194,7 +194,7 @@ const actions = {
     const outcome = resumeBall(state);
     if (outcome === 'over') {
       finishGame();
-      askNames();
+      showResult();
       return;
     }
     persist();
@@ -223,7 +223,7 @@ const actions = {
     applySettings();
     sound.unlock();              // war beides aus, gibt es noch keinen Ton
     persist();
-    if (screen === 'players') fillPlayers(state);
+    if (screen === 'new') fillNew(state);
     else fillSettings(state);
   },
   back: openHome,
@@ -236,23 +236,15 @@ const actions = {
     if (state.run) newBall();
     else {
       sound.play('over');
-      askNames();
+      showResult();
     }
   },
   letter: ({ id }) => typeName(id),
   erase: eraseName,
   'name-done': () => {
-    const { player, scoreId } = entries.shift();
-    const name = enteredName();
-    const usual = state.name;
-    // Wer zu mehreren nichts eintippt, bleibt „SPIEL. 2“; der übliche Name gehört zum Einzelspiel.
-    if (results.length === 1 || name !== NO_NAME) {
-      renameScore(state, scoreId, name);
-      names[player] = name;
-    }
-    if (results.length > 1) state.name = usual;
+    renameScore(state, result.scoreId, enteredName());
     persist();
-    askNames();
+    showOver();
   },
 };
 const silent = new Set(['restart', 'bonus-next']);     // klingen anders oder rufen weiter
@@ -266,7 +258,7 @@ const ui = createUI(tapped, {
   escape() {
     if (playing()) pause();
     else if (screen === 'pause') resume();
-    else if (['players', 'scores', 'trophies', 'settings', 'help'].includes(screen)) openHome();
+    else if (['new', 'scores', 'trophies', 'settings', 'help'].includes(screen)) openHome();
   },
   typed(key) {
     if (screen !== 'name') return false;
@@ -333,7 +325,7 @@ function frame(now) {
   if (rules) {
     view.draw(pace, machine, rules);
     display.draw(pace, { run, rules, machine });
-    fillSide(rules, run);
+    fillSide(rules);
     if (!frozen()) sound.music(songFor(rules));
   } else {
     view.draw(dt);

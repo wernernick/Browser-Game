@@ -3,7 +3,7 @@
 <!-- Bildschirme: [data-screen="…"], gezeigt von showScreen() in js/screens.js.
      Knöpfe tragen data-action, dazu data-id oder data-value (Wert als JSON):
        play, resume-run, scores, trophies, settings, help, back, pause, resume, restart, quit,
-       start (id = Zahl der Spieler), set (id = Einstellung, value), scores-of (value = Stufe),
+       start, set (id = Einstellung, value), scores-of (value = Stufe),
        bonus-next, letter (id = Zeichen), erase, name-done, again
      Stoßtaste: [data-nudge="-1|1"]. Flipper sind die linke und rechte Hälfte von #app. -->
 <head>
@@ -64,7 +64,6 @@
         <button type="button" data-nudge="-1" aria-label="Nach links stoßen"><i data-icon="push-left"></i></button>
         <button type="button" data-nudge="1" aria-label="Nach rechts stoßen"><i data-icon="push-right"></i></button>
       </div>
-      <ol id="standings" class="standings"></ol>
     </div>
     <button type="button" class="btn btn-icon" id="pause-button" data-action="pause" aria-label="Pause"><i data-icon="pause"></i></button>
 
@@ -91,17 +90,16 @@
       </div>
     </section>
 
-    <section class="screen" data-screen="players" hidden>
+    <section class="screen" data-screen="new" hidden>
       <div class="panel">
         <div class="head">
-          <h2>Wer spielt?</h2>
+          <h2>Neues Spiel?</h2>
           <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
         </div>
-        <div class="body players">
-          <p class="note" id="players-warning">Das offene Spiel wird dadurch beendet.</p>
-          <div class="counts" id="player-count"></div>
-          <p class="hint">Zu mehreren spielt ihr abwechselnd, jede Kugel reihum.</p>
-          <div class="setting" id="player-difficulty"></div>
+        <div class="body new-game">
+          <p class="note">Das offene Spiel wird dadurch beendet.</p>
+          <div class="setting" id="new-difficulty"></div>
+          <button type="button" class="btn btn-main" data-action="start">Neu anfangen</button>
         </div>
       </div>
     </section>
@@ -172,7 +170,7 @@
     <section class="screen screen-veil" data-screen="pause" hidden>
       <div class="panel panel-small">
         <h2>Pause</h2>
-        <ol class="standings" id="pause-standings"></ol>
+        <p class="note" id="pause-score"></p>
         <button type="button" class="btn btn-main" data-action="resume"><i data-icon="play"></i>Weiter</button>
         <div class="row">
           <button type="button" class="btn" data-action="settings"><i data-icon="gear"></i>Optionen</button>
@@ -194,7 +192,6 @@
           <strong id="bonus-points"></strong>
         </div>
         <p class="note" id="bonus-tilt">Zu kräftig gestoßen. Der Bonus dieser Kugel verfällt.</p>
-        <ol class="standings" id="bonus-standings"></ol>
         <button type="button" class="btn btn-main" data-action="bonus-next"><span id="bonus-next"></span></button>
       </div>
     </section>
@@ -202,7 +199,7 @@
     <section class="screen" data-screen="name" hidden>
       <div class="panel panel-name">
         <h2 id="name-rank"></h2>
-        <p class="note" id="name-player"></p>
+        <p class="note" id="name-points"></p>
         <div class="slots" id="name-slots" role="img"></div>
         <div class="letters" id="letters"></div>
         <button type="button" class="btn btn-main" data-action="name-done"><i data-icon="check"></i>Eintragen</button>
@@ -211,8 +208,9 @@
 
     <section class="screen" data-screen="over" hidden>
       <div class="panel panel-small">
-        <h2 id="over-title"></h2>
-        <ol class="standings standings-big" id="over-list"></ol>
+        <h2>Spiel vorbei</h2>
+        <div class="bonus-sum"><strong id="over-points"></strong></div>
+        <p class="note" id="over-rank"></p>
         <button type="button" class="btn btn-main" data-action="again"><i data-icon="restart"></i>Noch ein Spiel</button>
         <div class="row">
           <button type="button" class="btn" data-action="scores">Rangliste</button>

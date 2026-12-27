@@ -15,9 +15,9 @@ fünf Aufgaben geschafft, beginnt das Finale im Lichtermeer.
 **Was „Vollversion“ hier heißt:** zwei Flipper unten und ein dritter weiter oben,
 Abschuss mit einstellbarer Kraft, Bumper, Schleudern, Fallziele, Drehtor, zwei Rampen,
 Fanglöcher, Kugelretter, fünf Aufgaben, Multiball mit Jackpot, Kombos, Bonus mit
-Multiplikator, Zusatzkugeln, Stoßen mit Tilt, Finale, Bestenlisten, Erfolge und
-Wechselspiel für ein bis vier Personen an einem Gerät. Ein zweiter Tisch ist als Daten
-vorgesehen und kommt erst, wenn der erste sich gut spielt.
+Multiplikator, Zusatzkugeln, Stoßen mit Tilt, Finale, Bestenlisten und
+Erfolge, für eine Person. Ein zweiter Tisch ist als Daten vorgesehen und kommt erst, wenn
+der erste sich gut spielt.
 
 ## Aussehen: Arcade
 - Spielhalle der Achtziger: fast schwarzes Violett, Neonlinien in Pink, Cyan und Gelb,
@@ -52,7 +52,7 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
 4. **Grafik, Oberfläche, Ton:** `index.html`, `style.css`, `js/render.js` (ruhende
    Teile vorgezeichnet, je Bild nur Bewegtes), `js/display.js` (Punktanzeige), `js/icons.js`,
    `js/sound.js` (Klänge und Musik selbst erzeugt, WebAudio, erst nach der ersten
-   Berührung). Titelbild, Spielerzahl, Anleitung mit Tischplan, Pause, Kugel-Abrechnung,
+   Berührung). Titelbild, Anleitung mit Tischplan, Pause, Kugel-Abrechnung,
    Namenseingabe, Bestenlisten, Erfolge, Einstellungen.
 5. **Zusammenbau und Steuerung:** `js/input.js`, `js/ui.js`, `js/main.js`. Linke und rechte
    Bildschirmhälfte sind die Flipper, sofort beim Aufsetzen und mit beiden Daumen
@@ -121,13 +121,13 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
   Zeiten stehen in `SCORING` (config.js). `group` in Aufgaben meint eine Gruppe oder eine id.
 - **Losbude** (Loch in der Mitte): Alle drei Enten umwerfen öffnet sie, zwei gefangene Kugeln
   starten den Multiball. Gefangene Kugeln werden nur gezählt und bleiben nicht im Automaten
-  liegen, damit das Wechselspiel fair ist. Sonst gibt es ein Los mit Punkten.
+  liegen, damit jede Kugel gleich beginnt. Sonst gibt es ein Los mit Punkten.
 - **Multiball:** Jede Rampe einmal Jackpot, danach die Losbude Super-Jackpot, dann von vorn.
 - **Aufgaben:** immer eine zur Zeit; ist die Zeit um, zählt der Start von vorn. Sind alle fünf
   geschafft, startet die Losbude das Finale: drei Kugeln, sechs Buden, 75 Sekunden. Misslingt
   es, darf man es wieder starten; nach einem Sieg beginnen die Aufgaben neu.
 - **Zusatzkugeln:** nach zwei und fünf Aufgaben und nach dem Finale, höchstens
-  `extraBallsPerGame` je Spiel und Person, danach Punkte. Auf „Turnier“ immer Punkte.
+  `extraBallsPerGame` je Spiel, danach Punkte. Auf „Turnier“ immer Punkte.
 - Neue Ereignisse: `light` (etwas ist offen), `lock` (Kugel gefangen), `finaleFailed`.
 
 **Für Paket 4 und 5**
@@ -176,7 +176,8 @@ Bis zum Eintrag im Startmenü (Paket 5) ist das Spiel dort nicht sichtbar.
   Bestenliste) und nach jeder Einstellung. Beim Verlassen ist deshalb nichts mehr zu tun.
 - **Pause** kommt auch, wenn das Fenster den Fokus verliert. Danach steht das Spiel noch
   1,5 Sekunden still, damit die Daumen wieder liegen.
-- **Namen:** Der zuletzt benutzte wird nur im Einzelspiel vorgeschlagen und gemerkt.
+- **Eine Person:** Nick wollte kein Wechselspiel. Der Spielstand behält sein Format mit der
+  Liste `players`, `RULES.maxPlayers` ist 1.
 
 ## Ablauf eines Spiels
 - `startRun` → je Kugel `launchBall` beim Abschuss → Spiel → Bonus zählen → `saveBall`.

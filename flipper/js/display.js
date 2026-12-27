@@ -5,7 +5,7 @@
 //                                       Ein Punkt ist immer eine ganze Zahl Gerätepixel
 //   display.handle(events)              Ereignisse der Regeln (rules.js) und tilt, warning der
 //                                       Physik. Wichtiges verdrängt Unwichtiges
-//   display.say(text, { points })       eigene Meldung, z. B. 'SPIELER 2'
+//   display.say(text, { points })       eigene Meldung, z. B. 'NEUE KUGEL'
 //   display.draw(dt, { run, rules, machine })   je Bild; zeichnet nur, wenn sich etwas ändert
 //   display.draw(dt, { best })          ohne rules: Titelbild mit Höchststand
 //   display.clear()                     laufende Meldungen verwerfen (neue Kugel)
@@ -359,10 +359,7 @@ export function createDisplay(canvas) {
       const ball = `KUGEL ${Math.min(run.ball, balls)}/${balls}`;
       const extra = run.players[run.current].extraBalls + rules.earned;
       const right = rules.factor > 1 ? `BONUS ×${rules.factor}` : extra ? `+${extra} KUGEL${extra > 1 ? 'N' : ''}` : '';
-      if (run.players.length > 1) {
-        write(`SPIELER ${run.current + 1}`, 1, 22, CYAN);
-        write(ball, COLS - 1 - widthOf(ball), 22, AMBER);
-      } else if (right) {
+      if (right) {
         write(ball, 1, 22, AMBER);
         write(right, COLS - 1 - widthOf(right), 22, YELLOW);
       } else center(ball, 22, AMBER);

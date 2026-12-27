@@ -6,11 +6,11 @@
 //   layout(view, display)       Größe von Anzeige und Tisch, Platz der Stoßtaste. Nach
 //                               showScreen(), loadFont() und bei resize aufrufen
 //   fillTitle(state, table)     offenes Spiel oder neues
-//   fillPlayers(state)          Zahl der Spieler und Schwierigkeit
+//   fillNew(state)              Schwierigkeit vor dem Ersetzen eines offenen Spiels
 //   fillScores(state, table, difficulty)   Bestenliste einer Stufe
 //   fillTrophies(state), fillSettings(state)   nach jeder Änderung neu
 //   fillHelp(table)             Tischplan und Aufgaben; erst nach showScreen('help')
-//   fillPause(state, score)     score = Punkte der laufenden Kugel (rules.score)
+//   fillPause(run, score)       score = Punkte der laufenden Kugel (rules.score)
 //   fillBonus(bonus, run, outcome)   Abrechnung nach saveBall(): bonus = { base, factor,
 //                               points } aus dem Ereignis oder null bei Tilt, outcome =
 //                               Rückgabe von saveBall(), run = state.run danach
@@ -18,8 +18,8 @@
 //   finishBonus()               Zählen abkürzen; false, wenn es schon fertig war
 //   fillName(result, name)    Namenseingabe zu einem Eintrag aus finishRun()
 //   typeName(char), eraseName()      Tasten und Tastatur; enteredName() liest den Namen
-//   fillOver(results, names)    Endstand aller Spieler
-//   fillSide(rules, run)        Querformat: Aufgaben und Punktestände; je Bild erlaubt,
+//   fillOver(result, name)      Endstand
+//   fillSide(rules)             Querformat: Stand der Aufgaben; je Bild erlaubt,
 //                               ändert nur Neues. Ohne rules leer
 //   bestScore(state, table)     Höchststand der gewählten Stufe, für display.draw()
 //   showNotice(text)            kurze Meldung, verschwindet von selbst
@@ -49,7 +49,6 @@ const icon = (name) => {
 };
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const points = (n) => Math.round(n).toLocaleString('de-DE');
-const playerName = (i) => `Spieler ${i + 1}`;
 
 export function showScreen(name) {
   for (const el of document.querySelectorAll('[data-screen]')) el.hidden = el.dataset.screen !== name;
@@ -99,7 +98,7 @@ export function layout(view, display) {
   return size;
 }
 
-// --- Titel, Spielerzahl, Listen --------------------------------------------------------------
+// --- Titel, neues Spiel, Listen --------------------------------------------------------------
 
 export function fillTitle(state, table) {
   const run = runFor(state, table);
@@ -107,8 +106,7 @@ export function fillTitle(state, table) {
   $('play').classList.toggle('btn-main', !run);
   if (!run) return;
   const { balls } = DIFFICULTIES[run.difficulty];
-  setText($('resume-text'), `Kugel ${Math.min(run.ball, balls)} von ${balls}${run.players.length > 1
-    ? `, ${playerName(run.current)}` : `, ${points(run.players[0].score)} Punkte`}`);
+  setText($('resume-text'), `Kugel ${Math.min(run.ball, balls)} von ${balls}, ${points(run.players[0].score)} Punkte`);
 }
 
 function choice(action, options, chosen, title) {
@@ -129,16 +127,9 @@ function difficultyText(id) {
   return `${pace}, ${balls} Kugeln${extraBalls ? ' und Zusatzkugeln' : ', keine Zusatzkugeln'}.`;
 }
 
-export function fillPlayers(state) {
-  $('player-count').replaceChildren(...Array.from({ length: RULES.maxPlayers }, (_, i) => {
-    const button = make('button', { type: 'button', className: 'btn count', data: { action: 'start', id: String(i + 1) } },
-      make('b', {}, String(i + 1)), make('span', { className: 'heads' }, ...Array.from({ length: i + 1 }, () => icon('person'))));
-    button.setAttribute('aria-label', i ? `${i + 1} Spieler` : 'Ein Spieler');
-    return button;
-  }));
-  $('player-difficulty').replaceChildren(difficultyChoice('set', state.settings.difficulty),
-    make('p', { className: 'hint' }, difficultyText(state.settings.difficulty)));
-  $('players-warning').hidden = !state.run;
+export function fillNew(state) {
+  const { difficulty } = state.settings;
+  $('new-difficulty').replaceChildren(difficultyChoice('set', difficulty), make('p', { className: 'hint' }, difficultyText(difficulty)));
 }
 
 const dateOf = (at) => (at > 0 ? new Date(at).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
@@ -194,32 +185,21 @@ export function fillHelp(table) {
 
 // --- Im Spiel ---------------------------------------------------------------------------------------
 
-function standings(run, score) {
-  return run.players.map((player, i) => {
-    const row = make('li', { className: i === run.current ? 'is-current' : '' }, make('span', {}, playerName(i)),
-      make('span', { className: 'points' }, points(i === run.current && score !== undefined ? score : player.score)));
-    return row;
-  });
-}
-
-export function fillPause(state, score) {
-  const { run } = state;
-  $('pause-standings').replaceChildren(...(run ? standings(run, score) : []));
-  setText($('pause-note'), !run?.launched ? 'Beim Verlassen bleibt das Spiel gespeichert.'
+export function fillPause(run, score) {
+  setText($('pause-score'), `${points(score)} Punkte`);
+  setText($('pause-note'), !run.launched ? 'Beim Verlassen bleibt das Spiel gespeichert.'
     : run.retries < RULES.freeRetries ? 'Beim Verlassen wird diese Kugel später einmal wiederholt.'
       : 'Beim Verlassen zählt diese Kugel als verloren.');
 }
 
 let sideKey = '';
-export function fillSide(rules, run) {
-  const key = !rules || !run ? '' : JSON.stringify([rules.table.missions.map(({ id }) => rules.missionState(id)),
-    rules.mission && [rules.mission.hits, Math.ceil(rules.mission.left)], run.current, run.ball,
-    run.players.map((p) => p.score), run.players.length > 1 ? rules.score : 0]);
+export function fillSide(rules) {
+  const key = !rules ? '' : JSON.stringify([rules.table.missions.map(({ id }) => rules.missionState(id)),
+    rules.mission && [rules.mission.hits, Math.ceil(rules.mission.left)]]);
   if (key === sideKey) return;
   sideKey = key;
   if (!key) {
     $('missions').replaceChildren();
-    $('standings').replaceChildren();
     return;
   }
   $('missions').replaceChildren(...rules.table.missions.map(({ id, name, goal }) => {
@@ -230,7 +210,6 @@ export function fillSide(rules, run) {
     item.style.setProperty('--tone', tone);
     return item;
   }));
-  $('standings').replaceChildren(...(run.players.length > 1 ? standings(run, rules.score) : []));
 }
 
 let noticeTimer = 0;
@@ -255,11 +234,9 @@ export function fillBonus(bonus, run, outcome) {
   setText($('bonus-factor'), `×${bonus?.factor ?? 1}`);
   count = bonus ? { points: bonus.points, time: 0 } : null;
   setText($('bonus-points'), '0');
-  const many = run?.players.length > 1;
-  $('bonus-standings').replaceChildren(...(run && many ? standings(run) : []));
   const ball = run && outcome !== 'over' ? `Kugel ${run.ball}` : '';
   setText($('bonus-next'), outcome === 'over' ? 'Zum Endstand'
-    : outcome === 'extra' ? 'Zusatzkugel spielen' : many ? `${playerName(run.current)}, ${ball}` : `Weiter mit ${ball}`);
+    : outcome === 'extra' ? 'Zusatzkugel spielen' : `Weiter mit ${ball}`);
 }
 
 export function countBonus(dt) {
@@ -291,7 +268,7 @@ function drawName() {
 export function fillName(result, name) {
   entered = cleanName(name, '');
   setText($('name-rank'), result.rank === 1 ? 'Höchststand!' : `Platz ${result.rank}`);
-  setText($('name-player'), `${playerName(result.player)}: ${points(result.score)} Punkte`);
+  setText($('name-points'), `${points(result.score)} Punkte`);
   if (!$('letters').childElementCount) {
     $('letters').replaceChildren(...LETTERS.map((c) => make('button', { type: 'button', className: 'key', data: { action: 'letter', id: c } }, c)),
       make('button', { type: 'button', className: 'key key-wide', ariaLabel: 'Leerzeichen', data: { action: 'letter', id: ' ' } }, 'Leer'),
@@ -313,14 +290,9 @@ export function eraseName() {
 }
 export const enteredName = () => cleanName(entered);
 
-export function fillOver(results, names = []) {
-  const best = Math.max(...results.map((r) => r.score));
-  const many = results.length > 1;
-  const winners = results.filter((r) => r.score === best);
-  setText($('over-title'), !many ? 'Spiel vorbei' : winners.length > 1 ? 'Unentschieden!' : `${playerName(winners[0].player)} gewinnt!`);
-  $('over-list').replaceChildren(...results.map(({ player, score, rank }) => make('li', { className: many && score === best ? 'is-current' : '' },
-    make('span', {}, names[player] ?? playerName(player), make('small', {}, rank ? `Platz ${rank}` : 'nicht in der Liste')),
-    make('span', { className: 'points' }, points(score)))));
+export function fillOver({ score, rank }, name) {
+  setText($('over-points'), points(score));
+  setText($('over-rank'), rank ? `${name}, Platz ${rank}` : 'Nicht in der Rangliste');
 }
 
 export const bestScore = (state, table) => highscore(state, table.id, state.settings.difficulty);
