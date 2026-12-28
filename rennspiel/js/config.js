@@ -78,9 +78,62 @@ export const PAINTS = freeze({
   silber: { name: 'Silber', color: '#a9adb2' }, kohle: { name: 'Kohle', color: '#1d1f22' },
 });
 
+/**
+ * Optisches Tuning je Auto, ohne Einfluss aufs Fahren. Der erste Eintrag jedes Teils ist der
+ * Zustand ab Werk und kostet nichts. Ein gekaufter Eintrag gehört zu diesem Auto und lässt sich
+ * beliebig wechseln. colorOf: Farbe zu diesem Teil. Preise sind Startwerte für Paket 3.
+ */
+export const LOOKS = freeze({
+  finish:  { name: 'Lackart', options: {
+    stock: { name: 'Glanz', price: 0 }, metallic: { name: 'Metallic', price: 500 },
+    pearl: { name: 'Perlmutt', price: 1200 }, matte: { name: 'Matt', price: 900 } } },
+  spoiler: { name: 'Spoiler', options: {
+    stock: { name: 'Serie', price: 0 }, none: { name: 'Ohne', price: 0 },
+    lip:   { name: 'Abrisskante', price: 400 }, low: { name: 'Flacher Flügel', price: 800 },
+    high:  { name: 'Hoher Flügel', price: 1500 }, twin: { name: 'Doppelflügel', price: 2200 } } },
+  rims:    { name: 'Felgen', options: {
+    stock: { name: 'Serie', price: 0 }, star: { name: 'Fünfstern', price: 600 },
+    fork:  { name: 'Gabelspeiche', price: 900 }, mesh: { name: 'Kreuzspeiche', price: 1300 },
+    blade: { name: 'Turbine', price: 1600 }, dish: { name: 'Tiefbett', price: 2000 } } },
+  rimColor: { name: 'Felgenfarbe', colorOf: 'rims', options: {
+    silver: { name: 'Silber', price: 0, color: '#cbccd0' }, black: { name: 'Schwarz', price: 0, color: '#17181a' },
+    white:  { name: 'Weiß', price: 0, color: '#eceae4' }, gold: { name: 'Gold', price: 0, color: '#c2953a' },
+    bronze: { name: 'Bronze', price: 0, color: '#7d5230' }, red: { name: 'Rot', price: 0, color: '#a3182a' } } },
+  tint:    { name: 'Scheiben', options: {
+    stock: { name: 'Klar', price: 0 }, smoke: { name: 'Rauchgrau', price: 300 },
+    black: { name: 'Tiefschwarz', price: 600 }, mirror: { name: 'Silber verspiegelt', price: 1000 },
+    blue:  { name: 'Blau verspiegelt', price: 1000 } } },
+  kit:     { name: 'Karosserie', options: {
+    stock: { name: 'Serie', price: 0 }, sport: { name: 'Sportpaket', price: 1200 },
+    wide:  { name: 'Breitbau', price: 2800 } } },
+  hood:    { name: 'Motorhaube', options: {
+    stock: { name: 'Serie', price: 0 }, vents: { name: 'Luftschlitze', price: 500 },
+    scoop: { name: 'Lufthutze', price: 900 }, dark: { name: 'Schwarz abgesetzt', price: 700 } } },
+  exhaust: { name: 'Auspuff', options: {
+    stock: { name: 'Serie', price: 0 }, twin: { name: 'Doppelrohr', price: 400 },
+    quad:  { name: 'Vier Rohre', price: 800 }, center: { name: 'Mittelrohr', price: 700 } } },
+  stance:  { name: 'Fahrwerk', options: {
+    stock: { name: 'Serie', price: 0 }, low: { name: 'Tiefer', price: 500 }, slammed: { name: 'Ganz tief', price: 1000 } } },
+  stripes: { name: 'Streifen', options: {
+    stock: { name: 'Serie', price: 0 }, none: { name: 'Ohne', price: 0 },
+    center: { name: 'Doppelstreifen', price: 300 }, side: { name: 'Seitenstreifen', price: 300 },
+    wedge:  { name: 'Keil', price: 500 }, sprint: { name: 'Zielkaro', price: 700 } } },
+  stripeColor: { name: 'Streifenfarbe', colorOf: 'stripes', options: {
+    cream: { name: 'Creme', price: 0, color: '#ddd8cc' }, black: { name: 'Schwarz', price: 0, color: '#141517' },
+    red:   { name: 'Rot', price: 0, color: '#b01c2c' }, orange: { name: 'Orange', price: 0, color: '#d9691c' },
+    gold:  { name: 'Gold', price: 0, color: '#c79a3c' }, blue: { name: 'Blau', price: 0, color: '#2a62b0' } } },
+  neon:    { name: 'Unterbodenlicht', options: {
+    stock: { name: 'Ohne', price: 0 }, steady: { name: 'Dauerlicht', price: 1200 },
+    pulse: { name: 'Pulsierend', price: 1800 } } },
+  neonColor: { name: 'Lichtfarbe', colorOf: 'neon', options: {
+    blue:   { name: 'Blau', price: 0, color: '#2f7dff' }, green: { name: 'Grün', price: 0, color: '#33e06a' },
+    violet: { name: 'Violett', price: 0, color: '#a044ff' }, red: { name: 'Rot', price: 0, color: '#ff3040' },
+    amber:  { name: 'Bernstein', price: 0, color: '#ffa52a' }, white: { name: 'Weiß', price: 0, color: '#e6efff' } } },
+});
+
 export const PLAYER = 'player';
 
-/** Die sieben Gegner. style: 0 vorsichtig bis 1 draufgängerisch, für ai.js. */
+/** Die sieben Gegner. style: 0 vorsichtig bis 1 draufgängerisch, für ai.js. look (freiwillig): Teile aus LOOKS, Fehlendes ab Werk. */
 export const DRIVERS = freeze({
   mira:  { name: 'Mira', car: 'kiebitz', paint: 'eis', style: 0.4 },
   jonte: { name: 'Jonte', car: 'dachs', paint: 'moos', style: 0.2 },
