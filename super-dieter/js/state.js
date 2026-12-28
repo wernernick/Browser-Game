@@ -1,27 +1,33 @@
 // Super Dieter – Spielstand: Fortschritt, Einstellungen, angefangener Lauf. Kein DOM.
 //
 // state = { version, lastSavedAt,
-//   settings: { difficulty, sound, music, buttonScale, swapSides },
+//   settings: { difficulty, sound, music, buttonScale, swapSides, steering, graphics },
 //   radishes,                       // Guthaben für Mützen
 //   hats: [id], hat,                // gekauft / aufgesetzt
-//   levels: { levelId: { time, radishes, gnomes: [bool, bool, bool] } },
-//                                   // nur geschaffte Level; Bestzeit in Sekunden
+//   levels: { levelId: { time, radishes, gnomes: [bool, bool, bool], clean } },
+//                                   // nur geschaffte Level; Bestzeit in Sekunden;
+//                                   // clean: einmal ohne Treffer und Sturz geschafft
 //   run }                           // Stand am letzten Halt, damit ein geschlossener
 //                                   // Tab nicht das halbe Level kostet, oder null
 // run = { levelId, rev, difficulty, checkpoint, time, hearts, power, radishes,
-//   gnomes: [bool, bool, bool], taken: [Feldnummer] }
+//   gnomes: [bool, bool, bool], taken: [Feldnummer], hits, valve }
 //   rev         Fassung der Karte (levels.js); passt sie nicht mehr, verwerfen
 //   checkpoint  Feldnummer (y × Breite + x) der Regentonne, null = Levelanfang
 //   taken       schon eingesammelte oder zerbrochene Felder; Gegner kommen wieder
+//   hits        Treffer und Stürze seit dem Levelanfang
+//   valve       Wasserhahn: true = B ist fest, false = A ist fest
 
-import { DIFFICULTIES, POWERS, HATS, BUTTON_SCALES, LEVEL_LIMITS } from './config.js';
+import { DIFFICULTIES, POWERS, HATS, BUTTON_SCALES, STEERINGS, GRAPHICS, LEVEL_LIMITS } from './config.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const STORAGE_KEY = 'super-dieter-save';
 export const BACKUP_KEY = 'super-dieter-backup';
 
 /** MIGRATIONS[n] hebt Version n auf n+1. Version 1 ist die erste. */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // Ausbau: neue Felder ergänzt sanitizeState. In einem offenen Lauf hat niemand Treffer gezählt.
+  1: (raw) => (isObject(raw.run) ? { ...raw, run: { ...raw.run, hits: 1 } } : raw),
+};
 
 const MAX_COUNT = 1e9;
 const MAX_CELL = LEVEL_LIMITS.maxWidth * LEVEL_LIMITS.maxHeight - 1;
@@ -39,7 +45,10 @@ export function createDefaultState(now = Date.now()) {
   return {
     version: SAVE_VERSION,
     lastSavedAt: now,
-    settings: { difficulty: 'normal', sound: true, music: true, buttonScale: 1, swapSides: false },
+    settings: {
+      difficulty: 'normal', sound: true, music: true, buttonScale: 1, swapSides: false,
+      steering: 'keys', graphics: 'modern',
+    },
     radishes: 0,
     hats: ['bobble'],
     hat: 'bobble',
@@ -57,6 +66,8 @@ const SETTING_CHECKS = {
   music: (v) => typeof v === 'boolean',
   buttonScale: (v) => BUTTON_SCALES.includes(v),
   swapSides: (v) => typeof v === 'boolean',
+  steering: (v) => has(STEERINGS, v),
+  graphics: (v) => has(GRAPHICS, v),
 };
 
 /** Die Schwierigkeit gilt ab dem nächsten Lauf; ein offener behält seine. */
@@ -89,7 +100,7 @@ export function startRun(state, level) {
   state.run = {
     levelId: level.id, rev: level.rev, difficulty,
     checkpoint: null, time: 0, hearts: DIFFICULTIES[difficulty].hearts, power: null,
-    radishes: 0, gnomes: noGnomes(), taken: [],
+    radishes: 0, gnomes: noGnomes(), taken: [], hits: 0, valve: false,
   };
   return state.run;
 }
@@ -100,11 +111,13 @@ export const runFor = (state, level) =>
 
 /**
  * Merkt den Stand an einer Regentonne. progress: { checkpoint, time, hearts,
- * power, radishes, gnomes, taken } aus der Engine; wird kopiert.
+ * power, radishes, gnomes, taken, hits, valve } aus der Engine; wird kopiert.
+ * Fehlt hits, hat niemand gezählt: Dann gilt der Lauf nicht als „ohne Kratzer“.
  */
 export function saveCheckpoint(state, progress) {
   if (!state.run) return false;
-  const run = sanitizeRun({ ...state.run, ...progress });
+  const hits = progress.hits ?? Math.max(1, state.run.hits);
+  const run = sanitizeRun({ ...state.run, ...progress, hits });
   if (!run) return false;
   state.run = run;
   return true;
@@ -122,10 +135,10 @@ export function retryRun(state, time) {
   if (restart === 'start') {
     state.run = {
       ...run, checkpoint: null, time: 0, hearts, power: null,
-      radishes: 0, gnomes: noGnomes(), taken: [],
+      radishes: 0, gnomes: noGnomes(), taken: [], hits: 0, valve: false,
     };
   } else {
-    state.run = { ...run, hearts, time: Math.max(run.time, num(time, 0)) };
+    state.run = { ...run, hearts, time: Math.max(run.time, num(time, 0)), hits: Math.max(1, run.hits) };
   }
   return state.run;
 }
@@ -136,18 +149,19 @@ export function abandonRun(state) {
 
 /**
  * Bucht ein geschafftes Level und schließt den Lauf. result: { time, radishes,
- * gnomes }. Rückgabe { first, newBest, newGnomes } für die Siegesanzeige, oder
+ * gnomes, hits }. Rückgabe { first, newBest, newGnomes } für die Siegesanzeige, oder
  * null ohne offenen Lauf (schützt vor doppeltem Buchen).
  */
-export function finishRun(state, { time, radishes, gnomes }) {
+export function finishRun(state, { time, radishes, gnomes, hits }) {
   if (!state.run) return null;
   const { levelId } = state.run;
   const old = has(state.levels, levelId) ? state.levels[levelId] : null;
-  const result = sanitizeLevel({ time, radishes, gnomes });
+  const result = sanitizeLevel({ time, radishes, gnomes, clean: hits === 0 });
   state.levels[levelId] = {
     time: Math.min(old?.time ?? Infinity, result.time),
     radishes: Math.max(old?.radishes ?? 0, result.radishes),
     gnomes: result.gnomes.map((found, i) => found || Boolean(old?.gnomes[i])),
+    clean: result.clean || old?.clean === true,
   };
   state.radishes = Math.min(MAX_COUNT, state.radishes + result.radishes);
   state.run = null;
@@ -159,6 +173,16 @@ export function finishRun(state, { time, radishes, gnomes }) {
 }
 
 export const isDone = (state, levelId) => has(state.levels, levelId);
+
+/** Medaillen eines Levels: { gnomes, time, clean }. level.par: Zielzeit in Sekunden, darf fehlen. */
+export function medalsOf(state, level) {
+  const best = has(state.levels, level?.id) ? state.levels[level.id] : null;
+  return {
+    gnomes: best !== null && best.gnomes.every(Boolean),
+    time: best !== null && best.time <= (level.par ?? 0),
+    clean: best !== null && best.clean,
+  };
+}
 
 /** Alle gefundenen Gartenzwerge. */
 export const gnomeCount = (state) =>
@@ -172,6 +196,7 @@ function sanitizeLevel(raw) {
     time: num(raw.time, MAX_COUNT),
     radishes: int(raw.radishes, 0),
     gnomes: gnomeList(raw.gnomes),
+    clean: raw.clean === true,
   };
 }
 
@@ -188,6 +213,8 @@ function sanitizeRun(raw) {
     radishes: int(raw.radishes, 0),
     gnomes: gnomeList(raw.gnomes),
     taken: Array.isArray(raw.taken) ? [...new Set(raw.taken.filter(isCell))] : [],
+    hits: int(raw.hits, 0),
+    valve: raw.valve === true,
   };
 }
 
