@@ -246,6 +246,27 @@ Der Kern: **dieselben Pixelbilder, aber als Körper im Raum.** WebGL 2, neues Mo
 - **Rückfall:** `settings.graphics: 'classic'` und Geräte ohne WebGL 2 zeigen weiter `render.js`. Wechsel in den Optionen ohne Neuladen; dazu bekommt jede Darstellung ihre eigene Leinwand.
 - Bei „weniger Bewegung“ keine Kamerafahrten und kein Wackeln. Bildschirmfotos aller vier Welten in beiden Formaten für Q ablegen.
 
+#### Festgelegt in Paket 4a
+- Neu: `render3d.js` (Bild), `voxels.js` (Netze aus den Pixelbildern), `shaders.js`, `scene.js` (Bildgröße, Kamera, Splitter, Bewegungsbilder für beide Darstellungen). `render.js` nutzt jetzt `scene.js` und zeichnet
+  genau wie vorher (364 Vergleichsbilder gegen 5779d57, alle gleich).
+- Raum: 1 Einheit = 1 Bildpunkt, z = 0 ist die Spielebene mit allen Vorderseiten; Blöcke reichen 16 nach hinten, Figuren stehen bei −7,5. Bei gleicher Kamera liegen die Vorderseiten auf denselben Pixeln wie im
+  klassischen Bild. Der Umriss gehört nur aufs Vorderbild, Seiten nehmen die Farbe daneben an.
+- Fünf Stufen (`LEVELS`), Start bei 3: Auflösung, Schattenkarte, Spiegelung, Halme. `pace()` senkt nach zwei schlechten Sekunden und versucht es später wieder; ein Gerät, das selbst auf 30 Bilder bremst, behält die schöne Stufe.
+- Neben der Karte geht die Randspalte weiter, weil die Perspektive dort ein Stück zeigt. Das Titelbild rückt auf kleinen Handys im Querformat zur Seite, damit das Menü den Schriftzug nicht verdeckt.
+- Kleine Blumen, Pilze und Lampen (`DECOR` in `voxels.js`) stehen nur auf ebenem Boden hinter den Figuren und haben keinen Einfluss auf das Spiel.
+
+**Anschluss für 5a**
+1. Zwei Leinwände in `#stage`: `render.js` und `render3d.js` brauchen je eine eigene (eine Leinwand kann nur einen Kontext). Die unbenutzte bekommt `hidden`; `.stage canvas` setzt `display: block`, also braucht `[hidden]` eine Regel dagegen.
+2. `createRenderer3d(canvas)` erst aufrufen, wenn `settings.graphics` auf `modern` steht. Liefert es `null` oder wirft es, klassisch zeichnen (und die Option „Bild“ ausblenden oder erklären).
+3. Beim Umschalten: neue Darstellung merken, `layout(view)`, bei laufendem Spiel `view.enter(game)`. Beide Darstellungen lesen nur, das Spiel läuft weiter.
+4. `view.pace?.(echteSekunden)` je Bild mit der ungekürzten Zeit seit dem letzten, nur wenn nicht `frozen()` und nicht im ersten Bild nach einer Pause oder einem verdeckten Tab.
+5. Im Test `?stufe=0` bis `4` an `view.setLevel` geben (ohne Angabe nicht aufrufen).
+6. Import-Map: Die vier neuen Module stehen schon drin, nur noch alle `?v=` auf 4. Neues Bild in `covers/`.
+
+**Anschluss für 4b:** Neue Kacheln brauchen in `voxels.js` einen Eintrag in `SHAPES` (Block oder Dicke), neue Figuren einen in `BODY` und eigenes Zeichnen in `addItem`/`addEnemy`, neue Welten je einen in `LIGHTS` und `DECOR`. Ändert sich eine Kachel im Spiel, baut sich der Abschnitt von selbst neu.
+
+Geprüft nur mit Software-WebGL in Chromium: alle zwölf Level auf allen Stufen ohne WebGL-Fehler, Kontextverlust, fehlendes WebGL 2, fünf Bildschirmgrößen. Offen: iPhone, Safari, echte Bildrate.
+
 ### Paket 4b – Bilder, Tasten, Klänge für das Neue
 Bilder für beide Darstellungen: Bewegungen (Wand, Stampfer, Tragen), Kacheln, Gegner, Hilfsmittel, zwei Welten, Medaillen. Tastenfeld wie oben, Zeichen der Aktionstaste, Levelauswahl mit „Extra“ und Medaillen,
 Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord“ und „Gewächshaus“ brauchen eigene Farben, in denen die gelbe Jacke auffällt.
