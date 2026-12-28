@@ -16,9 +16,11 @@ import { coverageRect } from './engine.js';
 import { LEVELS, isUnlocked, levelById, freeLevel, goalStatus } from './levels.js';
 import { advice } from './advisor.js';
 import {
-  describeBuilding, moneyWarning, buildProblemText, eventMessage, eventsRunning, fireNews, undoText,
+  describeBuilding, moneyWarning, buildProblemText, eventMessage, eventsRunning, cityNews, goalsNote, rankText, undoText,
 } from './texts.js';
-import { createLayerBar, createSettingsForm, createTradeForm, renderEvents, setSwitch } from './panels.js';
+import {
+  createLayerBar, createSettingsForm, createTradeForm, renderEvents, renderGoalList, renderStock, setSwitch,
+} from './panels.js';
 import { setIcon } from './icons.js';
 import { createBuildMenu, createHandbook } from './catalog.js';
 
@@ -69,13 +71,14 @@ export function createUI(game) {
 
   const blocked = () => tourLoading || Object.values(modals).some((m) => m.open);
 
-  /** building: Dorthin springt ein Tipp auf die Meldung. */
-  function toast(text, ms = 2600, building = null) {
+  /** building oder cell: Dorthin springt ein Tipp auf die Meldung. */
+  function toast(text, ms = 2600, building = null, cell = null) {
     const el = $('toast');
     el.textContent = text;
-    el.classList.toggle('is-link', building !== null);
-    el.onclick = building && (() => {
+    el.classList.toggle('is-link', building !== null || cell !== null);
+    el.onclick = (building || cell) && (() => {
       el.hidden = true;
+      if (cell) showCell(cell);
       if (state.city.buildings.includes(building)) jumpTo(building);
     });
     el.hidden = false;
@@ -107,10 +110,11 @@ export function createUI(game) {
     progress();
   }
 
-  function pickEvent({ name, text, building }) {
+  function pickEvent({ name, text, building, cell }) {
     // Beim getroffenen Gebäude steht alles im Infofeld; eine Meldung verdeckte es nur.
     if (building) jumpTo(building);
     else toast(`${name}: ${text}`, 5000);
+    if (cell) showCell(cell);
   }
 
   function renderSwitches() {
@@ -188,15 +192,16 @@ export function createUI(game) {
     const { info } = game;
     setText($('goals-title'), game.level.name);
     setText($('goals-text'), game.level.text);
-    $('goals-list').replaceChildren(...game.goals.map((g) => {
-      const li = create('li', g.done ? 'is-done' : '');
-      li.append(create('span', '', g.label),
-        create('span', '', `${number.format(g.have)} / ${number.format(g.need)}${g.done ? ' ✓' : ''}`));
-      return li;
-    }));
-    for (const good of ['grain', 'clay', 'pottery']) {
-      setText($(`stock-${good}`), number.format(city.stock[good]));
-    }
+    renderGoalList($('goals-list'), game.goals);
+    const note = goalsNote(game.level, city);
+    $('goals-note').hidden = note === null;
+    setText($('goals-note'), note ?? '');
+    const rank = rankText(city, info);
+    setText($('rank-name'), rank.name);
+    setText($('rank-note'), rank.note);
+    renderGoalList($('rank-goals'), info.rank.goals);
+    renderStock($('stock-list'), city, info);
+    setText($('stat-soldiers'), number.format(info.defence));
     setText($('stat-workers'), `${info.workforce} / ${info.jobs}`);
     setText($('stat-taxes'), number.format(info.taxes));
     setText($('stat-upkeep'), number.format(info.upkeep));
@@ -249,7 +254,7 @@ export function createUI(game) {
         const refund = refundValue(buildingAt(city, x, y));
         showPanel({
           title: `${BUILDINGS[type].name} abreißen?`,
-          text: type === 'ruin' ? 'Der Abriss ist kostenlos.' : refund > 0 ? `Du bekommst ${refund} Denare zurück.` : 'Dafür gibt es nichts zurück.',
+          text: type === 'ruin' || type === 'rubble' ? 'Der Abriss ist kostenlos.' : refund > 0 ? `Du bekommst ${refund} Denare zurück.` : 'Dafür gibt es nichts zurück.',
         }, 'Abreißen');
       } else {
         const poor = city.money < clearCost;
@@ -274,7 +279,7 @@ export function createUI(game) {
     const news = [];
     for (const month of reports) {
       if (month.upgraded.length > 0) game.sound.play('upgrade');
-      news.push(...fireNews(month, state.city, game.info));
+      news.push(...cityNews(month, state.city, game.info));
       for (const event of month.started) {
         const { title, text, good } = eventMessage(event, state.city);
         news.push({ title, text, sound: good ? 'good' : 'bad', building: null });
@@ -282,7 +287,7 @@ export function createUI(game) {
     }
     if (news.length === 0) return;
     // Eine Meldung für alles; Klang und Sprung gehören zum Dringendsten, das vorne steht.
-    toast(news.map(({ title, text }) => `${title}. ${text}`).join('\n'), 6000, news[0].building);
+    toast(news.map(({ title, text }) => `${title}. ${text}`).join('\n'), 6000, news[0].building, news[0].cell ?? null);
     game.sound.play(news[0].sound);
   }
 
@@ -389,7 +394,7 @@ export function createUI(game) {
         toast('Hier gibt es nichts abzureißen.');
         return;
       }
-      if (close && ['road', 'ruin'].includes(building?.type)) {
+      if (close && ['road', 'ruin', 'rubble'].includes(building?.type)) {
         closePanel();
         demolish(city, x, y);
         game.sound.play('demolish');
@@ -598,7 +603,7 @@ export function createUI(game) {
       return li;
     }));
     const settings = { ...state.prefs.city };
-    const form = createSettingsForm(settings, { free, safe: level?.safe === true });
+    const form = createSettingsForm(settings, { free, safe: level?.safe === true, peaceful: level?.peaceful === true });
     $('start-form').replaceChildren(form.el);
     startAction = () => {
       const start = () => {
@@ -680,16 +685,18 @@ export function createUI(game) {
 
   $('settings-button').addEventListener('click', () => {
     const { settings } = state.city;
-    let { hazards } = settings;
+    const risks = ['hazards', 'dangers', 'raids'];
+    const before = Object.fromEntries(risks.map((id) => [id, settings[id]]));
     const form = createSettingsForm(settings, {
       running: true,
       safe: game.level.safe === true,
+      peaceful: game.level.peaceful === true,
       onChange() {
         // Die nächste Stadt beginnt mit den zuletzt gewählten Reglern. Gefahren zählen nur, wenn
         // sie hier gewählt wurden: In alten Städten und der ersten Mission sind sie ohne Zutun aus.
-        const next = settings.hazards === hazards ? state.prefs.city.hazards : settings.hazards;
-        hazards = settings.hazards;
-        state.prefs.city = { ...settings, startMoney: state.prefs.city.startMoney, hazards: next };
+        const kept = Object.fromEntries(risks.map((id) => [id, settings[id] === before[id] ? state.prefs.city[id] : settings[id]]));
+        for (const id of risks) before[id] = settings[id];
+        state.prefs.city = { ...settings, startMoney: state.prefs.city.startMoney, ...kept };
         game.changed();
       },
     });

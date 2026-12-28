@@ -5,11 +5,14 @@
 //   crowd.sync(city, info)    vor dem Zeichnen; plant nur neu, wenn info neu ist
 //   crowd.step(dt)            dt in Spielsekunden (0 = stehen)
 //   crowd.list                [{ x, y, kind, load, dx, dy, phase, still }] in Kartenfeldern
-//                             still: Löschtrupp am Brand, dx, dy zeigt dann zum Gebäude
+//                             still: Löschtrupp am Brand oder Soldat, dx, dy ist die Blickrichtung
+//                             free: x, y ist der genaue Standort, nicht die Ecke eines Straßenfelds
+// Angekündigte Räuber ziehen vom Einfallsort heran und sind zur Ankunft am Ziel; danach laufen sie fort.
 //   crowd.clear()
 
-import { BUILDINGS } from './config.js';
+import { BUILDINGS, RAIDS, TERRAIN } from './config.js';
 import { createIndex, coverageRect } from './engine.js';
+import { isRoad } from './state.js';
 
 const MAX_WALKERS = 120;
 const MAX_WORKERS = 50;          // Rest bleibt für die Spaziergänger
@@ -20,11 +23,24 @@ const SPEED = { citizen: 0.7, carrier: 0.85, service: 0.6, farmer: 0.25 };
 const ROUTES = [
   ['farm', 'granary', 'grain'], ['granary', 'market', 'grain'],
   ['claypit', 'pottery', 'clay'], ['pottery', 'market', 'pots'],
+  ['olivegrove', 'oilpress', 'olives'], ['oilpress', 'market', 'oil'],
+  ['vineyard', 'winery', 'grapes'], ['winery', 'market', 'wine'],
 ];
 /** Wege vom und zum Hafen: Ware -> [Herkunft beim Verkauf, Ziel beim Kauf, Last]. */
-const SHIPPING = { grain: ['granary', 'granary', 'grain'], clay: ['claypit', 'pottery', 'clay'], pottery: ['pottery', 'market', 'pots'] };
+const SHIPPING = {
+  grain: ['granary', 'granary', 'grain'], clay: ['claypit', 'pottery', 'clay'], pottery: ['pottery', 'market', 'pots'],
+  olives: ['olivegrove', 'oilpress', 'olives'], oil: ['oilpress', 'market', 'oil'],
+  grapes: ['vineyard', 'winery', 'grapes'], wine: ['winery', 'market', 'wine'],
+};
 /** Dienstgänger, die in der Nähe ihres Gebäudes umherlaufen. */
-const SERVICES = { market: 'vendor', forum: 'collector', temple: 'priest', well: 'bearer', baths: 'bather', theatre: 'actor', firehouse: 'fireman' };
+const SERVICES = {
+  market: 'vendor', forum: 'collector', temple: 'priest', well: 'bearer', baths: 'bather', theatre: 'actor', firehouse: 'fireman',
+  prefecture: 'guard', engineer: 'builder', monument: 'builder', doctor: 'healer', hospital: 'healer', school: 'pupil', library: 'scholar',
+  fountain: 'bearer', senate: 'senator',
+};
+/** Felder, auf denen gearbeitet wird: Beginn der beiden Reihen. */
+const FIELDS = { farm: [0.2, 0.35], olivegrove: [0.9, 0.7], vineyard: [0.9, 0.78] };
+const SOLDIERS_SHOWN = 4;        // je so viele Soldaten eine Figur
 const CREW = 3;                  // Löschende je Brand
 
 export function createWalkers(random = Math.random) {
@@ -34,8 +50,10 @@ export function createWalkers(random = Math.random) {
   let index = [];
   let jobs = [];                 // gewünschte Figuren: { id, make() }
   let wait = 0;
+  let town = null;
+  let raid = null;               // { key, path, arrives }: Räuber auf dem Weg
 
-  const road = (x, y) => x >= 0 && y >= 0 && x < size && y < size && index[y * size + x]?.type === 'road';
+  const road = (x, y) => x >= 0 && y >= 0 && x < size && y < size && isRoad(index[y * size + x]?.type);
   const pick = (array) => array[Math.floor(random() * array.length)];
 
   /** Straßenfelder direkt an einem Gebäude. */
@@ -105,6 +123,84 @@ export function createWalkers(random = Math.random) {
     return found;
   }
 
+  /** Weg der Räuber: vom Einfallsort quer durchs Land bis vor das erste Gebäude oder die Mauer. */
+  function warpath({ entry }) {
+    const start = entry.y * size + entry.x;
+    const prev = new Map([[start, -1]]);
+    const queue = [start];
+    let end = start;
+    search: for (let head = 0; head < queue.length; head++) {
+      const cell = queue[head];
+      for (const [dx, dy] of SIDES) {
+        const [x, y] = [(cell % size) + dx, Math.floor(cell / size) + dy];
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        const next = y * size + x;
+        const b = index[next];
+        if (b && !isRoad(b.type) && BUILDINGS[b.type]?.placeable) { end = cell; break search; }
+        if (prev.has(next) || BUILDINGS[b?.type]?.blocks || ['water', 'rock'].includes(TERRAIN[town.map.terrain[next]].id)) continue;
+        prev.set(next, cell);
+        queue.push(next);
+      }
+    }
+    const path = [];
+    for (let at = end; at !== -1; at = prev.get(at)) path.unshift([(at % size) + 0.5, Math.floor(at / size) + 0.5]);
+    return path;
+  }
+
+  function planRaid(city, info) {
+    if (!info.raid) {
+      // Vorbei: Wer noch da ist, läuft zurück zum Kartenrand.
+      for (const w of list) if (w.raider) w.flee = true;
+      raid = null;
+      return;
+    }
+    const { arrives, strength, entry } = info.raid;
+    raid = { path: warpath(info.raid), arrives };
+    const count = Math.min(9, 3 + Math.floor(strength / 6));
+    for (let i = 0; i < count; i++) {
+      const id = `r${arrives}.${i}`;
+      if (list.some((w) => w.job === id)) continue;
+      list.push({
+        job: id, kind: 'raider', raider: true, free: true, x: entry.x + 0.5, y: entry.y + 0.5, dx: 0, dy: 1, phase: i * 1.3, tone: i % 3,
+        load: null, s: null, lag: i * 0.32, side: ((i * 7) % 5) * 0.13 - 0.26, still: false,
+      });
+    }
+  }
+
+  /** Punkt auf dem Weg nach s Feldern. */
+  function onPath(path, s) {
+    const i = Math.min(path.length - 1, Math.max(0, Math.floor(s)));
+    const next = path[Math.min(path.length - 1, i + 1)];
+    const k = Math.min(1, Math.max(0, s - i));
+    return [path[i][0] + (next[0] - path[i][0]) * k, path[i][1] + (next[1] - path[i][1]) * k];
+  }
+
+  /** false: am Rand angekommen und verschwunden. */
+  function march(w, seconds) {
+    if (raid && !w.flee) {
+      const left = raid.arrives - town.month - (town.monthProgress ?? 0);
+      const done = Math.min(1, Math.max(0, 1 - left / RAIDS.warnMonths));
+      const goal = Math.max(0, (raid.path.length - 1) * Math.min(1, 0.12 + done) - w.lag);
+      w.path = raid.path;
+      if (w.s === null) w.s = goal;
+      const move = Math.max(-1, Math.min(1, goal - w.s)) * seconds * 1.4;
+      w.still = Math.abs(goal - w.s) < 0.02;
+      if (!w.still) w.s += move;
+    } else {
+      w.flee = true;
+      w.still = false;
+      w.s = Math.min(w.s ?? 0, (w.path?.length ?? 1) - 1) - seconds * 2.4;
+      if (!w.path || w.s <= 0) return false;
+    }
+    const [x, y] = onPath(w.path, w.s);
+    const [ax, ay] = onPath(w.path, w.s + (w.flee ? -0.5 : 0.5));
+    if (Math.hypot(ax - x, ay - y) > 0.01) [w.dx, w.dy] = [ax - x, ay - y];
+    w.x = x + w.side * (Math.abs(w.dy) > 0.1 ? 1 : 0.3);
+    w.y = y + w.side * (Math.abs(w.dx) > 0.1 ? 1 : 0.3);
+    if (w.still) w.phase = Math.round(w.phase / Math.PI) * Math.PI;
+    return true;
+  }
+
   function plan(city, info) {
     jobs = [];
     const busy = (b) => info.buildings.get(b.id)?.active;
@@ -130,12 +226,13 @@ export function createWalkers(random = Math.random) {
         if (start.length) jobs.push({ id: `s${b.id}`, kind, make: (id) => walker(id, kind, [pick(start)], { wander: 14 }) });
       }
     }
-    for (const b of byType('farm').filter(busy)) {
+    for (const b of Object.keys(FIELDS).flatMap(byType).filter(busy)) {
+      const [u, v] = FIELDS[b.type];
       for (let i = 0; i < 2; i++) {
         jobs.push({
           id: `f${b.id}.${i}`,
           kind: 'farmer',
-          make: (id) => walker(id, 'farmer', [[b.x + 0.2, b.y + 0.35 + i * 0.7], [b.x + 1.1, b.y + 0.35 + i * 0.7]], { loop: true }),
+          make: (id) => walker(id, 'farmer', [[b.x + u, b.y + v + i * 0.7], [b.x + u + 0.9, b.y + v + i * 0.7]], { loop: true }),
         });
       }
     }
@@ -150,8 +247,14 @@ export function createWalkers(random = Math.random) {
     while (mixed.length < MAX_WORKERS && [...groups.values()].some((g) => g.length)) {
       for (const g of groups.values()) if (g.length && mixed.length < MAX_WORKERS) mixed.push(g.shift());
     }
+    // Soldaten stehen auf dem Hof ihrer Kaserne, auch ohne tätige Ausbilder.
+    const guards = byType('barracks').flatMap((b) => Array.from({ length: Math.min(5, Math.ceil(b.residents / SOLDIERS_SHOWN)) }, (_, i) => ({
+      id: `g${b.id}.${i}`,
+      urgent: true,
+      make: (id) => ({ job: id, kind: 'soldier', x: b.x + 0.42 + i * 0.29, y: b.y + 1.5, dx: 0, dy: 1, phase: 0, load: null, still: true, free: true }),
+    })));
     // Der Löschtrupp hat Vorrang vor allen anderen.
-    jobs = [...crews(city, info, busy), ...mixed];
+    jobs = [...crews(city, info, busy), ...guards, ...mixed];
     // Spaziergänger: je acht Einwohner einer, verteilt auf die bewohnten Häuser.
     const homes = byType('house').filter((h) => h.residents > 0 && doors(h).length);
     const people = homes.reduce((n, h) => n + h.residents, 0);
@@ -169,12 +272,15 @@ export function createWalkers(random = Math.random) {
     if (!info || info === known) return;
     known = info;
     size = city.map.size;
+    town = city;
     index = createIndex(city);
     plan(city, info);
+    planRaid(city, info);
     const wanted = new Set(jobs.map((j) => j.id));
     for (let i = list.length - 1; i >= 0; i--) {
       const w = list[i];
-      const onRoad = w.kind === 'farmer' || (w.still ? road(Math.round(w.x), Math.round(w.y))
+      if (w.raider) continue;
+      const onRoad = w.kind === 'farmer' || w.free || (w.still ? road(Math.round(w.x), Math.round(w.y))
         : w.path.slice(w.at, w.at + 2).every(([x, y]) => road(x, y)));
       if (!wanted.has(w.job) || !onRoad) list.splice(i, 1);
     }
@@ -209,6 +315,12 @@ export function createWalkers(random = Math.random) {
     }
     for (let i = list.length - 1; i >= 0; i--) {
       const w = list[i];
+      if (w.raider) {
+        w.phase += seconds * 9;
+        if (!march(w, seconds)) list.splice(i, 1);
+        continue;
+      }
+      if (w.free) continue;
       w.phase += seconds * 9;
       if (w.still) continue;
       if (w.at >= w.path.length - 1) {
@@ -245,6 +357,6 @@ export function createWalkers(random = Math.random) {
     list,
     sync,
     step,
-    clear() { list.length = 0; jobs = []; known = null; },
+    clear() { list.length = 0; jobs = []; known = null; raid = null; },
   };
 }

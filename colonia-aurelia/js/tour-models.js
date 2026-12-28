@@ -8,222 +8,10 @@
 // z nach oben. Gebäude stehen mit ihrer Mitte im Ursprung.
 
 import { TERRAIN } from './config.js';
-
-/** Werkstoffe; tour.js malt dafür Fugen, Ziegel, Wellen und bewegt Figuren. */
-export const MATERIAL = Object.freeze({
-  plain: 0, plaster: 1, tiles: 2, stone: 3, wood: 4, leaves: 5, water: 6, grass: 7, soil: 8,
-  road: 9, glow: 10, crop: 11, cloth: 12, legLeft: 13, legRight: 14, blob: 15, thatch: 16, steam: 17,
-});
-const X = MATERIAL;
-
-const WHITE = '#f6eedb';
-const WALL = '#efe1c0';
-const RED = '#a8452f';
-const ROOF = '#c4603c';
-const WOOD = '#8b6238';
-const DARK = '#3f2a1c';
-const GLASS = '#41586f';
-const GOLD = '#e8c45a';
-const STONE = '#cfc4a8';
-const POOL = '#3f9fc0';
-
-class Mesh {
-  constructor(span = 1) {
-    this.half = span / 2;
-    this.points = [];
-  }
-
-  /**
-   * Fläche aus drei oder vier Ecken [u, v, z]; out zeigt grob nach außen.
-   * normals: eigene Richtung je Ecke, damit Rundes auch rund aussieht.
-   */
-  face(corners, out, color, material = X.plain, normals = null) {
-    const [a, b, c] = corners;
-    const p = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const q = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    let n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-    const length = Math.hypot(...n) || 1;
-    const side = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? -1 : 1;
-    n = n.map((k) => (k / length) * side);
-    const order = corners.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2];
-    for (const i of order) this.points.push([corners[i], normals?.[i] ?? n, color, material]);
-  }
-
-  box(u0, v0, u1, v1, z0, z1, color, material = X.plaster) {
-    const f = (corners, out) => this.face(corners, out, color, material);
-    f([[u0, v1, z0], [u1, v1, z0], [u1, v1, z1], [u0, v1, z1]], [0, 1, 0]);
-    f([[u0, v0, z0], [u1, v0, z0], [u1, v0, z1], [u0, v0, z1]], [0, -1, 0]);
-    f([[u1, v0, z0], [u1, v1, z0], [u1, v1, z1], [u1, v0, z1]], [1, 0, 0]);
-    f([[u0, v0, z0], [u0, v1, z0], [u0, v1, z1], [u0, v0, z1]], [-1, 0, 0]);
-    f([[u0, v0, z1], [u1, v0, z1], [u1, v1, z1], [u0, v1, z1]], [0, 0, 1]);
-    if (z0 > 0.2) f([[u0, v0, z0], [u1, v0, z0], [u1, v1, z0], [u0, v1, z0]], [0, 0, -1]);
-  }
-
-  flat(u0, v0, u1, v1, z, color, material = X.stone) {
-    this.face([[u0, v0, z], [u1, v0, z], [u1, v1, z], [u0, v1, z]], [0, 0, 1], color, material);
-  }
-
-  /** Satteldach mit Überstand; along: First entlang 'u' oder 'v'. */
-  gable(u0, v0, u1, v1, z, rise, { along = 'u', color = ROOF, material = X.tiles, wall = WALL, over = 0.05 } = {}) {
-    const at = along === 'u' ? (a, b, h) => [a, b, h] : (a, b, h) => [b, a, h];
-    const [a0, b0, a1, b1] = along === 'u' ? [u0, v0, u1, v1] : [v0, u0, v1, u1];
-    const mid = (b0 + b1) / 2;
-    const drop = (rise * over) / (mid - b0);
-    for (const [edge, end] of [[a0, -1], [a1, 1]]) {
-      this.face([at(edge, b0, z), at(edge, b1, z), at(edge, mid, z + rise)], at(end, 0, 0), wall, X.plaster);
-    }
-    for (const [edge, side] of [[b0 - over, -1], [b1 + over, 1]]) {
-      const low = z - drop;
-      const [s, e] = [a0 - over, a1 + over];
-      this.face([at(s, edge, low), at(e, edge, low), at(e, mid, z + rise), at(s, mid, z + rise)], at(0, side, 1), color, material);
-      this.face([at(s, edge, low - 0.025), at(e, edge, low - 0.025), at(e, mid, z + rise - 0.025), at(s, mid, z + rise - 0.025)],
-        at(0, -side, -1), WOOD, X.wood);
-      this.face([at(s, edge, low - 0.025), at(e, edge, low - 0.025), at(e, edge, low), at(s, edge, low)], at(0, side, 0), color);
-      for (const [a, end] of [[s, -1], [e, 1]]) {
-        this.face([at(a, edge, low - 0.025), at(a, mid, z + rise - 0.025), at(a, mid, z + rise), at(a, edge, low)], at(end, 0, 0), color);
-      }
-    }
-  }
-
-  /** Zylinder oder Kegelstumpf. */
-  round(u, v, z0, z1, r0, r1, color, material = X.plain, sides = 10) {
-    const p = (i, r, z) => {
-      const a = (i / sides) * Math.PI * 2;
-      return [u + Math.cos(a) * r, v + Math.sin(a) * r, z];
-    };
-    for (let i = 0; i < sides; i++) {
-      const out = [Math.cos(((i + 0.5) / sides) * Math.PI * 2), Math.sin(((i + 0.5) / sides) * Math.PI * 2), 0.01];
-      const top = r1 < 1e-4;
-      const lean = (r0 - r1) / (z1 - z0);
-      const normal = (j) => {
-        const a = (j / sides) * Math.PI * 2;
-        const length = Math.hypot(1, lean);
-        return [Math.cos(a) / length, Math.sin(a) / length, lean / length];
-      };
-      const [a, b] = [normal(i), normal(i + 1)];
-      this.face(top ? [p(i, r0, z0), p(i + 1, r0, z0), [u, v, z1]]
-        : [p(i, r0, z0), p(i + 1, r0, z0), p(i + 1, r1, z1), p(i, r1, z1)], out, color, material, top ? [a, b, out] : [a, b, b, a]);
-      if (!top) this.face([p(i, r1, z1), p(i + 1, r1, z1), [u, v, z1]], [0, 0, 1], color, material);
-    }
-  }
-
-  /** Kugel (oder obere Hälfte), mit k in der Höhe gestreckt. */
-  ball(u, v, z, r, color, { material = X.plain, k = 1, half = false, sides = 8, rings = 5 } = {}) {
-    const p = (i, j) => {
-      const a = (i / sides) * Math.PI * 2;
-      const b = half ? (j / rings) * Math.PI / 2 : (j / rings - 0.5) * Math.PI;
-      return [u + Math.cos(a) * Math.cos(b) * r, v + Math.sin(a) * Math.cos(b) * r, z + Math.sin(b) * r * k];
-    };
-    for (let j = 0; j < rings; j++) {
-      for (let i = 0; i < sides; i++) {
-        const middle = p(i + 0.5, j + 0.5);
-        const out = [middle[0] - u, middle[1] - v, middle[2] - z];
-        const last = j === rings - 1;
-        const corners = j === 0 && !half ? [p(i, 1), p(i + 1, 1), p(i, 0)]
-          : last ? [p(i, j), p(i + 1, j), p(i, j + 1)] : [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)];
-        this.face(corners, out, color, material, corners.map(([a, b, c]) => {
-          const n = [a - u, b - v, (c - z) / k / k];
-          const length = Math.hypot(...n) || 1;
-          return n.map((q) => q / length);
-        }));
-      }
-    }
-  }
-
-  column(u, v, z0, z1, r = 0.032) {
-    this.box(u - r * 1.6, v - r * 1.6, u + r * 1.6, v + r * 1.6, z0, z0 + r, WHITE, X.stone);
-    this.round(u, v, z0 + r, z1 - r * 1.4, r, r * 0.84, WHITE, X.plain, 9);
-    this.box(u - r * 1.6, v - r * 1.6, u + r * 1.6, v + r * 1.6, z1 - r * 1.4, z1, WHITE, X.plain);
-  }
-
-  /** Tür oder Fenster vor einer Wand. side: 'front' | 'back' | 'left' | 'right'. */
-  opening(side, at, w, z0, z1, wall, color = GLASS, arch = false) {
-    const t = side === 'front' || side === 'right' ? 1 : -1;
-    const slab = (a, b, low, high, depth, fill, material) => (side === 'front' || side === 'back'
-      ? this.box(a, Math.min(wall, wall + t * depth), b, Math.max(wall, wall + t * depth), low, high, fill, material)
-      : this.box(Math.min(wall, wall + t * depth), a, Math.max(wall, wall + t * depth), b, low, high, fill, material));
-    slab(at - 0.018, at + w + 0.018, z0 > 0.05 ? z0 - 0.02 : z0, z1 + 0.02, 0.008, WHITE, X.plain);
-    slab(at, at + w, z0, z1, 0.012, color, color === WOOD ? X.wood : X.plain);
-    if (arch) {
-      const steps = 5;
-      for (let i = 0; i < steps; i++) {
-        const half = (w / 2) * Math.cos((i / steps) * Math.PI / 2);
-        slab(at + w / 2 - half, at + w / 2 + half, z1 + (w / 2) * (i / steps), z1 + (w / 2) * ((i + 1) / steps), 0.012, color, X.plain);
-      }
-    }
-  }
-
-  /** Fensterreihe auf allen vier Seiten eines Körpers. */
-  windows(u0, v0, u1, v1, z0, z1, n, sides = ['front', 'back', 'left', 'right'], w = 0.09) {
-    for (const side of sides) {
-      const [a, b, wall] = { front: [u0, u1, v1], back: [u0, u1, v0], left: [v0, v1, u0], right: [v0, v1, u1] }[side];
-      const count = Math.max(1, Math.round(n * (b - a)));
-      for (let i = 0; i < count; i++) this.opening(side, a + ((i + 0.5) / count) * (b - a) - w / 2, w, z0, z1, wall);
-    }
-  }
-
-  amphora(u, v, z = 0, s = 1) {
-    this.round(u, v, z, z + 0.05 * s, 0.02 * s, 0.05 * s, '#b8663c', X.plain, 7);
-    this.round(u, v, z + 0.05 * s, z + 0.13 * s, 0.05 * s, 0.018 * s, '#c0703f', X.plain, 7);
-    this.round(u, v, z + 0.13 * s, z + 0.17 * s, 0.018 * s, 0.026 * s, '#9c5030', X.plain, 7);
-  }
-
-  sack(u, v, z = 0) {
-    this.ball(u, v, z + 0.06, 0.065, '#cdb079', { k: 1.1, sides: 7, rings: 4 });
-    this.round(u, v, z + 0.11, z + 0.16, 0.02, 0.03, '#a98c58', X.plain, 6);
-  }
-
-  crate(u, v, z, s) {
-    this.box(u, v, u + s, v + s, z, z + s, '#b98a52', X.wood);
-  }
-
-  tree(u, v, kind, s = 1) {
-    const trunk = (h, r) => this.round(u, v, 0, h * s, r * s, r * 0.7 * s, '#6b4a2b', X.wood, 6);
-    if (kind === 0) {                            // Pinie
-      trunk(0.62, 0.035);
-      this.ball(u, v, 0.68 * s, 0.32 * s, '#4c7a3c', { material: X.leaves, k: 0.42 });
-      this.ball(u + 0.09 * s, v - 0.06 * s, 0.76 * s, 0.2 * s, '#5d8c46', { material: X.leaves, k: 0.5 });
-    } else if (kind === 1) {                     // Zypresse
-      trunk(0.14, 0.03);
-      this.ball(u, v, 0.55 * s, 0.13 * s, '#34603a', { material: X.leaves, k: 3.5, sides: 8, rings: 7 });
-    } else {                                     // Ölbaum
-      trunk(0.34, 0.04);
-      this.ball(u, v, 0.47 * s, 0.2 * s, '#7d9a62', { material: X.leaves, k: 0.85 });
-      this.ball(u + 0.13 * s, v + 0.05 * s, 0.42 * s, 0.14 * s, '#6f8d55', { material: X.leaves, k: 0.85 });
-      this.ball(u - 0.12 * s, v - 0.05 * s, 0.43 * s, 0.15 * s, '#8aa66c', { material: X.leaves, k: 0.85 });
-    }
-  }
-
-  person(u, v, z, color, s = 1) {
-    this.round(u, v, z, z + 0.16 * s, 0.05 * s, 0.03 * s, color, X.plain, 7);
-    this.ball(u, v, z + 0.2 * s, 0.032 * s, '#d9a27a', { sides: 7, rings: 5 });
-  }
-
-  finish() {
-    const data = new ArrayBuffer(this.points.length * 20);
-    const view = new DataView(data);
-    this.points.forEach(([[u, v, z], n, color, material], i) => {
-      const at = i * 20;
-      view.setFloat32(at, u - this.half, true);
-      view.setFloat32(at + 4, z, true);
-      view.setFloat32(at + 8, v - this.half, true);
-      view.setInt8(at + 12, Math.round(n[0] * 127));
-      view.setInt8(at + 13, Math.round(n[2] * 127));
-      view.setInt8(at + 14, Math.round(n[1] * 127));
-      const rgb = parseInt(color.slice(1), 16);
-      view.setUint8(at + 16, rgb >> 16);
-      view.setUint8(at + 17, (rgb >> 8) & 255);
-      view.setUint8(at + 18, rgb & 255);
-      view.setUint8(at + 19, material);
-    });
-    return { data, count: this.points.length, half: this.half };
-  }
-}
-
-const noise = (a, b = 0) => {
-  const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return n - Math.floor(n);
-};
+import {
+  MATERIAL as X, Mesh, noise, WHITE, WALL, RED, ROOF, WOOD, DARK, GLASS, GOLD, STONE, POOL,
+} from './tour-mesh.js';
+import { CITY_MODELS, MANSIONS } from './tour-models-city.js';
 
 // --- Gebäude ------------------------------------------------------------------
 
@@ -644,6 +432,43 @@ const BUILD = {
       m.ball(Math.sin(i * 5) * 0.015, 0.08 + k * 0.44, 0.2 + Math.sin(k * Math.PI * 0.72) * 0.34, 0.017 - k * 0.006, i % 2 ? '#8fd2ea' : '#dff5fc', { sides: 6, rings: 4, material: X.glow });
     }
   }],
+  hood: [0, (m) => {
+    m.ball(0, -0.006, 0.274, 0.038, '#6b4a34', { sides: 9, rings: 6, k: 1.1 });
+    m.ball(0, 0.02, 0.27, 0.027, '#d29c74', { sides: 8, rings: 5 });
+    m.round(0, 0, 0.16, 0.245, 0.062, 0.036, '#8a6a4a', X.plain, 9);
+  }],
+  club: [0, (m) => {
+    m.round(0.058, 0.04, 0.12, 0.28, 0.008, 0.01, WOOD, X.wood, 6);
+    m.round(0.058, 0.04, 0.28, 0.35, 0.014, 0.022, '#7a5430', X.wood, 7);
+    m.box(-0.075, -0.02, -0.06, 0.06, 0.1, 0.19, '#7a5a34', X.wood);
+  }],
+  spear: [0, (m) => {
+    m.round(0.062, 0.03, 0, 0.42, 0.006, 0.006, WOOD, X.wood, 5);
+    m.round(0.062, 0.03, 0.42, 0.48, 0.014, 0, '#d5d8d8', X.plain, 5);
+  }],
+  shield: [0, (m) => {
+    m.box(-0.075, 0.03, 0.005, 0.045, 0.08, 0.21, RED, X.plain);
+    m.box(-0.048, 0.045, -0.022, 0.056, 0.13, 0.16, GOLD, X.plain);
+  }],
+  // Einsturzgefahr: Stützbalken und herabgefallene Brocken; Maße für ein Feld, tour.js dehnt sie auf die Größe.
+  cracks: [1, (m) => {
+    for (const [side, u] of [[1, 0.16], [1, 0.84], [-1, 0.16], [-1, 0.84]]) {
+      const v = (k) => 0.5 + side * k;
+      const [p, q] = [[u, v(0.49), 0], [u, v(0.3), 0.6]];
+      for (const [du, dv, out] of [[-0.022, 0, [-1, 0, 0]], [0.022, 0, [1, 0, 0]]]) {
+        m.face([[p[0] + du, p[1], 0], [q[0] + du, q[1], q[2]], [q[0] + du, q[1] - side * 0.04, q[2]], [p[0] + du, p[1] - side * 0.04, 0]], out, WOOD, X.wood);
+      }
+      m.face([[p[0] - 0.022, p[1], 0], [p[0] + 0.022, p[1], 0], [q[0] + 0.022, q[1], q[2]], [q[0] - 0.022, q[1], q[2]]], [0, side, 0.3], '#a9764a', X.wood);
+    }
+    for (let i = 0; i < 14; i++) {
+      const [u, s] = [0.08 + noise(i, 3) * 0.84, 0.014 + noise(i, 7) * 0.022];
+      const v = 0.5 + (i % 2 ? 1 : -1) * (0.43 + noise(i, 9) * 0.05);
+      m.box(u - s, v - s, u + s, v + s, 0, s * 1.6, i % 3 ? '#e2d3ac' : ROOF, X.stone);
+    }
+  }],
+  miasma: [1, (m) => {
+    for (const [u, v] of [[0.2, 0.9], [0.8, 0.95], [0.95, 0.3], [0.05, 0.25]]) m.round(u, v, 0, 1.3, 0.08, 0.2, '#a9ba54', X.steam, 12);
+  }],
   shadow: [0, (m) => m.round(0, 0, 0, 0.012, 0.07, 0.07, '#000000', X.blob, 10)],
   basket: [0, (m) => m.round(0, 0.05, 0.2, 0.27, 0.03, 0.045, '#b98a4c', X.plain, 8)],
   rock0: [1, (m) => {
@@ -674,7 +499,8 @@ for (let stage = 0; stage < 3; stage++) {
     for (const [u, v] of [[1.1, 0.25], [1.3, 0.4]]) m.round(u, v, 0, 0.2, 0.1, 0.05, '#d9b84e', X.thatch, 8);
   }];
 }
-HOUSES.forEach((paint, level) => { BUILD[`house${level}`] = [1, paint]; });
+Object.assign(BUILD, CITY_MODELS);
+[...HOUSES, ...MANSIONS].forEach((paint, level) => { BUILD[`house${level}`] = [1, paint]; });
 
 /**
  * Wo es an einem Gebäude brennt: [u, v, Höhe, Maß] in Feldern ab der Ecke, die Schauseite
@@ -689,6 +515,9 @@ const BLAZE_SPOTS = {
   house4: [[0.5, 0.205, 0.76, 0.32], [0.2, 0.205, 0.76, 0.3], [0.8, 0.205, 0.76, 0.3], [0.165, 0.72, 0.5, 0.26]],
   house5: [[0.5, 0.205, 1.04, 0.32], [0.2, 0.205, 1.04, 0.3], [0.8, 0.205, 1.04, 0.3], [0.165, 0.72, 0.5, 0.26]],
   house6: [[0.5, 0.35, 1.3, 0.4], [0.17, 0.35, 1.03, 0.26], [0.83, 0.35, 1.03, 0.26]],
+  house7: [[0.3, 0.27, 1.2, 0.4], [0.7, 0.27, 1.2, 0.4], [0.17, 0.75, 0.42, 0.26]],
+  house8: [[0.2, 0.25, 1.5, 0.3], [0.8, 0.25, 1.5, 0.3], [0.5, 0.31, 1.14, 0.34]],
+  house9: [[0.5, 0.31, 1.42, 0.34], [0.14, 0.3, 0.92, 0.26], [0.86, 0.3, 0.92, 0.26]],
   farm: [[0.5, 0.42, 0.54, 0.55], [1.5, 0.7, 0, 0.7], [0.6, 1.5, 0, 0.7], [1.45, 1.5, 0, 0.8]],
   granary: [[1, 0.87, 1.14, 0.75], [0.5, 0.87, 1.14, 0.7], [1.5, 0.87, 1.14, 0.7]],
   market: [[0.48, 0.21, 0.14, 0.55], [0.26, 0.72, 0.14, 0.55], [0.73, 0.68, 0.14, 0.55]],

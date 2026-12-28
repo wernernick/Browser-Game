@@ -11,8 +11,9 @@
 //
 // Koordinaten: x = Karte x, z = Karte y, y nach oben, 1 = ein Feld.
 
-import { BUILDINGS, HOUSE_LEVELS, TERRAIN } from './config.js';
+import { BUILDINGS, HOUSE_LEVELS, MONUMENT_STAGES, TERRAIN } from './config.js';
 import { createIndex } from './engine.js';
+import { isRoad as carriesRoad } from './state.js';
 import { setIcon } from './icons.js';
 import { planTour, createWalk, createRoam, facing } from './tour-path.js';
 import { blazeSpots, buildModels, groundMesh, WATER_LEVEL } from './tour-models.js';
@@ -30,14 +31,17 @@ const FLOATS = 12;               // je Exemplar: Ort 3, Zufall, cos, sin, Maß, 
 const SUN = normalize([-0.52, 0.6, 0.42]);
 
 /** Durchsichtiges, wird zuletzt gezeichnet. Rauch: [unterer Rand, Höhe] in Feldern. */
-const GLASSY = ['shadow', 'potterySmoke', 'bathsSmoke', 'fireSmoke'];
+const GLASSY = ['shadow', 'miasma', 'potterySmoke', 'bathsSmoke', 'fireSmoke'];
 const SMOKE = { pottery: [0.4, 0.75], baths: [1.07, 0.74], fire: [0.7, 1.4] };
 
 const TUNICS = ['#d9d2bd', '#b8472f', '#4f7d8c', '#c99a3a', '#7d8f4a'];
 const DRESS = {
   carrier: '#9c6b3f', vendor: '#4f7d8c', collector: '#7a2f55', priest: '#f4f0e4', bearer: '#5f86a8',
-  farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a', fireman: '#b3301f',
+  farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a', fireman: '#b3301f', guard: '#4f6a86', builder: '#c08a3e',
+  healer: '#f2efe2', pupil: '#7fae5a', scholar: '#4f8c92', senator: '#f8f4ea', soldier: '#a8392a', raider: '#5b5a3c',
 };
+/** Was eine Figur trägt, als eigene Körper. */
+const GEAR = { fireman: ['helmet'], soldier: ['helmet', 'spear', 'shield'], guard: ['helmet'], raider: ['hood', 'club'] };
 
 function normalize(v) {
   const length = Math.hypot(...v);
@@ -321,7 +325,7 @@ function placeCity(city, info) {
   const { size, terrain } = city.map;
   const index = createIndex(city);
   const at = (x, y) => (x >= 0 && y >= 0 && x < size && y < size ? y * size + x : -1);
-  const isRoad = (x, y) => index[at(x, y)]?.type === 'road';
+  const isRoad = (x, y) => carriesRoad(index[at(x, y)]?.type);
   const isWater = (x, y) => at(x, y) >= 0 && TERRAIN[terrain[at(x, y)]].id === 'water';
   const list = [];
   const put = (model, x, z, [dx, dz] = [0, 1], y = 0) => list.push({
@@ -336,16 +340,64 @@ function placeCity(city, info) {
       put(id === 'rock' ? 'rock0' : `trees${(x * 3 + y) % 3}`, x + 0.5, y + 0.5, turn);
     }
   }
+  /** Leitungen, Mauern, Tore: Teile je nach Nachbarn. */
+  const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const joins = {
+    wall: ({ type }) => BUILDINGS[type]?.blocks,
+    water: ({ type }) => BUILDINGS[type]?.carries?.includes('water') || type === 'reservoir' || type === 'fountain',
+  };
+  function placeLinked(b) {
+    const near = (kind) => SIDES.filter(([dx, dy]) => {
+      const other = index[at(b.x + dx, b.y + dy)];
+      return other && joins[kind](other);
+    });
+    const [cx, cy] = [b.x + 0.5, b.y + 0.5];
+    const all = (model, dirs) => { for (const dir of dirs) put(model, cx, cy, dir); };
+    const { blocks, carries } = BUILDINGS[b.type];
+    const roadDirs = SIDES.filter(([dx, dy]) => isRoad(b.x + dx, b.y + dy));
+    if (roadDirs.length && carries?.includes('road')) {
+      // Quer zur Straße; an Kreuzungen entscheidet, woher Mauer oder Leitung kommt.
+      const straight = roadDirs.every(([dx]) => dx === roadDirs[0][0] || dx === -roadDirs[0][0]);
+      const other = near(blocks ? 'wall' : 'water')[0];
+      const [dx, dy] = straight || !other ? roadDirs[0] : [other[1], other[0]];
+      put(blocks ? 'gate' : 'archway', cx, cy, [dx, dy]);
+      if (!blocks) all('ductBare', [[dy, dx], [-dy, -dx]]);
+      return;
+    }
+    if (carries?.includes('road')) {
+      put(blocks ? 'gate' : 'archway', cx, cy);
+      if (!blocks) all('ductBare', [[1, 0], [-1, 0]]);
+      return;
+    }
+    const pair = (dirs) => (dirs.length ? dirs : [[1, 0], [-1, 0]]);
+    if (blocks) {
+      const dirs = pair(near('wall'));
+      const straight = dirs.length === 2 && dirs[0][0] === -dirs[1][0] && dirs[0][1] === -dirs[1][1];
+      all('wallArm', dirs);
+      put(straight || carries ? 'wallCore' : 'wallTower', cx, cy);
+      if (carries) all('ductBare', near('water').length ? near('water') : [[0, 1], [0, -1]]);
+    } else {
+      const dirs = pair(near('water'));
+      all('ductArm', dirs);
+      put('ductPost', cx, cy);
+    }
+  }
   const burning = new Set(info.events.filter((e) => e.type === 'fire').map((e) => e.target));
   for (const b of city.buildings) {
     if (b.type === 'road' || !BUILDINGS[b.type]) continue;
+    if (BUILDINGS[b.type].blocks || BUILDINGS[b.type].carries) {
+      placeLinked(b);
+      continue;
+    }
     const span = BUILDINGS[b.type].size;
     // Die Schauseite zeigt zur Straße, am Hafen zum Wasser.
     const wanted = b.type === 'harbour' ? isWater : isRoad;
     const { dir, hits } = facing(b, wanted);
+    const entry = info.buildings.get(b.id);
     const [cx, cy] = [b.x + span / 2, b.y + span / 2];
     let model = b.type;
     if (b.type === 'house') model = b.level === 0 && b.residents <= 0 ? 'plot' : `house${b.level}`;
+    if (b.type === 'monument') model = `monument${b.level}`;
     if (b.type === 'farm') model = `farm${Math.min(2, Math.floor((b.progress || 0) * 3))}`;
     if (b.type === 'theatre' && info.buildings.get(b.id)?.burning > 0) model = 'theatreEmpty';
     put(model, cx, cy, dir);
@@ -354,7 +406,15 @@ function placeCity(city, info) {
       const [low, rise] = SMOKE[type];
       Object.assign(list.at(-1), { tint: [low, 0, 0], rise });
     };
-    if (info.buildings.get(b.id)?.burning > 0) {
+    if (entry?.sick > 0) {
+      put('miasma', cx, cy, dir);
+      Object.assign(list.at(-1), { tint: [0, 0, 0], rise: 1.3 });
+    }
+    if (entry?.cracked > 0) {
+      put('cracks', cx, cy, dir);
+      list.at(-1).scale = span;
+    }
+    if (entry?.burning > 0) {
       const [dx, dz] = dir;
       const spots = blazeSpots(b.type === 'house' ? `house${b.level}` : b.type, span);
       for (const { u, v, z, scale } of spots) {
@@ -637,7 +697,7 @@ export function openTour(dialog, city, info) {
   function people(eye) {
     const list = [];
     for (const w of crowd.list) {
-      const field = w.kind === 'farmer';
+      const field = w.kind === 'farmer' || w.free;
       const lane = w.still ? 0 : 0.24;
       const x = w.x + (field ? 0 : 0.5 - w.dy * lane);
       const z = w.y + (field ? 0 : 0.5 + w.dx * lane);
@@ -647,8 +707,8 @@ export function openTour(dialog, city, info) {
       list.push({ ...at, model: 'person', tint: rgb(DRESS[w.kind] ?? TUNICS[(w.tone ?? 0) % TUNICS.length]) });
       list.push({ ...at, model: 'shadow' });
       if (w.load) list.push({ ...at, model: 'basket' });
+      for (const model of GEAR[w.kind] ?? []) list.push({ ...at, model });
       if (w.kind === 'fireman') {
-        list.push({ ...at, model: 'helmet' });
         if (w.still && Math.sin(time * 4 + w.slot * 2) > -0.2) list.push({ ...at, model: 'water' });
       }
     }
@@ -657,9 +717,15 @@ export function openTour(dialog, city, info) {
 
   function describeBuilding(building) {
     const def = BUILDINGS[building.type];
-    const { burning, guarded } = info.buildings.get(building.id) ?? {};
+    const { burning, guarded, sick, cracked, reachedBy } = info.buildings.get(building.id) ?? {};
     if (burning > 0) {
       say('Es brennt!', guarded ? 'Der Löschtrupp ist schon bei der Arbeit.' : 'Hier fehlt eine Feuerwache in der Nähe.');
+    } else if (sick > 0) {
+      say('Seuche!', reachedBy.has('hospital') || reachedBy.has('doctor') ? 'Die Kranken werden schon versorgt.' : 'Hier fehlt ein Arzt oder ein Hospital in der Nähe.');
+    } else if (cracked > 0) {
+      say(`${def.name}: Risse!`, reachedBy.has('repair') ? 'Die Baumeister sind unterwegs.' : 'Hier fehlt eine Bauhütte in der Nähe.');
+    } else if (building.type === 'monument') {
+      say(def.name, building.level < MONUMENT_STAGES.length ? `Noch im Bau: ${MONUMENT_STAGES[building.level].name}.` : 'Das Wahrzeichen der Stadt ist vollendet.');
     } else if (building.type === 'house') {
       const { name } = HOUSE_LEVELS[building.level];
       say(name, `Hier wohnen ${Math.floor(building.residents)} Menschen.`);

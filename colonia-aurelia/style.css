@@ -57,6 +57,7 @@ button:disabled { opacity: .45; cursor: default; }
 .btn-wide { width: 100%; }
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn { flex: 1; }
+.btn-stack { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- Aufbau ---------- */
 
@@ -147,6 +148,12 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .event-chip.is-good { background: rgba(74, 90, 28, .95); border-color: #a9b95a; }
 .event-months { font-size: 11px; opacity: .85; }
+/* Viel auf einmal: Auf dem Handy nur die Namen, dann passen zwei nebeneinander. Der Tipp zeigt den Rest. */
+@media (max-width: 600px), (max-height: 500px) {
+  .events:has(> :nth-child(3)) { gap: 4px; }
+  .events:has(> :nth-child(3)) .event-chip { gap: 4px; padding: 0 9px 0 7px; font-size: 12px; }
+  .events:has(> :nth-child(3)) .event-chip:not(.is-raid) .event-months { display: none; }
+}
 .toast {
   align-self: center;
   max-width: 100%;
@@ -526,7 +533,7 @@ button:disabled { opacity: .45; cursor: default; }
   .hud { gap: 8px; }
 }
 /* Sehr niedrig: Das offene Infofeld braucht den Platz der Ereignisse. */
-@media (orientation: landscape) and (max-height: 360px) {
+@media (orientation: landscape) and (max-height: 400px) {
   .notices:has(~ .info:not([hidden])) .events, .notices:has(~ .layers:not([hidden])) .events { display: none; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) {

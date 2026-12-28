@@ -524,8 +524,29 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
 ### Paket 4 – Grafik, Oberfläche, Ton
 Bilder für alle neuen Gebäude (Senat und Monument 3 × 3, das Monument in jedem Bauabschnitt), drei Hausstufen, Schutt, die drei Kreuzungen;
 Aquädukt und Mauer je nach Nachbarn. Zeichen, Klang und Meldung für Risse, Seuche, Diebstahl, Überfall und Rang. Angreifer ziehen ab der Ankündigung vom
-Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut oder Toten. Lagerliste aus `GOODS`, Gefahrentext aus `HAZARDS`. Das Handbuch (`catalog.js`) nennt den Regler noch „Gefahren“, er heißt jetzt „Brände“.
+Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut oder Toten. Lagerliste aus `GOODS`, Gefahrentext aus `HAZARDS`.
 Auch im 3D-Rundgang.
+
+#### Festgelegt in Paket 4 (Teil B)
+- Neue Dateien, beide schon in der Import-Map: `js/iso.js` (Grundkörper der Bilder), `js/sprites-city.js` (Bilder der neuen Bauten),
+  `js/tour-mesh.js` (Grundkörper für 3D), `js/tour-models-city.js` (3D-Körper der neuen Bauten).
+- Verbundene Bauten: `building()` bekommt `links` (Bitmaske 1 N, 2 O, 4 S, 8 W) und `across`. In 3D setzt `placeLinked()` in `tour.js`
+  dieselben Nachbarn aus Teilen zusammen. Straße ist überall, was `isRoad()` aus `state.js` sagt.
+- `cityNews()` ersetzt `fireNews()`: ein Eintrag je Meldung, `cell` statt Gebäude, wenn es nur einen Ort gibt.
+- `goalsNote(level, city)` sagt in den Zielen, dass „Abgewehrte Überfälle“ bei ausgeschalteten Überfällen entfällt. Ränge kommen aus `info.rank.goals`.
+- Räuber laufen bis zum Eintreffen vom Einfallsort heran und fliehen danach; das Ergebnis steht in der Meldung. Kein Kampf im Bild.
+- Bei drei oder mehr Meldungen zeigen Handys nur die Namen; ist die Karte eingefärbt oder ein Infofeld offen, sind sie bei bis zu 400 px Höhe ausgeblendet.
+- Einsturzgefahr: in der Stadt Risse, in 3D Stützbalken und Brocken.
+- Geprüft in Chromium: alle Gebäude in 2D und in 3D von zwei Seiten, geführter Rundgang, acht Größen (360×640 bis 1280×800, Tippflächen ab 44 px),
+  260 Monate Meldungen, ein Überfall von der Ankündigung bis zur Flucht. Nicht geprüft: iPhone, Safari, Klang nach Gehör.
+
+Für Paket 5 noch anzuschließen:
+- Aquädukt und Mauer ziehen wie Straßen (`paveCell`/`paveTo` in `ui.js`); Schutt schnell abreißen geht schon.
+- `#dangers-modal` steht in `index.html` (Antworten `all`, `dangers`, `off`), ist aber nicht verdrahtet: in `modals` aufnehmen, `city.offerDangers`.
+  Mit `offerHazards` zusammen nur ein Fenster zeigen.
+- Der Hinweis nach dem Einschalten sagt noch „Gefahren sind eingeschaltet“; der Regler heißt jetzt „Brände“.
+- Dringende Ratschläge (`cracks`, `plague`, Überfall) ohne Wartezeit zeigen; `planAdvice` zählt in `damage` nur Brände und `ruin`.
+- Fest zum fertigen Monument (Klänge `stage` und `rank` gibt es, die Feier fehlt), `?v=9` überall.
 
 ### Paket 5 – Zusammenbau
 Aquädukt und Mauer ziehen wie Straßen, alle drei Regler im Startfenster und im Spiel, `safe` und `peaceful` nicht in `prefs.city` übernehmen, Monument-Fest, `?v=9`.

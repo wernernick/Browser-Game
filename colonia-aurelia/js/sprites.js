@@ -1,158 +1,15 @@
 // Colonia Aurelia – selbst gezeichnete isometrische Grafiken. Nur Zeichenbefehle.
 //
-// Kachelkoordinaten: u nach rechts unten, v nach links unten, z nach oben, alles
-// in Feldern. Eine Kachel ist 100 Einheiten breit und 50 hoch.
+// Grundformen und Koordinaten: iso.js. Die Bauten aus „Ausbau 3, Teil B“: sprites-city.js.
 
-const TAU = Math.PI * 2;
-export const sx = (u, v) => (u - v) * 50;
-export const sy = (u, v, z = 0) => (u + v) * 25 - z * 50;
-const P = (u, v, z = 0) => [sx(u, v), sy(u, v, z)];
+import {
+  TAU, P, sx, sy, noise, poly, line, oval, flat, shade, box, opening, TILE, THATCH, WOODROOF, gable, column,
+  amphora, sack, tree, rock, dome, plot,
+} from './iso.js';
+import { CITY, MANSIONS } from './sprites-city.js';
 
-/** Fester „Zufall“, damit nichts flimmert. */
-export const noise = (a, b = 0, k = 0) => {
-  const n = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453;
-  return n - Math.floor(n);
-};
-
-// --- Grundformen -------------------------------------------------------------
-
-function poly(c, points, fill, edge) {
-  c.beginPath();
-  c.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
-  c.closePath();
-  c.fillStyle = fill;
-  c.fill();
-  if (edge) { c.strokeStyle = edge; c.lineWidth = 1; c.stroke(); }
-}
-function line(c, points, stroke, width) {
-  c.beginPath();
-  c.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
-  c.strokeStyle = stroke;
-  c.lineWidth = width;
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.stroke();
-}
-function oval(c, x, y, rx, ry, fill) {
-  c.beginPath();
-  c.ellipse(x, y, rx, ry, 0, 0, TAU);
-  c.fillStyle = fill;
-  c.fill();
-}
-const flat = (c, u0, v0, u1, v1, fill, z = 0, edge) =>
-  poly(c, [P(u0, v0, z), P(u1, v0, z), P(u1, v1, z), P(u0, v1, z)], fill, edge);
-const shade = (c, u0, v0, u1, v1) => flat(c, u0 + 0.08, v0 + 0.02, u1 + 0.14, v1 + 0.08, 'rgba(45,30,10,.22)');
-
-/** Quader: linke Seite (v = v1), rechte Seite (u = u1) und Deckel. */
-function box(c, u0, v0, u1, v1, z0, z1, left, right, top) {
-  poly(c, [P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], left, 'rgba(60,35,15,.35)');
-  poly(c, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], right, 'rgba(60,35,15,.35)');
-  // Sanftes Licht: oben hell, zum Boden hin dunkler.
-  if (z1 - z0 >= 0.2) {
-    const [, y1] = P(u1, v1, z1);
-    const light = c.createLinearGradient(0, y1 - (u1 - u0) * 25, 0, sy(u1, v1, z0));
-    light.addColorStop(0, 'rgba(255,240,200,.16)');
-    light.addColorStop(0.55, 'rgba(255,240,200,0)');
-    light.addColorStop(1, 'rgba(50,25,5,.28)');
-    poly(c, [P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], light);
-    poly(c, [P(u1, v0, z0), P(u1, v1, z0), P(u1, v1, z1), P(u1, v0, z1)], light);
-  }
-  if (top) flat(c, u0, v0, u1, v1, top, z1);
-}
-/** Tür oder Fenster auf der linken (side 'l') bzw. rechten Seite eines Quaders. */
-function opening(c, side, at, edge, w, z0, z1, fill = '#4a3020') {
-  const pts = side === 'l'
-    ? [P(at, edge, z0), P(at + w, edge, z0), P(at + w, edge, z1), P(at, edge, z1)]
-    : [P(edge, at, z0), P(edge, at + w, z0), P(edge, at + w, z1), P(edge, at, z1)];
-  poly(c, pts, fill, '#e9dcc0');
-}
-
-const TILE = ['#c8603c', '#a5462c', '#8d3a25'];
-const THATCH = ['#d9b65e', '#b8953f', '#9a7b30'];
-const WOODROOF = ['#b98d52', '#98703c', '#7d5a2e'];
-
-/** Satteldach, First entlang u. colors: [vorn, Giebel, hinten]. */
-function gable(c, u0, v0, u1, v1, z, rise, colors, wall = '#e4d5b0') {
-  const mid = (v0 + v1) / 2;
-  const top = z + rise;
-  poly(c, [P(u0, v0, z), P(u1, v0, z), P(u1, mid, top), P(u0, mid, top)], colors[2]);
-  poly(c, [P(u1, v0, z), P(u1, v1, z), P(u1, mid, top)], wall, 'rgba(60,35,15,.35)');
-  poly(c, [P(u0, v1, z), P(u1, v1, z), P(u1, mid, top), P(u0, mid, top)], colors[0], colors[1]);
-  const sheen = c.createLinearGradient(0, sy(u0, mid, top), 0, sy(u1, v1, z));
-  sheen.addColorStop(0, 'rgba(255,230,190,.32)');
-  sheen.addColorStop(1, 'rgba(60,20,0,.16)');
-  poly(c, [P(u0, v1, z), P(u1, v1, z), P(u1, mid, top), P(u0, mid, top)], sheen);
-  const n = Math.round((u1 - u0) * 9);
-  for (let i = 1; i < n; i++) {
-    const u = u0 + ((u1 - u0) * i) / n;
-    line(c, [P(u, v1, z), P(u, mid, top)], 'rgba(70,25,8,.28)', 1.4);
-  }
-  line(c, [P(u0, v1, z), P(u1, v1, z)], colors[1], 3);
-  line(c, [P(u0, mid, top), P(u1, mid, top)], '#efc49a', 2.6);
-}
-
-function column(c, u, v, z0, z1) {
-  const [x, y0] = P(u, v, z0);
-  const [, y1] = P(u, v, z1);
-  c.fillStyle = '#f6eedb';
-  c.fillRect(x - 3.6, y1, 7.2, y0 - y1);
-  c.fillStyle = '#c3b495';
-  c.fillRect(x + 1, y1, 2.6, y0 - y1);
-  oval(c, x, y0, 5, 2.6, '#ddd0b2');
-  c.fillStyle = '#fff9ea';
-  c.fillRect(x - 5.5, y1 - 3, 11, 4);
-}
-
-function amphora(c, u, v, z = 0, s = 1) {
-  const [x, y] = P(u, v, z);
-  oval(c, x + 2 * s, y, 6 * s, 2.5 * s, 'rgba(40,20,5,.25)');
-  oval(c, x, y - 8 * s, 5 * s, 8 * s, '#b8663c');
-  c.fillStyle = '#9c5030';
-  c.fillRect(x - 2 * s, y - 20 * s, 4 * s, 6 * s);
-  oval(c, x - 1.6 * s, y - 10 * s, 1.6 * s, 4 * s, '#d8895a');
-}
-function sack(c, u, v, z = 0) {
-  const [x, y] = P(u, v, z);
-  oval(c, x, y - 5, 6, 7, '#cdb079');
-  oval(c, x, y - 12, 2.5, 2.5, '#a98c58');
-}
-
-export function tree(c, u, v, kind, scale = 1) {
-  const [x, y] = P(u, v);
-  c.save();
-  c.translate(x, y);
-  c.scale(scale, scale);
-  oval(c, 8, 2, 16, 6, 'rgba(30,40,10,.28)');
-  c.fillStyle = '#6b4a2b';
-  c.fillRect(-2.5, -14, 5, 15);
-  if (kind === 0) {                              // Pinie
-    oval(c, 0, -30, 19, 11, '#3f6a34');
-    oval(c, -5, -34, 12, 7, '#56843f');
-    oval(c, 7, -27, 9, 5, '#335829');
-  } else if (kind === 1) {                       // Zypresse
-    oval(c, 0, -34, 8, 27, '#2f5530');
-    oval(c, -2.5, -38, 4, 19, '#47753c');
-  } else {                                       // Ölbaum
-    oval(c, -6, -22, 11, 10, '#6d8a52');
-    oval(c, 7, -25, 11, 11, '#5d7b46');
-    oval(c, 0, -32, 10, 9, '#85a166');
-  }
-  c.restore();
-}
-
-export function rock(c, seed) {
-  for (let i = 0; i < 3; i++) {
-    const u = 0.25 + noise(seed, i, 1) * 0.5;
-    const v = 0.25 + noise(seed, i, 2) * 0.5;
-    const [x, y] = P(u, v);
-    const s = 0.7 + noise(seed, i, 3) * 0.6;
-    oval(c, x + 5, y, 20 * s, 7 * s, 'rgba(40,30,10,.25)');
-    poly(c, [[x - 18 * s, y], [x - 8 * s, y - 20 * s], [x + 4 * s, y - 25 * s], [x, y + 5 * s]], '#b4ad9f');
-    poly(c, [[x, y + 5 * s], [x + 4 * s, y - 25 * s], [x + 14 * s, y - 13 * s], [x + 18 * s, y]], '#857f73');
-  }
-}
+export { sx, sy, noise, tree, rock } from './iso.js';
+export { cracks } from './sprites-city.js';
 
 // --- Boden --------------------------------------------------------------------
 
@@ -213,8 +70,6 @@ export function road(c, links) {
 }
 
 // --- Gebäude ------------------------------------------------------------------
-
-const plot = (c, s, fill, inset = 0.04) => flat(c, inset, inset, s - inset, s - inset, fill);
 
 function tent(c, u, v, cloth, dark) {
   shade(c, u, v, u + 0.42, v + 0.36);
@@ -282,7 +137,8 @@ function house(c, level, empty, seed) {
     return;
   }
   if (level === 5) return domus(c);
-  if (level >= 6) return palace(c);
+  if (level === 6) return palace(c);
+  if (MANSIONS[level]) return MANSIONS[level](c);
   plot(c, 1, '#d8cdb0', 0.01);
   box(c, 0.04, 0.04, 0.96, 0.34, 0, 0.62, '#f8f0da', '#d6c8a6');
   for (const u of [0.14, 0.36, 0.58, 0.8]) opening(c, 'l', u, 0.34, 0.08, 0.3, 0.48, '#56708a');
@@ -298,31 +154,6 @@ function house(c, level, empty, seed) {
   tree(c, 0.9, 0.5, 1, 0.55);
   for (const u of [0.42, 0.6, 0.78, 0.95]) column(c, u, 0.96, 0, 0.3);
   line(c, [P(0.34, 0.96, 0.33), P(0.97, 0.96, 0.33)], '#f6eedb', 5);
-}
-
-/** Kuppel auf Höhe z, r in Feldern. */
-function dome(c, u, v, z, r, color, dark) {
-  const [x, y] = P(u, v, z);
-  const w = r * 70;
-  c.beginPath();
-  c.ellipse(x, y, w, w * 0.92, 0, Math.PI, TAU);
-  c.ellipse(x, y, w, w / 2, 0, 0, Math.PI);
-  const light = c.createLinearGradient(x - w, 0, x + w, 0);
-  light.addColorStop(0, color);
-  light.addColorStop(0.4, '#f7ead0');
-  light.addColorStop(1, dark);
-  c.fillStyle = light;
-  c.fill();
-  c.strokeStyle = 'rgba(60,35,15,.4)';
-  c.lineWidth = 1;
-  c.stroke();
-  for (const k of [-0.6, -0.2, 0.25, 0.65]) {
-    c.beginPath();
-    c.ellipse(x, y, Math.abs(k) * w, w * 0.92, 0, k < 0 ? Math.PI : -Math.PI / 2, k < 0 ? 1.5 * Math.PI : 0);
-    c.strokeStyle = 'rgba(80,45,20,.22)';
-    c.stroke();
-  }
-  oval(c, x, y - w * 0.92, 4, 2.6, dark);
 }
 
 /** Domus: zwei Geschosse um einen Säulenhof mit Wasserbecken. */
@@ -705,10 +536,14 @@ const BUILD = {
   },
 };
 
-export function building(c, type, { level = 0, empty = false, stage = 2, seed = 0, links = 10 } = {}) {
-  if (type === 'road') road(c, links);
-  else if (type === 'house') house(c, level, empty, seed);
-  else BUILD[type]?.(c, { stage, seed, empty });
+/**
+ * opts: level und empty (Haus), stage (Ernte), seed, links und across (Straßen, Leitungen, Mauern),
+ * level und busy (Monument). Was fehlt, steht auf einer brauchbaren Ansicht für Knöpfe.
+ */
+export function building(c, type, { level, empty = false, stage = 2, seed = 0, links, across, busy } = {}) {
+  if (type === 'road') road(c, links ?? 10);
+  else if (type === 'house') house(c, level ?? 0, empty, seed);
+  else (BUILD[type] ?? CITY[type])?.(c, { stage, seed, empty, level, links, across, busy });
 }
 
 /** Ruß auf allem, was schon gemalt ist: für brennende Gebäude. */
@@ -778,6 +613,7 @@ export const LIVELY = Object.freeze({
   pottery: [-8, -60, 52, 14], temple: [-18, 40, 12, 86], forum: [-92, -28, 108, 24], well: [-20, 4, 20, 24],
   baths: [-40, -46, 76, 6], harbour: [22, -14, 56, 34], theatre: [-60, 30, 60, 88],
   ship: [-46, -52, 46, 52], fire: [-46, -40, 46, 60],
+  fountain: [-30, 0, 30, 44], senate: [-120, 40, 120, 90], barracks: [-50, -40, 74, 30], sick: [-52, -70, 52, 46],
 });
 
 /**
@@ -812,7 +648,40 @@ export function lively(c, type, t) {
     }
     return;
   }
-  if (type === 'baths') {
+  if (type === 'sick') {
+    // Fahler Dunst, der ums Haus zieht
+    for (let i = 0; i < 9; i++) {
+      const k = (t * 0.12 + i / 9) % 1;
+      const a = i * 2.4 + t * 0.35;
+      oval(c, Math.cos(a) * 30, 20 + Math.sin(a) * 11 - k * 58, 9 + k * 6, 5 + k * 3.4, `rgba(168,186,84,${0.5 * Math.sin(k * Math.PI)})`);
+    }
+    return;
+  }
+  if (type === 'fountain') {
+    const ring = (t * 0.5) % 1;
+    for (const [u, v] of [[0.32, 0.72], [0.72, 0.32], [0.68, 0.7]]) {
+      const [x, y] = P(u, v, 0.16);
+      c.beginPath();
+      c.ellipse(x, y, 2 + ring * 7, 1 + ring * 3.4, 0, 0, TAU);
+      c.strokeStyle = `rgba(230,248,255,${0.8 * (1 - ring)})`;
+      c.lineWidth = 1.3;
+      c.stroke();
+    }
+  } else if (type === 'senate') {
+    for (const u of [0.5, 2.5]) {
+      const flick = Math.sin(t * 11 + u) * 1.4 + Math.sin(t * 17 + u);
+      const [x, y] = P(u, 2.68, 0.26);
+      oval(c, x, y - 12, 13, 13, 'rgba(255,190,80,.2)');
+      oval(c, x, y - 12 - flick / 2, 5.4, 9.6 + flick, '#f0913a');
+      oval(c, x, y - 9, 2.8, 5.4 + flick / 2, '#ffdc70');
+    }
+  } else if (type === 'barracks') {
+    for (const u of [0.24, 1.82]) {
+      const [x, y] = P(u, 0.96);
+      const wave = Math.sin(t * 4 + u) * 2.4;
+      poly(c, [[x, y - 51], [x + 9, y - 49 + wave], [x + 19, y - 50 + wave / 2], [x + 19, y - 38 + wave / 2], [x + 9, y - 37 + wave], [x, y - 38]], '#b8402f', 'rgba(50,20,5,.4)');
+    }
+  } else if (type === 'baths') {
     for (const [i, u] of [[0, 0.56], [1, 1.44]]) {
       const [x, y] = P(u, 0.52, 1.36 - i * 0.14);
       for (let n = 0; n < 3; n++) {
@@ -872,7 +741,13 @@ const TUNICS = ['#d9d2bd', '#b8472f', '#4f7d8c', '#c99a3a', '#7d8f4a'];
 const DRESS = {
   carrier: '#9c6b3f', vendor: '#4f7d8c', collector: '#7a2f55', priest: '#f4f0e4',
   bearer: '#5f86a8', farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a',
-  fireman: '#b3301f',
+  fireman: '#b3301f', guard: '#4f6a86', builder: '#c08a3e', healer: '#f2efe2', pupil: '#7fae5a', scholar: '#4f8c92', senator: '#f8f4ea',
+  soldier: '#a8392a', raider: '#5b5a3c',
+};
+/** Farbe der Fracht eines Trägers: [Farbe, breit, hoch]. */
+const LOADS = {
+  grain: ['#d8bd80', 6, 6.5], clay: ['#b5653c', 6, 5.5], olives: ['#4b5230', 6, 5], grapes: ['#6a2f5c', 6, 5],
+  oil: ['#a9a23a', 3.8, 6.4], wine: ['#7b2f4c', 3.8, 6.4],
 };
 
 /** Figur mit den Füßen im Ursprung, etwa 26 Einheiten hoch. facing: -1 links, 1 rechts. */
@@ -884,6 +759,8 @@ export function figure(c, w, facing) {
   line(c, [[2, -9], [2 - swing, 0]], '#8a5a3a', 2.8);
   poly(c, [[-4, -20], [4, -20], [6, -7], [-6, -7]], color, 'rgba(40,20,5,.55)');
   if (w.kind === 'collector' || w.kind === 'priest') line(c, [[-4, -19], [5, -9]], w.kind === 'priest' ? '#b8472f' : '#e8c45a', 2);
+  if (w.kind === 'senator') line(c, [[-3, -19], [4, -8]], '#7a2f55', 3);
+  if (w.kind === 'healer') line(c, [[-5, -13], [5, -13]], '#5c8a56', 2.4);
   oval(c, 0, -24, 4, 4.2, '#e0ac82');
   oval(c, -facing * 0.8, -26, 4, 2.6, w.kind === 'priest' ? '#f4f0e4' : '#4a3020');
   if (w.kind === 'fireman') {
@@ -895,15 +772,41 @@ export function figure(c, w, facing) {
       poly(c, [[x - 3.5, -12], [x + 3.5, -12], [x + 2.5, -5], [x - 2.5, -5]], '#8b6238', '#4a3020');
       oval(c, x, -12, 3.5, 1.5, '#7cc4dc');
     }
+  } else if (w.kind === 'soldier' || w.kind === 'guard') {
+    const [metal, crest] = w.kind === 'soldier' ? ['#c9b06a', '#a8392a'] : ['#aeb6ba', '#35506b'];
+    oval(c, 0, -26.5, 4.8, 3.6, metal);
+    line(c, [[-3, -31], [3, -31]], crest, 3);
+    line(c, [[facing * 7, 0], [facing * 7, w.kind === 'soldier' ? -36 : -24]], '#6b4a2b', 1.8);
+    if (w.kind === 'soldier') {
+      poly(c, [[facing * 7 - 2, -34], [facing * 7, -40], [facing * 7 + 2, -34]], '#dfe4e4', '#6f7473');
+      oval(c, -facing * 5, -13, 4.4, 6.6, '#c8503c');
+      oval(c, -facing * 5, -13, 1.8, 2.6, '#e8c45a');
+    }
+  } else if (w.kind === 'raider') {
+    // Kapuze, Fellumhang, Fackel oder Keule
+    oval(c, 0, -25.5, 5, 5, ['#6b4a34', '#4d5240', '#7a5a3c'][w.tone ?? 0]);
+    oval(c, facing * 1.4, -23.5, 3, 3.2, '#d29c74');
+    poly(c, [[-5, -20], [5, -20], [3, -14], [-3, -14]], ['#8a6a4a', '#6e6650', '#9a7650'][w.tone ?? 0]);
+    line(c, [[facing * 5, -13], [facing * 9, -26]], '#5a3d20', 2.4);
+    if (w.tone === 1) {
+      oval(c, facing * 9.4, -30, 2.8, 4.6, '#f0913a');
+      oval(c, facing * 9.4, -29, 1.4, 2.6, '#ffdc70');
+    } else oval(c, facing * 9.4, -27.5, 2.6, 3.6, '#7a5430');
+    oval(c, -facing * 5, -13, 4.6, 5.4, '#7a5a34');
+    oval(c, -facing * 5, -13, 1.7, 2, '#b9b2a0');
+  } else if (w.kind === 'builder') {
+    line(c, [[facing * 5, -10], [facing * 9, -19]], '#6b4a2b', 2);
+    line(c, [[facing * 6.4, -20], [facing * 11.6, -17.6]], '#8f9494', 3.4);
+  } else if (w.kind === 'scholar' || w.kind === 'pupil') {
+    line(c, [[facing * 4, -13], [facing * 9, -14]], '#efe2c0', 4);
   } else if (w.kind === 'farmer') {
     oval(c, 0, -27, 7.5, 2.6, '#e6cd7a');
     line(c, [[facing * 4, -15], [facing * 12, -3]], '#6b4a2b', 2);
   } else if (w.kind === 'bearer' || w.load === 'pots') {
     oval(c, -facing * 6, -21, 3.6, 6, '#b8663c');
-  } else if (w.load === 'grain') {
-    oval(c, -facing * 5.5, -20, 6, 6.5, '#d8bd80');
-  } else if (w.load === 'clay') {
-    oval(c, -facing * 5.5, -19, 6, 5.5, '#b5653c');
+  } else if (LOADS[w.load]) {
+    const [paint, rx, ry] = LOADS[w.load];
+    oval(c, -facing * 5.5, -20, rx, ry, paint);
   } else if (w.kind === 'bather') {
     line(c, [[-4, -18], [3, -12]], '#5fa3b8', 3.4);
   } else if (w.kind === 'actor') {

@@ -2,7 +2,9 @@
 //
 //   const sound = createSound(state.prefs.sound)
 //   sound.play('build' | 'demolish' | 'undo' | 'upgrade' | 'good' | 'bad' | 'victory'
-//     | 'alarm' (es brennt) | 'extinguish' (gelöscht) | 'collapse' (abgebrannt))
+//     | 'alarm' (es brennt) | 'extinguish' (gelöscht) | 'collapse' (abgebrannt, eingestürzt)
+//     | 'crack' (Risse) | 'sick' (Seuche) | 'theft' (Diebstahl) | 'horn' (Überfall naht)
+//     | 'battle-won' | 'battle-lost' | 'rank' (Aufstieg der Stadt) | 'stage' (Bauabschnitt fertig))
 //   sound.setEnabled(on)     im Klick auf den Tonknopf aufrufen, dann klingt es sofort
 //
 // Der Audio-Teil des Browsers wird erst bei der ersten Berührung angelegt (iPhone
@@ -25,6 +27,28 @@ const SOUNDS = Object.freeze({
   ]),
   extinguish: [[0, 0.45, 6500, 500, 'noise', 0.55], [0.12, 0.42, 3200, 300, 'noise', 0.35], [0.34, 0.3, 523, 784, 'sine', 0.28]],
   collapse: [[0, 0.45, 1300, 90, 'noise', 0.8], [0, 0.4, 95, 38, 'triangle', 0.9], [0.16, 0.4, 700, 80, 'noise', 0.6], [0.24, 0.3, 70, 34, 'triangle', 0.7]],
+  // Knacken im Gemäuer, dann rieselt es
+  crack: [[0, 0.06, 2600, 500, 'noise', 0.8], [0.09, 0.05, 1900, 400, 'noise', 0.6], [0.05, 0.16, 150, 60, 'triangle', 0.7], [0.2, 0.4, 5200, 1800, 'noise', 0.2]],
+  sick: [[0, 0.4, 330, 294, 'triangle', 0.35], [0.32, 0.4, 311, 262, 'triangle', 0.32], [0.64, 0.6, 247, 220, 'triangle', 0.32]],
+  // Huschende Schritte und klimpernde Münzen
+  theft: [
+    ...[0, 0.11, 0.22].map((at) => [at, 0.05, 700, 200, 'noise', 0.4]),
+    [0.34, 0.12, 2637, 2620, 'sine', 0.22], [0.41, 0.14, 3136, 3110, 'sine', 0.2], [0.5, 0.2, 2349, 2330, 'sine', 0.18],
+  ],
+  // Zwei Rufe eines Signalhorns: Grundton und Quinte
+  horn: [0, 0.62].flatMap((at) => [
+    [at, 0.2, 196, 220, 'sawtooth', 0.2], [at + 0.16, 0.42, 294, 292, 'sawtooth', 0.24], [at + 0.16, 0.42, 147, 146, 'triangle', 0.4],
+  ]),
+  'battle-won': [
+    ...[0, 0.13, 0.24].flatMap((at) => [[at, 0.09, 2093, 1980, 'triangle', 0.24], [at, 0.05, 4200, 1500, 'noise', 0.3]]),
+    [0.42, 0.16, 392, 392, 'sawtooth', 0.2], [0.58, 0.16, 523, 523, 'sawtooth', 0.2], [0.74, 0.55, 659, 659, 'sawtooth', 0.22], [0.74, 0.55, 392, 392, 'triangle', 0.32],
+  ],
+  'battle-lost': [
+    ...[0, 0.13].flatMap((at) => [[at, 0.09, 1976, 1800, 'triangle', 0.24], [at, 0.05, 4200, 1500, 'noise', 0.3]]),
+    [0.28, 0.45, 1300, 90, 'noise', 0.7], [0.3, 0.4, 95, 40, 'triangle', 0.8], [0.6, 0.4, 247, 233, 'sawtooth', 0.2], [0.92, 0.6, 185, 165, 'sawtooth', 0.2],
+  ],
+  rank: [[0, 0.16, 523, 523, 'sawtooth', 0.18], [0.16, 0.1, 523, 523, 'sawtooth', 0.18], [0.27, 0.1, 659, 659, 'sawtooth', 0.18], [0.38, 0.6, 784, 784, 'sawtooth', 0.22], [0.38, 0.6, 1047, 1047, 'sine', 0.25]],
+  stage: [[0, 0.07, 1500, 700, 'triangle', 0.4], [0.16, 0.07, 1500, 700, 'triangle', 0.4], [0.32, 0.07, 1500, 700, 'triangle', 0.4], [0.46, 0.3, 523, 523, 'triangle', 0.4], [0.58, 0.45, 784, 784, 'triangle', 0.4]],
   victory: [
     [0, 0.18, 392, 392, 'sawtooth', 0.2], [0.18, 0.18, 523, 523, 'sawtooth', 0.2],
     [0.36, 0.18, 659, 659, 'sawtooth', 0.2], [0.54, 0.7, 784, 784, 'sawtooth', 0.22],

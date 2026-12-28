@@ -17,7 +17,7 @@
 //       selected  Gebäude {type, x, y} mit Rahmen
 //       ghost     {type, x, y, ok}: Vorschau beim Bauen (ok=false: rot)
 //       coverage  coverageRect(...): eingefärbter Wirkungsbereich
-//       layer     Kennung aus layers.js: Karte nach Brandgefahr oder Dienst einfärben
+//       layer     Kennung aus layers.js: Karte nach Gefahr, Schutz oder Dienst einfärben
 //   view.cellAt(clientX, clientY)     Bodenfeld {x, y} oder null
 //   view.pick(clientX, clientY)       wie cellAt, trifft aber auch Dächer und Wände
 //   view.panBy(dx, dy)                Verschieben in CSS-Pixeln
@@ -29,6 +29,7 @@
 
 import { BUILDINGS, TERRAIN } from './config.js';
 import { createIndex } from './engine.js';
+import { isRoad } from './state.js';
 import { createWalkers } from './walkers.js';
 import { findSigns, bundle, drawSign } from './signs.js';
 import { readLayer, TONES } from './layers.js';
@@ -50,15 +51,21 @@ const BUNDLE_DISTANCE = 46;          // CSS-Pixel
 const MAX_PATCHES = 40;              // mehr geänderte Felder: Ebene ganz neu malen
 const ZOOM_REST = 150;                // ms nach der letzten Zoombewegung, bis neu gemalt wird
 const ZOOM_STRETCH = 1.3;             // so weit wird die Ebene beim Zoomen nur gedehnt
-const FIGURE_BOX = [-17, -36, 17, 5];   // Platz einer Figur um ihre Füße
+const FIGURE_BOX = [-17, -42, 17, 5];   // Platz einer Figur um ihre Füße
 
 /** Höhe über dem Boden in Feldern, für pick(). */
 const HEIGHT = {
-  road: 0, house: [0.4, 0.55, 0.75, 1.1, 0.85, 1.1, 1.4], well: 0.8, farm: 0.4, granary: 1.2,
+  road: 0, house: [0.4, 0.55, 0.75, 1.1, 0.85, 1.1, 1.4, 1.4, 1.5, 1.4], well: 0.8, farm: 0.4, granary: 1.2,
   market: 0.45, temple: 1.4, claypit: 0.1, pottery: 0.6, forum: 0.7, garden: 0.2,
-  baths: 1.1, theatre: 0.9, harbour: 0.9, firehouse: 0.9, ruin: 0.2,
+  baths: 1.1, theatre: 0.9, harbour: 0.9, firehouse: 0.9, ruin: 0.2, rubble: 0.2,
+  prefecture: 1.1, engineer: 0.7, doctor: 0.8, hospital: 1.1, olivegrove: 0.5, oilpress: 0.7, vineyard: 0.4, winery: 0.8,
+  school: 0.8, library: 1.4, reservoir: 0.9, fountain: 1, barracks: 0.8, senate: 1.7, monument: [0.1, 0.3, 1, 2.7, 3.2],
+  aqueduct: 0.7, wall: 0.5, crossing: 0.7, gate: 1, wallduct: 0.7,
 };
-const heightOf = (b) => (b.type === 'house' ? HEIGHT.house[b.level] : HEIGHT[b.type] ?? 0.8);
+function heightOf(b) {
+  const height = HEIGHT[b.type] ?? 0.8;
+  return Array.isArray(height) ? height[b.level] ?? height.at(-1) : height;
+}
 
 // --- Knopf-Bilder ------------------------------------------------------------
 
@@ -88,11 +95,11 @@ export function paintIcon(canvas, type, size = 40) {
     return;
   }
   const span = BUILDINGS[type]?.size ?? 1;
-  const height = span * 50 + (span > 1 ? 55 : 35);
+  const height = span * 50 + (span > 2 ? 90 : span > 1 ? 55 : 35);
   const k = canvas.width / Math.max(span * 100, height);
   c.scale(k, k);
   c.translate(canvas.width / k / 2, (canvas.height / k - height) / 2 + (height - span * 50));
-  art.building(c, type, { level: 2, links: 10 });
+  art.building(c, type, type === 'house' ? { level: 2 } : {});
 }
 
 // --- Karte -------------------------------------------------------------------
@@ -257,7 +264,22 @@ export function createRenderer(canvas) {
 
   const variantAt = (x, y) => Math.floor(art.noise(x, y) * 4);
 
-  const buildingLook = (b) => {
+  /** near(kind): Bitmaske der Nachbarn, an die Straße, Leitung ('water') oder Mauer anschließt. */
+  const buildingLook = (b, near) => {
+    if (b.type === 'aqueduct') return { key: `aq${near('water')}`, opts: { links: near('water') } };
+    if (b.type === 'wall') return { key: `wall${near('wall')}`, opts: { links: near('wall') } };
+    if (b.type === 'wallduct') {
+      return { key: `wd${near('wall')}.${near('water')}`, opts: { links: near('wall'), across: near('water') || 5 } };
+    }
+    if (b.type === 'gate' || b.type === 'crossing') {
+      // Quer zur Straße; an Kreuzungen entscheidet, woher Mauer oder Leitung kommt.
+      const other = near(b.type === 'gate' ? 'wall' : 'water');
+      const roads = near('road');
+      const [along, back] = [roads & 10, roads & 5];
+      const across = along && !back ? 'u' : back && !along ? 'v' : (other & 10) && !(other & 5) ? 'v' : 'u';
+      return { key: `${b.type}${across}`, opts: { across } };
+    }
+    if (b.type === 'monument') return { key: `monument${b.level}`, opts: { level: b.level } };
     if (b.type === 'house') {
       const empty = b.level === 0 && b.residents <= 0;
       const seed = b.id % 2;
@@ -267,9 +289,9 @@ export function createRenderer(canvas) {
       const stage = Math.min(2, Math.floor((b.progress || 0) * 3));
       return { key: `farm${stage}`, opts: { stage } };
     }
-    if (b.type === 'ruin') {
+    if (b.type === 'ruin' || b.type === 'rubble') {
       const seed = Math.floor(art.noise(b.x, b.y, 3) * 4);
-      return { key: `ruin${seed}`, opts: { seed } };
+      return { key: `${b.type}${seed}`, opts: { seed } };
     }
     return { key: b.type, opts: {} };
   };
@@ -292,7 +314,16 @@ export function createRenderer(canvas) {
     const { size, terrain } = city.map;
     const index = createIndex(city);
     const id = (x, y) => (inside(x, y) ? TERRAIN[terrain[y * size + x]].id : null);
-    const isRoad = (x, y) => inside(x, y) && index[y * size + x]?.type === 'road';
+    const roadAt = (x, y) => inside(x, y) && isRoad(index[y * size + x]?.type);
+    const joins = {
+      road: ({ type }) => isRoad(type),
+      wall: ({ type }) => BUILDINGS[type].blocks,
+      water: ({ type }) => BUILDINGS[type].carries?.includes('water') || type === 'reservoir' || type === 'fountain',
+    };
+    const near = (x, y, kind) => [[0, -1], [1, 0], [0, 1], [-1, 0]].reduce((mask, [dx, dy], i) => {
+      const other = inside(x + dx, y + dy) ? index[(y + dy) * size + x + dx] : null;
+      return other && BUILDINGS[other.type] && joins[kind](other) ? mask | (1 << i) : mask;
+    }, 0);
     const before = cells;
     const beforeThings = thingAt;
     cells = new Array(size * size);
@@ -316,8 +347,7 @@ export function createRenderer(canvas) {
             if (other !== null && other !== 'water') shore |= 1 << i;
           });
         }
-        const links = isRoad(x, y) ? (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0)
-          | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0) : null;
+        const links = roadAt(x, y) ? near(x, y, 'road') : null;
         const nature = (kind === 'trees' || kind === 'rock') && !index[cell];
         if (nature) {
           add({ x, y, span: 1, depth: x + y + 1, key: `${kind}${variant}`, paint: (g) => paintNature(g, kind, variant) }, 1);
@@ -328,14 +358,17 @@ export function createRenderer(canvas) {
     for (const b of city.buildings) {
       if (b.type === 'road' || !BUILDINGS[b.type]) continue;
       const span = BUILDINGS[b.type].size;
-      const look = buildingLook(b);
-      const burning = info?.buildings.get(b.id)?.burning > 0;
-      const key = burning ? `${look.key}*` : look.key;
+      const look = buildingLook(b, (kind) => near(b.x, b.y, kind));
+      const { burning = 0, cracked = 0 } = info?.buildings.get(b.id) ?? {};
+      const key = burning > 0 ? `${look.key}*` : cracked > 0 ? `${look.key}!` : look.key;
       const paint = (g) => {
-        art.building(g, b.type, burning && b.type !== 'house' ? { ...look.opts, empty: true } : look.opts);
-        if (burning) art.soot(g, span);
+        art.building(g, b.type, burning > 0 && b.type !== 'house' ? { ...look.opts, empty: true } : look.opts);
+        if (burning > 0) art.soot(g, span);
+        else if (cracked > 0) art.cracks(g, span, heightOf(b));
       };
-      add({ x: b.x, y: b.y, span, depth: b.x + b.y + span, key, paint }, span);
+      // Unter Bogen und Tor geht man hindurch: Beide verdecken, wer auf ihrem Feld steht.
+      const depth = b.x + b.y + span + (b.type === 'gate' || b.type === 'crossing' ? 0.45 : 0);
+      add({ x: b.x, y: b.y, span, depth, key, paint }, span);
       if (inside(b.x, b.y)) cells[b.y * size + b.x].look += `|${key}`;
     }
     things.sort((a, b) => a.depth - b.depth);
@@ -353,6 +386,9 @@ export function createRenderer(canvas) {
           box: art.blazeBox(span, high), paint: (g, t) => art.blaze(g, span, high, Math.min(3, Math.ceil(months)), t),
         });
         continue;
+      }
+      if (info?.buildings.get(b.id)?.sick > 0) {
+        effects.push({ type: 'sick', x: b.x, y: b.y, depth: b.x + b.y + span + 0.01, seed: b.id });
       }
       if (burning.has(b.id)) {
         effects.push({ type: 'fire', x: b.x + span / 2 - 0.5, y: b.y + span / 2 - 0.5, depth: b.x + b.y + span + 0.01, seed: b.id });
@@ -528,7 +564,7 @@ export function createRenderer(canvas) {
     const k = cam.tile / 100 * ratio;
     const movers = [];
     for (const { type, x, y, depth, seed, box = art.LIVELY[type], paint = (g, t) => art.lively(g, type, t) } of effects) {
-      if (type !== 'blaze' && cam.tile < LIVELY_TILE) continue;     // Brände sieht man immer
+      if (type !== 'blaze' && type !== 'sick' && cam.tile < LIVELY_TILE) continue;     // Schäden sieht man immer
       const [px, py] = screen(x, y);
       movers.push({
         px: px * ratio, py: py * ratio, scale: k, box, x: Math.floor(x), y: Math.floor(y), depth,
@@ -537,15 +573,16 @@ export function createRenderer(canvas) {
     }
     for (const w of crowd.list) {
       // Auf der Straße rechts gehen, damit Gegenverkehr aneinander vorbeikommt.
-      const onField = w.kind === 'farmer';
+      const onField = w.kind === 'farmer' || w.free;
       const lane = w.still ? 0 : 0.17;
+      const wet = w.still && w.kind === 'fireman';
       const x = w.x + (onField ? 0 : 0.5 - w.dy * lane);
       const y = w.y + (onField ? 0 : 0.5 + w.dx * lane);
       const [px, py] = screen(x, y);
       movers.push({
-        px: px * ratio, py: py * ratio, scale: k * 1.15, box: w.still ? art.SPLASH_BOX : FIGURE_BOX, x: Math.floor(x), y: Math.floor(y),
+        px: px * ratio, py: py * ratio, scale: k * 1.15, box: wet ? art.SPLASH_BOX : FIGURE_BOX, x: Math.floor(x), y: Math.floor(y),
         // Auf einem Feld eines großen Gebäudes (Acker) vor diesem zeichnen.
-        depth: onField ? Math.floor(w.x) + Math.floor(w.y) + 2.5 : x + y,
+        depth: onField && !w.raider ? Math.floor(w.x) + Math.floor(w.y) + 2.5 : x + y,
         paint: (g) => art.figure(g, w, w.dx - w.dy >= 0 ? 1 : -1),
       });
     }
@@ -613,7 +650,7 @@ export function createRenderer(canvas) {
       place(top, ghost.x, ghost.y);
       diamond(top, span, span, ghost.ok ? 'rgba(130,235,115,.45)' : 'rgba(235,60,40,.55)');
       top.setTransform(1, 0, 0, 1, 0, 0);
-      const opts = ghost.type === 'house' ? { empty: true } : { links: 0 };
+      const opts = ghost.type === 'house' ? { empty: true } : ghost.type === 'road' ? { links: 0 } : {};
       top.globalAlpha = 0.7;
       const [px, py] = screen(ghost.x, ghost.y);
       stamp(top, sprite(`ghost${ghost.type}`, span, (g) => art.building(g, ghost.type, opts)), px * ratio, py * ratio, span);
@@ -628,7 +665,7 @@ export function createRenderer(canvas) {
       return [px, py - heightOf(b) * cam.tile / 2 - 4];
     };
     const far = cam.tile < BUNDLE_TILE;
-    const list = bundle(signs.filter((s) => (layer ? s.kind === 'fire' : !(far && s.wish))), position, far ? BUNDLE_DISTANCE : cam.tile * 0.8, far);
+    const list = bundle(signs.filter((s) => (layer ? s.kind === 'fire' || s.kind === 'sick' : !(far && s.wish))), position, far ? BUNDLE_DISTANCE : cam.tile * 0.8, far);
     const scale = Math.max(0.8, Math.min(1.1, cam.tile / 88)) * ratio;
     for (const sign of list) {
       if (sign.x < -30 || sign.x > width + 30 || sign.y < -10 || sign.y > height + 50) continue;

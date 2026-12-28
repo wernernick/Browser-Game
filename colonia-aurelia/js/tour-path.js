@@ -13,13 +13,18 @@
 
 import { BUILDINGS } from './config.js';
 import { createIndex } from './engine.js';
+import { isRoad } from './state.js';
 
 const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** Sehenswertes, das Wichtigste zuerst; je Art einmal. */
-const SIGHTS = ['forum', 'temple', 'theatre', 'baths', 'harbour', 'firehouse', 'market', 'house', 'garden', 'granary', 'pottery', 'farm', 'well', 'claypit'];
+const SIGHTS = ['monument', 'senate', 'forum', 'temple', 'theatre', 'library', 'baths', 'harbour', 'barracks', 'hospital', 'house', 'market',
+  'fountain', 'reservoir', 'school', 'firehouse', 'prefecture', 'garden', 'vineyard', 'olivegrove', 'winery', 'oilpress', 'doctor', 'engineer',
+  'granary', 'pottery', 'farm', 'well', 'claypit'];
 const MAX_CELLS = 170;           // etwa drei Minuten
-const LOW = new Set(['road', 'garden', 'farm', 'claypit', 'ruin']);
-const HEIGHT = { firehouse: 1.1, ruin: 0.3, forum: 0.7, temple: 1.2, theatre: 0.8, baths: 1, harbour: 0.7, granary: 1, market: 0.4, garden: 0.2, farm: 0.3 };
+const LOW = new Set(['road', 'garden', 'farm', 'claypit', 'ruin', 'rubble', 'vineyard', 'aqueduct', 'crossing']);
+const HEIGHT = { firehouse: 1.1, ruin: 0.3, forum: 0.7, temple: 1.2, theatre: 0.8, baths: 1, harbour: 0.7, granary: 1, market: 0.4, garden: 0.2, farm: 0.3,
+  monument: 2.6, senate: 2, library: 1.4, hospital: 1.1, barracks: 0.8, reservoir: 0.9, fountain: 1, prefecture: 1.1, vineyard: 0.4,
+  olivegrove: 0.5, rubble: 0.3, wall: 0.5, aqueduct: 0.7 };
 
 const SPEED = 1.15;              // Felder je Sekunde
 const PAUSE = 3.4;               // Sekunden je Halt
@@ -67,7 +72,7 @@ export function facing(b, wanted) {
 export function planTour(city) {
   const { size, terrain } = city.map;
   const index = createIndex(city);
-  const road = (cell) => index[cell]?.type === 'road';
+  const road = (cell) => isRoad(index[cell]?.type);
 
   /** Straßenfelder an der Kante eines Gebäudes. */
   const doors = (b) => {
@@ -94,14 +99,14 @@ export function planTour(city) {
   const netOf = new Map();
   const nets = [];
   index.forEach((b, cell) => {
-    if (b?.type !== 'road' || netOf.has(cell)) return;
+    if (!isRoad(b?.type) || netOf.has(cell)) return;
     const net = { cells: [...search(road, size, cell).keys()], buildings: [] };
     for (const c of net.cells) netOf.set(c, net);
     nets.push(net);
   });
   if (nets.length === 0) return null;
   for (const b of city.buildings) {
-    if (b.type === 'road' || !BUILDINGS[b.type]) continue;
+    if (isRoad(b.type) || !BUILDINGS[b.type]) continue;
     for (const net of new Set(doors(b).map((cell) => netOf.get(cell)))) net.buildings.push(b);
   }
   const net = nets.reduce((a, b) => (b.buildings.length - a.buildings.length || b.cells.length - a.cells.length) > 0 ? b : a);
@@ -218,7 +223,7 @@ export function createWalk({ cells, stops }) {
         const dx = building.x + span / 2 - walk.x;
         const dy = building.y + span / 2 - walk.y;
         wantedYaw = Math.atan2(dy, dx);
-        wantedPitch = Math.atan2((building.level > 3 ? 1.2 : HEIGHT[building.type] ?? 0.7) * 0.5 - 0.3, Math.hypot(dx, dy)) + 0.05;
+        wantedPitch = Math.atan2((building.type === 'monument' ? [0.3, 0.6, 1.2, 2.4, 2.8][building.level] : building.level > 3 ? 1.3 : HEIGHT[building.type] ?? 0.7) * 0.5 - 0.3, Math.hypot(dx, dy)) + 0.05;
         wantedSpeed = 0;
       } else if (at >= cells.length) {
         walk.done = true;
@@ -242,7 +247,7 @@ export function createRoam(city, { x, y, yaw }) {
   const { size } = city.map;
   const index = createIndex(city);
   const thing = (cx, cy) => (cx >= 0 && cy >= 0 && cx < size && cy < size ? index[cy * size + cx] : null);
-  const road = (cx, cy) => thing(cx, cy)?.type === 'road';
+  const road = (cx, cy) => isRoad(thing(cx, cy)?.type);
   /** Passt man hier hin, ohne den Straßenrand zu berühren? */
   const fits = (px, py) => [[-1, -1], [1, -1], [-1, 1], [1, 1]]
     .every(([u, v]) => road(Math.floor(px + u * ELBOW), Math.floor(py + v * ELBOW)));
@@ -290,7 +295,7 @@ export function createRoam(city, { x, y, yaw }) {
     facingBuilding() {
       for (let far = 0.2; far < SIGHT; far += 0.1) {
         const b = thing(Math.floor(roam.x + Math.cos(roam.yaw) * far), Math.floor(roam.y + Math.sin(roam.yaw) * far));
-        if (b && b.type !== 'road') return b;
+        if (b && !isRoad(b.type)) return b;
       }
       return null;
     },

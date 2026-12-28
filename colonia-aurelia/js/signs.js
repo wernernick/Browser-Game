@@ -15,15 +15,17 @@ import { houseStatus } from './engine.js';
 import { GLYPHS } from './icons.js';
 
 const TAU = Math.PI * 2;
+const URGENT = ['fire', 'sick', 'cracked'];
 const WISH_BLOCK = 6;            // Felder je Nachbarschaft
 const COLOR = {
   water: '#2f7fa8', bath: '#2f7fa8', food: '#8a6a14', input: '#96502b', full: '#8a6a14', beauty: '#4c7a2c',
-  faith: '#7a3f6d', culture: '#7a3f6d', goods: '#96502b',
+  faith: '#7a3f6d', culture: '#7a3f6d', goods: '#96502b', oil: '#7d7420', wine: '#7a2f4c', running: '#2f7fa8', dry: '#2f7fa8',
+  doctor: '#3f7a3c', school: '#38696f', library: '#38696f', sick: '#6f7a1e', cracked: '#8a5a22',
 };
 
 export function houseLacks(info, house) {
   const entry = info.buildings.get(house.id);
-  if (!entry || entry.burning > 0) return [];   // im Brand zählt nur der Brand
+  if (!entry || entry.burning > 0 || entry.sick > 0) return [];   // Brand und Seuche gehen vor
   const lacks = HOUSE_LEVELS[house.level].needs.filter((need) => !entry.supplies.has(need));
   return entry.connected ? lacks : ['road', ...lacks];
 }
@@ -36,9 +38,10 @@ export function findSigns(city, info) {
     if (!entry) continue;
     let kind = entry.problem;
     if (kind === 'event') kind = info.events.find((e) => e.target === building.id)?.type ?? 'event';
+    if (entry.cracked > 0) kind = 'cracked';   // das Gebäude arbeitet weiter, darum kein `problem`
     if (!kind && building.type === 'house') kind = houseLacks(info, building)[0] ?? null;
     if (kind) {
-      signs.push({ kind, wish: false, event: entry.problem === 'event' || kind === 'fire', building, count: 1 });
+      signs.push({ kind, wish: false, event: entry.problem === 'event' || URGENT.includes(kind), building, count: 1 });
     } else if (building.type === 'house') {
       const { next, missing } = houseStatus(info, building);
       if (next === null || missing.length === 0 || missing.includes('residents')) continue;
@@ -52,7 +55,7 @@ export function findSigns(city, info) {
 /**
  * position(sign) liefert [x, y] auf dem Bildschirm. Aus nahen Zeichen wird eines mit der
  * Anzahl; mixed: auch aus verschiedenen Ursachen, dann zählt die häufigste. Wünsche
- * weichen Mängeln in der Nähe. Ereignisse (Feuer) stehen immer für sich und liegen
+ * weichen Mängeln in der Nähe. Ereignisse und Schäden stehen immer für sich und liegen
  * obenauf. Rückgabe: [{ ...sign, x, y }].
  */
 export function bundle(signs, position, distance, mixed) {

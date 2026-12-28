@@ -1,20 +1,22 @@
 // Colonia Aurelia – Bausteine für Fenster und Anzeigen: Regler, Handel, Ereignisse.
 // Baut nur DOM; geändert wird allein, was die Rückrufe des Aufrufers tun.
 //
-//   createSettingsForm(settings, { running, free, safe, onChange })
+//   createSettingsForm(settings, { running, free, safe, peaceful, onChange })
 //       Schwierigkeitsgrad, Ereignisse und alle Regler als { el, refresh(), map }.
 //       settings (city.settings oder eine Kopie von state.prefs.city) wird direkt
 //       geändert, danach folgt onChange(). running: laufende Stadt, ohne Startkapital.
 //       free: zusätzlich Landschaft und Größe; map = { landscape, size } ist die Wahl.
+//       safe: Mission ohne Gefahren und Überfälle, peaceful: ohne Überfälle; statt der Regler steht dort ein Hinweis.
 //   createTradeForm(city, info, onChange)   { el, refresh(info) }, ändert city.trade
-//       safe: Mission ohne Gefahren, der Regler dafür weicht einem Hinweis.
+//   renderStock(el, city, info)             Vorräte aus GOODS; Getreide mit Platz im Speicher
+//   renderGoalList(el, goals)               Ziele oder Rangbedingungen: [{ label, have, need, done }]
 //   renderEvents(el, events, onPick)        Chips aus eventsRunning() (texts.js)
 //   createLayerBar(el, onPick)              Leiste zum Einfärben der Karte; onPick(Kennung | null)
 //       { set(id | null, city, info) }: zeigt Wahl, Satz und Legende, null blendet sie aus
 //   setSwitch(el, on)                       Schalter .switch
 
 import {
-  SETTINGS, DIFFICULTIES, FREE, GOODS, TRADE, EVENTS,
+  SETTINGS, DIFFICULTIES, FREE, GOODS, TRADE, EVENTS, RULES,
 } from './config.js';
 import {
   changeSetting, difficultySettings, setTrade,
@@ -22,6 +24,7 @@ import {
 import { icon } from './icons.js';
 import { LAYERS, TONES, describeLayer } from './layers.js';
 
+const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 let nextId = 1;
 
@@ -80,7 +83,14 @@ function select(id, onPick) {
   return { el, set(value) { input.selectedIndex = options.findIndex((o) => o.value === value); } };
 }
 
-export function createSettingsForm(settings, { running = false, free = false, safe = false, onChange = () => {} } = {}) {
+/** Regler mit eigener Knopfreihe: Hinweis bei „aus“, sonst, und wenn die Mission ihn festlegt. */
+const RISKS = {
+  hazards: ['Aus: Kein Gebäude brennt ab.', 'Gebäude können abbrennen. Eine Feuerwache in der Nähe schützt sie.', 'In dieser Mission kann nichts abbrennen.'],
+  dangers: ['Aus: Keine Einstürze, Seuchen und Diebe.', 'Einstürze, Seuchen und Diebstahl. Bauhütte, Arzt und Präfektur schützen.', 'In dieser Mission bleibt die Stadt davon verschont.'],
+  raids: ['Aus: Niemand greift die Stadt an.', 'Räuber greifen an, aber mit Vorwarnung. Kasernen und Mauern schützen.', 'In dieser Mission greift niemand an.'],
+};
+
+export function createSettingsForm(settings, { running = false, free = false, safe = false, peaceful = false, onChange = () => {} } = {}) {
   const el = create('div', 'form');
   const map = { landscape: Object.keys(FREE.landscapes)[0], size: FREE.sizes[1].value };
   const updates = [];
@@ -105,7 +115,8 @@ export function createSettingsForm(settings, { running = false, free = false, sa
 
   const grades = Object.entries(DIFFICULTIES).map(([value, { name }]) => ({ value, label: name }));
   // Eine laufende Mission ohne Gefahren bleibt es auch bei anderem Schwierigkeitsgrad.
-  const fixed = (id) => running && (id === 'startMoney' || (safe && id === 'hazards'));
+  const barred = (id) => (safe && Object.hasOwn(RISKS, id)) || (peaceful && id === 'raids');
+  const fixed = (id) => running && (id === 'startMoney' || barred(id));
   const pickGrade = (grade) => {
     const wanted = difficultySettings(grade);
     for (const id of Object.keys(SETTINGS)) {
@@ -127,14 +138,15 @@ export function createSettingsForm(settings, { running = false, free = false, sa
     (field) => field.set(settings.events, settings.events === 'off'
       ? 'Aus: Es passiert nichts Unerwartetes.' : 'Feuer, Dürre, Feste und mehr. Jederzeit umstellbar.'));
 
-  if (safe) {
-    const field = create('div', 'field');
-    field.append(create('span', 'field-title', SETTINGS.hazards.name), create('p', 'field-note', 'In dieser Mission kann nichts abbrennen.'));
-    el.append(field);
-  } else {
-    add(el, choice(SETTINGS.hazards.name, SETTINGS.hazards.options, (value) => change('hazards', value)),
-      (field) => field.set(settings.hazards, settings.hazards === 'off'
-        ? 'Aus: Kein Gebäude brennt ab.' : 'Gebäude können abbrennen. Eine Feuerwache in der Nähe schützt sie.'));
+  for (const [id, [off, on, never]] of Object.entries(RISKS)) {
+    if (barred(id)) {
+      const field = create('div', 'field');
+      field.append(create('span', 'field-title', SETTINGS[id].name), create('p', 'field-note', never));
+      el.append(field);
+    } else {
+      add(el, choice(SETTINGS[id].name, SETTINGS[id].options, (value) => change(id, value)),
+        (field) => field.set(settings[id], settings[id] === 'off' ? off : on));
+    }
   }
 
   const details = create('details', 'details');
@@ -142,7 +154,7 @@ export function createSettingsForm(settings, { running = false, free = false, sa
   const list = create('div', 'form');
   details.append(list);
   for (const id of Object.keys(SETTINGS)) {
-    if (id === 'events' || id === 'hazards' || (running && id === 'startMoney')) continue;
+    if (id === 'events' || Object.hasOwn(RISKS, id) || (running && id === 'startMoney')) continue;
     add(list, select(id, (value) => change(id, value)), (field) => field.set(settings[id]));
   }
   el.append(details);
@@ -197,13 +209,28 @@ export function renderEvents(el, events, onPick) {
   el.dataset.key = key;
   el.hidden = events.length === 0;
   el.replaceChildren(...events.map((event) => {
-    const chip = create('button', `event-chip${event.good ? ' is-good' : ''}`);
+    const chip = create('button', `event-chip${event.good ? ' is-good' : ''}${event.type === 'raid' ? ' is-raid' : ''}`);
     chip.type = 'button';
     chip.append(create('span', '', event.name));
     const note = event.note ?? `noch ${event.months} Mon.`;
     if (note) chip.append(create('span', 'event-months', note));
     chip.addEventListener('click', () => onPick(event));
     return withIcon(chip, event.type);
+  }));
+}
+
+export function renderStock(el, city, info) {
+  el.replaceChildren(...Object.entries(GOODS).flatMap(([good, { name }]) => {
+    const space = good === 'grain' ? info.grainCapacity : RULES.goodsCapacity;
+    return [withIcon(create('dt', '', ` ${name}`), good), create('dd', '', `${number.format(Math.floor(city.stock[good] ?? 0))} / ${number.format(space)}`)];
+  }));
+}
+
+export function renderGoalList(el, goals) {
+  el.replaceChildren(...goals.map((g) => {
+    const li = create('li', g.done ? 'is-done' : '');
+    li.append(create('span', '', g.label), create('span', '', `${number.format(g.have)} / ${number.format(g.need)}${g.done ? ' ✓' : ''}`));
+    return li;
   }));
 }
 
