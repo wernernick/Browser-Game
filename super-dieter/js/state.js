@@ -7,6 +7,7 @@
 //   levels: { levelId: { time, radishes, gnomes: [bool, bool, bool], clean } },
 //                                   // nur geschaffte Level; Bestzeit in Sekunden;
 //                                   // clean: einmal ohne Treffer und Sturz geschafft
+//   hints: [id],                    // Bewegungen aus HINTS, die keinen Hinweis mehr brauchen
 //   run }                           // Stand am letzten Halt, damit ein geschlossener
 //                                   // Tab nicht das halbe Level kostet, oder null
 // run = { levelId, rev, difficulty, checkpoint, time, hearts, power, radishes,
@@ -17,7 +18,7 @@
 //   hits        Treffer und Stürze seit dem Levelanfang
 //   valve       Wasserhahn: true = B ist fest, false = A ist fest
 
-import { DIFFICULTIES, POWERS, HATS, BUTTON_SCALES, STEERINGS, GRAPHICS, LEVEL_LIMITS } from './config.js';
+import { DIFFICULTIES, POWERS, HATS, BUTTON_SCALES, STEERINGS, GRAPHICS, HINTS, LEVEL_LIMITS } from './config.js';
 
 export const SAVE_VERSION = 2;
 export const STORAGE_KEY = 'super-dieter-save';
@@ -53,6 +54,7 @@ export function createDefaultState(now = Date.now()) {
     hats: ['bobble'],
     hat: 'bobble',
     levels: {},
+    hints: [],
     run: null,
   };
 }
@@ -235,6 +237,7 @@ export function sanitizeState(raw, now = Date.now()) {
     state.levels = Object.fromEntries(Object.entries(raw.levels)
       .filter(([, level]) => isObject(level)).map(([id, level]) => [id, sanitizeLevel(level)]));
   }
+  if (Array.isArray(raw.hints)) state.hints = Object.keys(HINTS).filter((id) => raw.hints.includes(id));
   state.run = sanitizeRun(raw.run);
   return state;
 }

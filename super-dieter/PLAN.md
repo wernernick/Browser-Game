@@ -351,6 +351,17 @@ Geprüft nur in Chromium mit Software-WebGL: alle 22 Level auf allen Stufen, Zuf
 - `globalThis.dieter = { state, view, game }` ist nur für Tests da, ebenso `?stufe=0` bis `4`.
 - Geprüft mit Software-WebGL in Chromium. Offen: iPhone, Safari, echte Bildrate.
 
+#### Festgelegt in Paket 5b
+- **„Runter“ als Taste:** Ein rutschender Finger löst sie erst aus, wenn er 8 px tief in der Taste liegt; wer von links oder rechts gerade nach unten abdriftet, läuft weiter. Direkt daneben
+  getippt gehen links und rechts um 12 px vor. Werte am Kopf von `input.js`.
+- **Wischen:** Der erste Finger auf der Laufseite setzt das Pad, egal in welcher Höhe. Die Mitte folgt seitlich ab 70 % Ausschlag und wandert senkrecht in etwa einer halben Sekunde mit:
+  Nur ein kräftiger Zug ist „runter“, langsames Abdriften nie. Laufen und „runter“ gehen zugleich.
+- **Aktionstaste:** Verschwindet sie unter dem Finger (Kürbis geworfen), bleibt der Finger bei ihr und springt nicht.
+- **Hinweise** (`js/hints.js`, Texte in `HINTS`): Platte, Luke, hohe Wand, Kürbis heben und werfen, Hahn, Panzer. Je Lauf höchstens einmal und nie wieder, sobald Dieter die Bewegung selbst
+  gemacht hat (`state.hints`, neues Feld, fehlt es, ist die Liste leer; `SAVE_VERSION` bleibt 2). Andere Meldungen gehen vor.
+- `persistRun` speichert `hits`, nie `valve`. `locked` nennt den Endgegner, der noch lebt; die Frostfräse sagt beim Aufwachen, was ihr schadet.
+- Geprüft in Chromium mit Software-WebGL und echten Touch-Ereignissen. Offen: iPhone, Safari, Gefühl der Wisch-Steuerung in der Hand.
+
 ### Zusätzliche Prüfpunkte für Thread Q
 - Alte Stände: nichts verloren, `new Game` mit alten Läufen startet am Halt; keine Medaille „ohne Kratzer“ durch Neustart, Neuladen oder Weitermachen am Halt.
 - „runter“ löst beim normalen Laufen und Springen nie versehentlich aus; mit zwei Daumen ist alles spielbar, ohne umzugreifen.

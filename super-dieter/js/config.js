@@ -38,6 +38,22 @@ export const MOVES = freeze({
   beltSpeed: 3,
 });
 
+/**
+ * Hinweise, wenn eine neue Bewegung zum ersten Mal gebraucht wird (hints.js). Hat Dieter sie einmal gemacht,
+ * merkt sich der Spielstand die id. keys und slide: Text je nach Steuerung (STEERINGS).
+ */
+const DOWN = { keys: 'Taste runter', slide: 'Kräftig nach unten ziehen' };
+const hint = (text) => ({ keys: text(DOWN.keys), slide: text(DOWN.slide) });
+export const HINTS = freeze({
+  hatch: hint((down) => `Kellerluke! ${down}: hinein.`),
+  slab: { keys: 'Rissige Platte! Springen, dann runter.', slide: 'Rissige Platte! Springen, dann nach unten ziehen.' },
+  wall: hint(() => 'An der Wand noch einmal springen!'),
+  lift: hint(() => 'Aktionstaste: Kürbis aufheben.'),
+  toss: hint(() => 'Aktionstaste: Kürbis werfen.'),
+  valve: hint(() => 'Wasserhahn: von unten anspringen.'),
+  armor: hint(() => 'Oben gepanzert! Nur Stampfer oder Kürbis helfen.'),
+});
+
 /** Pixelgrafik: Bildpunkte je Feld, Mindesthöhe (9 Felder) und Mindestbreite (14 Felder). */
 export const VIEW = freeze({ tile: 16, height: 144, minWidth: 224 });
 

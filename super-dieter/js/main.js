@@ -4,7 +4,7 @@ import {
   loadState, saveState, startRun, runFor, saveCheckpoint, retryRun, finishRun, isDone,
   changeSetting, buyHat, wearHat, STORAGE_KEY,
 } from './state.js';
-import { POWERS } from './config.js';
+import { POWERS, ENEMIES, RUSH } from './config.js';
 import { Game } from './engine.js';
 import { levelById, nextLevel } from './levels.js';
 import { loadFont } from './font.js';
@@ -13,9 +13,11 @@ import { createRenderer3d } from './render3d.js';
 import { createSound } from './sound.js';
 import { createInput } from './input.js';
 import { createUI } from './ui.js';
+import { createHints } from './hints.js';
+import { BOSSES } from './scene.js';
 import {
   upcomingLevel, fillTitle, fillLevels, fillHats, fillSettings, fillHud, fillPause, fillLost, fillWon,
-  applyControls, layout, showBanner,
+  applyControls, movePad, layout, showBanner,
 } from './screens.js';
 
 const STATUS_TEXT = {
@@ -29,7 +31,8 @@ const SIGH = 0.9;
 
 const { state, status } = loadState();
 const sound = createSound();
-const input = createInput(document.getElementById('controls'));
+const input = createInput(document.getElementById('controls'), { onPad: movePad });
+const hints = createHints(state);
 
 let game = null;
 let screen = 'title';            // null = es wird gespielt
@@ -90,9 +93,12 @@ function persist() {
   saveFailed = !ok;
 }
 
-/** Uhr und Herzen mitspeichern: Verlassen und Zurückkommen darf nichts verbessern. */
+/**
+ * Uhr, Herzen und Treffer mitspeichern: Verlassen und Zurückkommen darf nichts verbessern. Der Wasserhahn
+ * bleibt, wie er am Halt war, denn dort geht es weiter.
+ */
 function persistRun() {
-  if (game?.status === 'playing') saveCheckpoint(state, { time: game.time, hearts: game.hearts });
+  if (game?.status === 'playing') saveCheckpoint(state, { time: game.time, hearts: game.hearts, hits: game.hits });
   persist();
 }
 
@@ -109,6 +115,7 @@ function begin(level, run) {
   after = null;
   open(null);
   view.enter(game);
+  hints.enter();
   fillHud(game);
   sound.music(level.world);
   showBanner(level.name);
@@ -221,10 +228,17 @@ const REACTIONS = {
     showBanner('Regentonne! Hier geht es weiter.');
   },
   power: ({ power }) => showBanner(POWERS[power].text),
-  locked: () => showBanner('Das Tor ist zu. Erst muss Blitzblank 3000 weg.'),
-  boss: () => sound.music('boss'),
+  rush: () => showBanner(RUSH.text),
+  locked() {
+    const boss = game.enemies.find((e) => BOSSES.has(e.type));
+    showBanner(`Das Tor ist zu. Erst muss ${ENEMIES[boss.type].name} weg.`);
+  },
+  boss({ enemy }) {
+    sound.music('boss');
+    if (enemy === 'plough') showBanner('Frostfräse 9000! Kürbisse helfen. Stampfer nur, wenn sie benommen ist.', 5);
+  },
   defeat({ enemy }) {
-    if (enemy === 'boss') sound.music(game.level.world);
+    if (BOSSES.has(enemy)) sound.music(game.level.world);
   },
   won({ result }) {
     const { level } = game;
@@ -262,6 +276,7 @@ function play(dt) {
   view.handle(events);
   sound.handle(events);
   for (const event of events) REACTIONS[event.type]?.(event);
+  hints.update(game, events, dt);
   fillHud(game);
 }
 

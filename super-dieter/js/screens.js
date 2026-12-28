@@ -13,7 +13,9 @@
 //                                 #controls, Ausschlag des Knopfs −1 bis 1; null: Ruhelage im linken Feld
 //   layout(view)                  Größe von Bild und Tastenfläche; view = createRenderer().
 //                                 Nach showScreen(), applyControls() und bei resize aufrufen
-//   showBanner(text)              kurze Meldung, verschwindet von selbst
+//   showBanner(text, seconds)     kurze Meldung, verschwindet von selbst
+//   bannerText()                  Text der sichtbaren Meldung oder null
+//   hideBanner()
 //   formatTime(sekunden)          '1:23,4'
 
 import { WORLDS, HATS, DIFFICULTIES, BUTTON_SCALES, STEERINGS, GRAPHICS, MEDALS, LEVEL_LIMITS } from './config.js';
@@ -260,5 +262,12 @@ export function showBanner(text, seconds = 2.2) {
   setText(banner, text);
   banner.hidden = false;
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { banner.hidden = true; }, seconds * 1000);
+  bannerTimer = setTimeout(hideBanner, seconds * 1000);
 }
+
+export function hideBanner() {
+  clearTimeout(bannerTimer);
+  $('banner').hidden = true;
+}
+
+export const bannerText = () => ($('banner').hidden ? null : $('banner').textContent);
