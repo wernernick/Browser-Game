@@ -227,7 +227,7 @@ export function createUI(game) {
       const { type, x, y } = pending;
       const clearCost = terrainAt(city, x, y).clearCost;
       if (type) {
-        showPanel({ title: `${BUILDINGS[type].name} abreißen?`, text: `Du bekommst ${refundValue(type)} Denare zurück.` }, 'Abreißen');
+        showPanel({ title: `${BUILDINGS[type].name} abreißen?`, text: `Du bekommst ${refundValue(buildingAt(city, x, y))} Denare zurück.` }, 'Abreißen');
       } else {
         const poor = city.money < clearCost;
         showPanel({ title: 'Wald roden?', text: `Kostet ${clearCost} Denare.`, problems: poor ? ['Zu wenig Denare.'] : [] }, 'Roden', !poor);

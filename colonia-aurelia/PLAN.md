@@ -227,3 +227,85 @@ geht es von selbst, an Abzweigen entscheidet der Spieler. Kein Anschluss in `ui.
 - Ereignisse aus heißt: keine neuen Ereignisse, in jeder Kombination der Regler.
 - Hoch- und Querformat ohne Umbruch, Touch-Ziele mindestens 44 × 44 px.
 - Kein Ton vor der ersten Berührung und keiner bei Stummschaltung.
+
+## Ausbau 3: die fertige Version
+Gewünscht: mehr Gebäude, zum Beispiel eine Feuerwehr, falls es brennt. Fest steht die
+**Feuerwache mit echten Bränden**. Weitere Ideen liegen Nick zur Auswahl vor (Tabelle unten);
+davon wird nichts gebaut, bevor die Antwort da ist. Das Datenmodell nimmt sie ohne Umbau auf.
+
+**Reihenfolge 1 → 2 → 3 → 4 → 5**, jedes Paket durch Thread Q, jedes auf dem Zweig des vorigen.
+Auf `main` kommt alles gemeinsam nach Paket 5 (`?v=8`), weil neue Gebäude vorher kein Bild haben.
+**Paket 2 beginnt mit der Feuerwache; die Auswahl kommt als Ergänzung von Paket 1 dazu.**
+
+**Alte Spielstände** (Stand 2 → 3) laufen unverändert weiter: Bei ihnen steht der neue Regler
+„Gefahren“ auf „aus“. Dann gilt wie bisher das Ereignis „Feuer“ mit Schutz durch Brunnen.
+
+### Brände: Regeln
+Sie gelten nur, wenn `city.settings.hazards` nicht `'off'` ist. Zahlen in `HAZARDS.fire`.
+1. Am Monatsende, nach den Ereignissen, wächst `risk.fire` je Gebäude um `rate` × `HAZARD_PACE` ×
+   Schutzfaktoren (`guards`, sie multiplizieren sich) × Zufall 0,5 bis 1,5. Der Zufall hängt wie bei Ereignissen
+   nur von `city.seed`, Monat und Gebäude-id ab. Vor `graceMonths` geschieht nichts, leere Wohnplätze brennen nicht.
+2. Ab 1 bricht ein Brand aus: `burning = 1`, `risk.fire = 0`. Höchstens `maxStarts` je Monat; die
+   übrigen bleiben bei 1 und folgen später. Ein brennendes Gebäude steht still wie bei
+   `problem: 'event'` (neues `problem: 'fire'`); seine Bewohner zahlen und verbrauchen nichts.
+3. In jedem Folgemonat, in dieser Reihenfolge: Erreicht eine besetzte Feuerwache das Gebäude im
+   Umkreis und über dasselbe Straßennetz, ist der Brand gelöscht (`burning = 0`), ohne Schaden. Sonst greift
+   er mit `spread` auf höchstens ein angrenzendes brennbares Gebäude über und `burning` steigt.
+   Über `burnMonths` wird es mit `burnDown()` zur Ruine.
+   So bleiben etwa 30 Sekunden, um noch eine Feuerwache zu bauen oder eine Schneise zu reißen.
+4. Ruinen reißt man kostenlos ab. Ein brennendes Gebäude bringt beim Abriss nichts zurück.
+5. Das Ereignis `fire` fällt aus, solange Gefahren an sind. Sind sie aus, schützt
+   neben dem Brunnen auch die Feuerwache davor. Beim Ausschalten gehen laufende Brände aus.
+
+### Paket 1 – Daten und Speichern
+Fertig: `HAZARDS`, `HAZARD_PACE`, Regler `hazards`, Gebäude `firehouse` und `ruin` (`placeable: false`),
+Felder `risk` und `burning`, `burnDown()`, `safe` in `startLevel()`, Speicherstand 3.
+`refundValue()` erwartet jetzt das Gebäude statt des Typs.
+
+### Paket 2 – Simulation (`engine.js`)
+Brände nach den Regeln oben. `analyze()` liefert zusätzlich `fires` (Zahl der Brände) und je Gebäude
+`burning` und `guarded` (eine tätige Feuerwache erreicht es). Berichte melden `ignited`, `extinguished`
+und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr gibt. Mit
+`hazards: 'off'` muss jeder alte Stand genau denselben Verlauf nehmen.
+
+### Paket 3 – Inhalt und Balancing
+- Mission 1 mit `safe: true`; Mission 2 führt die Feuerwache ein; eine neue Mission am Ende, in der Schutz zählt.
+- Berater: brennt es, zuerst Feuerwache oder Personal; sonst rechtzeitig vor dem ersten Brand warnen; Ruinen räumen.
+- Mit simulierten Partien belegen: eine geschützte Stadt verliert höchstens selten ein Gebäude, eine ungeschützte
+  mittelgroße etwa eines je zwei bis drei Jahre auf „Normal“, ein Brand legt nie die ganze Stadt in Asche, alle
+  Missionen bleiben auf „Schwer“ schaffbar.
+
+### Paket 4 – Grafik, Oberfläche, Ton
+- Bilder für Feuerwache und Brandruine, Flammen an jedem brennenden Gebäude, Löschtrupp auf der Straße;
+  beides auch im 3D-Rundgang. Zeichen, Klang und Meldung mit Sprung zum Brand.
+- **Baumenü nach Gruppen** (Wohnen, Versorgung, Betriebe, Dienste, Sicherheit, Schmuck), weil die Leiste sonst zu
+  lang wird. Es muss die ganze Auswahl unten aufnehmen können, Touch-Ziele mindestens 44 × 44 px.
+- **Karte einfärben:** Brandgefahr und Reichweite eines Dienstes, ein- und ausschaltbar.
+- **Handbuch:** alle Gebäude mit Zweck, Kosten, Bedarf und Reichweite, aus `config.js` erzeugt.
+
+### Paket 5 – Zusammenbau
+Anschluss von allem, Regler „Gefahren“ im Startfenster und im laufenden Spiel. Bei alten Städten einmal
+anbieten, Gefahren einzuschalten. Im Spiel geänderte Regler werden zur Vorgabe für die nächste Stadt;
+das „aus“ einer `safe`-Mission darf dabei nicht in `prefs.city` geraten. Danach `?v=8`.
+
+### Zur Auswahl (noch nicht beschlossen)
+| Nr. | Idee | So passt sie ins Modell |
+| --- | --- | --- |
+| 1 | Präfektur gegen Kriminalität | neue Gefahr in `HAZARDS`, Dienst mit Umkreis |
+| 2 | Baumeister gegen Einstürze | neue Gefahr, Schaden über `burnDown()` mit eigenem Schutt |
+| 3 | Arzt, Hospital gegen Seuchen | neue Gefahr nur für Häuser; ersetzt dann das Ereignis „Fieber“ |
+| 4 | Öl und Wein | je Ware ein Eintrag in `GOODS`, `PRODUCTION`, `TRADE`; Bedarf erst in neuen Hausstufen |
+| 5 | Schule, Bibliothek | Dienste mit Umkreis, Bedarf in neuen Hausstufen |
+| 6 | Amphitheater mit Spielen | Dienst und auslösbares Fest, größeres Gebäude (`size: 3`) |
+| 7 | Aquädukt | Leitung wie eine Straße, Brunnenhaus mit großer Reichweite; braucht eigene Bauregeln |
+| 8 | Kaserne, Mauern, Überfälle | größter Brocken: Angriffe, Truppen, Mauern; eigenes Teilpaket |
+| 9 | Senat, Ränge, Monument | Ränge aus Stadtwerten, Monument in Bauabschnitten als Endziel |
+
+Regeln dafür: Neue Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nie ändern, ids nie umbenennen.
+Neue Gefahren gehören unter den Regler „Gefahren“. Städte mit Gefahren „aus“ dürfen von keiner Neuerung
+schlechter werden. Alles Eigene: keine Namen, Bilder oder Texte aus bestehenden Spielen.
+
+### Zusätzliche Prüfpunkte für Thread Q
+- Spielstände von v=7 ergeben dieselbe Stadt und denselben Verlauf, auch die abgelegte Stadt.
+- Speichern und Laden mitten im Brand ändert den Verlauf nicht.
+- Kein Geld durch Abriss brennender Gebäude, Ruinen oder Rückgängig nach einem Brand.

@@ -27,9 +27,10 @@ export const TIME = Object.freeze({
  * Gebäude. size = Kantenlänge in Feldern, upkeep = Denare je Monat.
  * on: Gelände unter dem Gebäude (alle Felder). nextTo: Gelände, das angrenzen muss.
  * service/radius: versorgt Häuser im Umkreis. road: braucht Straßenanschluss.
+ * placeable: false = kann man nicht bauen, es entsteht im Spiel.
  */
 const building = (def) => Object.freeze({
-  size: 1, workers: 0, upkeep: 0, road: true, on: Object.freeze(['grass', 'fertile']), ...def,
+  size: 1, workers: 0, upkeep: 0, road: true, placeable: true, on: Object.freeze(['grass', 'fertile']), ...def,
 });
 
 export const BUILDINGS = Object.freeze({
@@ -46,7 +47,9 @@ export const BUILDINGS = Object.freeze({
   garden:  building({ name: 'Garten',     description: 'Verschönert die Nachbarschaft.', cost: 25, road: false, service: 'beauty', radius: 2 }),
   baths:   building({ name: 'Therme',     description: 'Badehaus: hält die Bürger gesund.', cost: 350, size: 2, workers: 6, upkeep: 10, service: 'bath', radius: 6 }),
   theatre: building({ name: 'Theater',    description: 'Schauspiel für die Nachbarschaft.', cost: 450, size: 2, workers: 8, upkeep: 12, service: 'culture', radius: 7 }),
+  firehouse: building({ name: 'Feuerwache', description: 'Verhütet Brände im Umkreis und löscht sie.', cost: 180, workers: 5, upkeep: 5, service: 'fire', radius: 7 }),
   harbour: building({ name: 'Hafen',      description: 'Kauft und verkauft Waren per Schiff.', cost: 300, size: 2, workers: 8, upkeep: 6, nextTo: 'water' }),
+  ruin:    building({ name: 'Brandruine', description: 'Abreißen, um hier neu zu bauen.', cost: 0, road: false, placeable: false }),
 });
 
 /**
@@ -92,7 +95,7 @@ export const RULES = Object.freeze({
   granaryCapacity: 200,      // Getreide je besetztem Speicher
   goodsCapacity: 100,        // Ton und Geschirr, stadtweit
   /** Wer bei Arbeitermangel zuerst Leute bekommt. */
-  workPriority: Object.freeze(['farm', 'granary', 'market', 'forum', 'temple', 'claypit', 'pottery', 'harbour', 'baths', 'theatre']),
+  workPriority: Object.freeze(['farm', 'granary', 'market', 'firehouse', 'forum', 'temple', 'claypit', 'pottery', 'harbour', 'baths', 'theatre']),
 });
 
 /**
@@ -136,13 +139,15 @@ export const SETTINGS = Object.freeze({
     [[0.75, 'knapp'], [1, 'normal'], [1.5, 'viel'], [3, 'sehr viel']]),
   events: setting('Ereignisse', 'Feuer, Dürre, Feste und mehr.', 'normal',
     [['off', 'aus'], ['rare', 'selten'], ['normal', 'normal'], ['often', 'häufig']]),
+  hazards: setting('Gefahren', 'Gebäude können abbrennen, wenn keine Feuerwache in der Nähe ist.', 'normal',
+    [['off', 'aus'], ['low', 'gering'], ['normal', 'normal'], ['high', 'hoch']]),
 });
 
 /** Schwierigkeitsgrade: Voreinstellungen; Fehlendes steht auf Standard. */
 export const DIFFICULTIES = Object.freeze({
-  easy:   Object.freeze({ name: 'Leicht', settings: Object.freeze({ patience: 4, growth: 2, appetite: 0.75, taxes: 1.25, upkeep: 0.75, startMoney: 1.5, events: 'rare' }) }),
+  easy:   Object.freeze({ name: 'Leicht', settings: Object.freeze({ patience: 4, growth: 2, appetite: 0.75, taxes: 1.25, upkeep: 0.75, startMoney: 1.5, events: 'rare', hazards: 'low' }) }),
   normal: Object.freeze({ name: 'Normal', settings: Object.freeze({}) }),
-  hard:   Object.freeze({ name: 'Schwer', settings: Object.freeze({ patience: 1, appetite: 1.25, upkeep: 1.25, startMoney: 0.75, events: 'often' }) }),
+  hard:   Object.freeze({ name: 'Schwer', settings: Object.freeze({ patience: 1, appetite: 1.25, upkeep: 1.25, startMoney: 0.75, events: 'often', hazards: 'high' }) }),
 });
 
 /** Monate zwischen zwei Ereignissen [min, max] je Einstellung; null = keine. */
@@ -172,6 +177,29 @@ export const EVENTS = Object.freeze({
   festival: event({ name: 'Stadtfest', text: 'Das Theater lockt Gäste an, die Steuern steigen.', good: true, months: 2, effect: Object.freeze({ taxes: 1.15 }), requires: 'theatre' }),
   merchants: event({ name: 'Händlerflotte', text: 'Der Hafen erzielt bessere Preise.', good: true, months: 3, effect: Object.freeze({ trade: 1.25 }), requires: 'harbour' }),
   gift:     event({ name: 'Geschenk des Senats', text: 'Rom belohnt den Fleiß deiner Bürger.', good: true, effect: Object.freeze({ gift: 0.1 }) }),
+});
+
+/** Faktor auf die Gefahr je Einstellung `hazards`; 0 = keine Gefahren. */
+export const HAZARD_PACE = Object.freeze({ off: 0, low: 0.5, normal: 1, high: 1.6 });
+
+/**
+ * Gefahren, die in einzelnen Gebäuden wachsen (building.risk[id], 0..1). Bei 1 tritt der
+ * Schaden ein. rates: Zuwachs je Monat, bei Häusern je Stufe; andere Typen sind sicher.
+ * guards: Dienst im Umkreis -> Faktor auf den Zuwachs. Startwerte, Paket 3 stimmt ab.
+ */
+export const HAZARDS = Object.freeze({
+  fire: Object.freeze({
+    name: 'Brand',
+    rates: Object.freeze({
+      house: Object.freeze([0.012, 0.012, 0.01, 0.008, 0.006, 0.005, 0.004]),
+      farm: 0.008, granary: 0.012, market: 0.012, claypit: 0.004, pottery: 0.018, theatre: 0.008, harbour: 0.008,
+    }),
+    guards: Object.freeze({ fire: 0.1, water: 0.6 }),
+    graceMonths: 12,         // so lange bleibt eine neue Stadt verschont
+    maxStarts: 1,            // neue Brände je Monat, ohne Übergreifen
+    burnMonths: 3,           // so lange brennt ein Gebäude, bevor es zur Ruine wird
+    spread: 0.25,            // Chance je Monat, auf ein angrenzendes Gebäude überzugreifen
+  }),
 });
 
 /** Kennung (levelId) der Stadt im freien Spiel. */

@@ -12,19 +12,21 @@
 //     settings: { patience, … },         // Regler, siehe SETTINGS
 //     seed, nextEvent,                   // Zufall und Monat des nächsten Ereignisses (0 = offen)
 //     events: [{ type, until, target }], // laufend bis vor Monat `until`; target: Gebäude-id | null
-//     buildings: [{ id, type, x, y, level, residents, progress }] }
+//     buildings: [{ id, type, x, y, level, residents, progress, risk, burning }] }
 //   x, y = linke obere Ecke. level/residents gelten für Häuser. progress:
 //   bei Betrieben Fortschritt 0..1, bei Häusern Monate mit Mangel. Pflegt die Engine,
 //   ebenso seed, nextEvent und events.
+//   risk = { Gefahr: 0..1 } nach HAZARDS, fehlend = 0. burning = Monate, die es schon
+//   brennt (0 = kein Brand). Beides pflegt die Engine.
 // parked = die gerade nicht offene Stadt: Mission und freies Spiel haben je einen
 //   Platz, damit eine Mission die freie Stadt nicht löscht (startLevel, switchCity).
 
 import {
   TERRAIN, MAP, ECONOMY, TIME, BUILDINGS, HOUSE_LEVELS, GOODS,
-  TRADE_MODES, SETTINGS, DIFFICULTIES, EVENTS, FREE_LEVEL_ID, UNDO,
+  TRADE_MODES, SETTINGS, DIFFICULTIES, EVENTS, HAZARDS, FREE_LEVEL_ID, UNDO,
 } from './config.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const STORAGE_KEY = 'colonia-aurelia-save';
 export const BACKUP_KEY = 'colonia-aurelia-backup';
 
@@ -33,7 +35,25 @@ const MIGRATIONS = {
   // Städte von vor den Ereignissen laufen ohne sie weiter; einschalten geht jederzeit.
   1: (raw) => (isObject(raw.city)
     ? { ...raw, city: { ...raw.city, settings: { events: 'off' } } } : raw),
+  // Städte von vor den Gefahren bleiben davon verschont; einschalten geht jederzeit.
+  // Für die nächste Stadt gilt die Vorgabe des bisher gewählten Schwierigkeitsgrads.
+  2: (raw) => ({
+    ...raw,
+    city: withoutHazards(raw.city),
+    parked: withoutHazards(raw.parked),
+    prefs: isObject(raw.prefs) ? { ...raw.prefs, city: withPresetHazards(raw.prefs.city) } : raw.prefs,
+  }),
 };
+
+const withoutHazards = (city) => (isObject(city)
+  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off' } } : city);
+
+function withPresetHazards(settings) {
+  if (!isObject(settings)) return settings;
+  const fits = Object.keys(DIFFICULTIES).map(difficultySettings)
+    .find((preset) => Object.keys(SETTINGS).every((id) => id === 'hazards' || preset[id] === settings[id]));
+  return { ...settings, hazards: (fits ?? difficultySettings('normal')).hazards };
+}
 
 /** Höhere Gebäude-IDs gelten als beschädigt. */
 const MAX_ID = 1e9;
@@ -129,7 +149,7 @@ export const buildingAt = (city, x, y) => city.buildings.find((b) => covers(b, x
  * 'unknown' | 'outside' | 'occupied' | 'terrain' | 'water' (nicht am Wasser) | 'money'.
  */
 export function buildProblem(city, type, x, y) {
-  if (!has(BUILDINGS, type)) return 'unknown';
+  if (!has(BUILDINGS, type) || !BUILDINGS[type].placeable) return 'unknown';
   const def = BUILDINGS[type];
   const { size } = city.map;
   if (!inside(size, x, y) || !inside(size, x + def.size - 1, y + def.size - 1)) return 'outside';
@@ -148,6 +168,10 @@ export function buildProblem(city, type, x, y) {
   return city.money < def.cost ? 'money' : null;
 }
 
+const newBuilding = (city, type, x, y) => ({
+  id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0, risk: {}, burning: 0,
+});
+
 /**
  * Baut und bezahlt. Rückgabe: das neue Gebäude oder null (Grund: buildProblem).
  * stroke: gleiches Objekt für alle Felder eines Zugs, dann nimmt undo() sie zusammen zurück.
@@ -156,7 +180,7 @@ export function placeBuilding(city, type, x, y, stroke = null) {
   if (buildProblem(city, type, x, y)) return null;
   const { cost } = BUILDINGS[type];
   city.money -= cost;
-  const building = { id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0 };
+  const building = newBuilding(city, type, x, y);
   city.buildings.push(building);
   remember(city, stroke, cost, () => {
     city.buildings = city.buildings.filter((b) => b.id !== building.id);
@@ -164,14 +188,16 @@ export function placeBuilding(city, type, x, y, stroke = null) {
   return building;
 }
 
-export const refundValue = (type) => Math.floor(BUILDINGS[type].cost * ECONOMY.refundRatio);
+/** Erstattung beim Abriss; ein brennendes Gebäude ist nichts mehr wert. */
+export const refundValue = (building) =>
+  (building.burning > 0 ? 0 : Math.floor(BUILDINGS[building.type].cost * ECONOMY.refundRatio));
 
 /** Reißt das Gebäude auf x,y ab, oder rodet Wald (kostet Geld). stroke wie oben. */
 export function demolish(city, x, y, stroke = null) {
   const building = buildingAt(city, x, y);
   if (building) {
     const index = city.buildings.indexOf(building);
-    const refund = refundValue(building.type);
+    const refund = refundValue(building);
     city.buildings.splice(index, 1);
     city.money = Math.min(ECONOMY.maxValue, city.money + refund);
     // An die alte Stelle zurück: die Reihenfolge entscheidet über Arbeiter und Vorräte.
@@ -184,6 +210,21 @@ export function demolish(city, x, y, stroke = null) {
   city.money -= cost;
   setTerrain(city, x, y, '.');
   remember(city, stroke, cost, () => setTerrain(city, x, y, before));
+  return true;
+}
+
+/**
+ * Ein Gebäude ist abgebrannt: Auf jedem seiner Felder bleibt eine Ruine, Bewohner sind fort.
+ * Danach gibt es nichts mehr rückgängig zu machen, sonst brächte undo() den Kaufpreis zurück.
+ */
+export function burnDown(city, building) {
+  const index = city.buildings.indexOf(building);
+  if (index < 0) return false;
+  const { size } = BUILDINGS[building.type];
+  const ruins = Array.from({ length: size * size }, (_, i) =>
+    newBuilding(city, 'ruin', building.x + (i % size), building.y + Math.floor(i / size)));
+  city.buildings.splice(index, 1, ...ruins);
+  histories.delete(city);
   return true;
 }
 
@@ -243,7 +284,7 @@ export function switchCity(state) {
 }
 
 /**
- * level: { id, size, terrain, money? } aus levels.js; freies Spiel hat die id
+ * level: { id, size, terrain, money?, safe? } aus levels.js; safe = ohne Gefahren (Einführung); freies Spiel hat die id
  * FREE_LEVEL_ID. settings: Regler, sonst die zuletzt gewählten. Ersetzt die Stadt
  * derselben Art; die andere (Mission oder freies Spiel) bleibt abgelegt erhalten.
  */
@@ -252,6 +293,7 @@ export function startLevel(state, level, settings = state.prefs.city) {
   if (state.city && isFree(state.city) !== free) state.parked = state.city;
   const rules = createSettings(settings);
   state.prefs.city = { ...rules };
+  if (level?.safe === true) rules.hazards = 'off';
   const size = int(level?.size, MAP.defaultSize, MAP.minSize, MAP.maxSize);
   state.city = {
     levelId: String(level?.id ?? FREE_LEVEL_ID),
@@ -285,6 +327,15 @@ export function recordVictory(state) {
 // ---------------------------------------------------------------------------
 // Prüfen beim Laden
 
+const canBurn = (type) => has(HAZARDS.fire.rates, type);
+
+function sanitizeRisk(raw, type) {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(Object.entries(HAZARDS)
+    .filter(([id, { rates }]) => has(raw, id) && has(rates, type))
+    .map(([id]) => [id, num(raw[id], 0, 0, 1)]));
+}
+
 function sanitizeBuildings(raw, size) {
   const list = [];
   if (!Array.isArray(raw)) return list;
@@ -310,6 +361,8 @@ function sanitizeBuildings(raw, size) {
       id, type: b.type, x: b.x, y: b.y, level,
       residents: b.type === 'house' ? int(b.residents, 0, 0, HOUSE_LEVELS[level].capacity) : 0,
       progress: num(b.progress, 0),
+      risk: sanitizeRisk(b.risk, b.type),
+      burning: canBurn(b.type) ? int(b.burning, 0, 0, HAZARDS.fire.burnMonths) : 0,
     });
   }
   return list;
