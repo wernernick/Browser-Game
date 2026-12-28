@@ -719,10 +719,10 @@ function startHazard(city, info, id, begin) {
     .forEach(begin);
 }
 
-/** Springt vielleicht auf ein angrenzendes, unversehrtes Gebäude über. */
-function spreadHazard(city, source, id, begin) {
+/** Springt vielleicht auf ein angrenzendes, unversehrtes Gebäude über, das `isShielded` nicht ausnimmt. */
+function spreadHazard(city, source, id, begin, isShielded = () => false) {
   if (chanceFor(city, source, ASK[id].spread) >= HAZARDS[id].spread) return;
-  const near = city.buildings.filter((b) => isVulnerable(id, b) && touches(source, b));
+  const near = city.buildings.filter((b) => isVulnerable(id, b) && touches(source, b) && !isShielded(b));
   if (near.length) begin(pick(near, chanceFor(city, source, ASK[id].neighbour)));
 }
 
@@ -753,12 +753,17 @@ function updateCracks(city, info, report) {
 
 function updatePlague(city, info, report) {
   const { months, monthsWithDoctor, lost } = HAZARDS.plague;
+  const isTreated = (b) => {
+    const reachedBy = info.buildings.get(b.id)?.reachedBy;
+    return Boolean(reachedBy?.has('doctor') || reachedBy?.has('hospital'));
+  };
   for (const b of damagedBy(city, info, 'sick')) {
     const { reachedBy } = info.buildings.get(b.id);
     if (!reachedBy.has('hospital')) {
       b.residents = Math.max(1, residentsOf(b) - lost);
       if (!reachedBy.has('doctor')) {
-        spreadHazard(city, b, 'plague', (other) => afflict(city, other, 'plague') && report.sickened.push(note(other)));
+        spreadHazard(city, b, 'plague',
+          (other) => afflict(city, other, 'plague') && report.sickened.push(note(other)), isTreated);
       }
       b.sick += 1;
       if (b.sick <= (reachedBy.has('doctor') ? monthsWithDoctor : months)) continue;

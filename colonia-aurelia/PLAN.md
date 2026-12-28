@@ -476,6 +476,7 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
   nach der Regel „erreicht“; `serviceReach()` liest dieses Feld.
 - Kranke Häuser behalten `supplies` und verbrauchen, sind aber nicht `taxed`; brennende Häuser haben beides nicht. Ein geheiltes Haus kann sich
   im selben Monat bei einem kranken Nachbarn neu anstecken und steht dann in `healed` und `sickened`.
+- Die Seuche springt nie auf ein Haus über, das Arzt oder Hospital erreicht, und ein krankes Haus mit Arzt steckt niemanden an.
 - Ein trockenes Brunnenhaus behält seine Arbeiter. Fehlt dem Monument Geld, meldet es ebenfalls `'input'`; geprüft wird die Kasse nach
   Steuern und Unterhalt, vor dem Handel. `construction` in `analyze()` und im Bericht nennt den Bauschritt, `null` = es wird nicht gebaut.
 - `raid` ist `null`, wenn die Seite keinen Einfallsort mehr hat; ein solcher Überfall entfällt bei der Ankunft ohne Meldung.
