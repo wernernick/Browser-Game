@@ -12,12 +12,14 @@
 // Raum: 1 Einheit = 1 Bildpunkt des Spiels, z = 0 ist die Spielebene. Dort liegen die Vorderseiten
 // aller Blöcke, genau auf dem Raster; Blöcke reichen DEEP nach hinten, Figuren stehen dazwischen.
 
-import { VIEW, ENEMIES } from './config.js';
-import { ART, HAT_ART, HAT_LIFT, LOOKS, POSE, BOSS_POSE } from './sprites.js';
-import { fitView, createCamera, createEffects, heroPose, enemyFrame } from './scene.js';
+import { VIEW, ENEMIES, MOVES } from './config.js';
+import { ART, HAT_ART, HAT_LIFT, LOOKS, POSE, BOSS_POSE, BOOT, bootsOn } from './sprites.js';
+import {
+  fitView, createCamera, createEffects, heroPose, enemyFrame, rushColor, blackout, tileOf, BOSSES,
+} from './scene.js';
 import { sceneryOf, paintLayer, placeLayer, LAYER_HEIGHT } from './backdrop.js';
 import { glyph } from './font.js';
-import { Mesh, STRIDE, CHUNK, DEEP, rgb, gridOf, artGrid, stack, relief, buildChunk, tileLayers, signature, chance, isInk } from './voxels.js';
+import { Mesh, STRIDE, CHUNK, DEEP, rgb, gridOf, artGrid, stack, relief, buildChunk, tileMesh, tileLayers, signature, chance, isInk } from './voxels.js';
 import * as shaders from './shaders.js';
 
 const T = VIEW.tile;
@@ -62,6 +64,14 @@ const LIGHTS = {
     sun: [-0.3, -0.72, 0.62], light: [0.62, 0.6, 0.72], sky: [0.56, 0.58, 0.8], ground: [0.52, 0.42, 0.5], fog: [0.3, 0.3, 0.58, 0.3],
     spot: [0.5, 1.02, 3, 0.4], glow: [1, 0.5, 0.25], gleam: [0.88, 1, 0.54, 0.22], haze: [0.62, 0.36, 0.5, 0.45], soft: [1.4, 1.2, 0.5], tint: null, halo: 0.5,
   },
+  glass: {
+    sun: [-0.3, -0.78, 0.55], light: [0.86, 0.86, 0.68], sky: [0.7, 0.78, 0.76], ground: [0.42, 0.46, 0.44], fog: [0.78, 0.96, 0.9, 0.3],
+    spot: [0.3, 0.04, 5, 0.4], glow: [1, 0.98, 0.8], gleam: [0.77, 1, 0.94, 0], haze: [0.86, 0.98, 0.94, 0.5], soft: [1.4, 1.2, 0.6], tint: [0.04, 0.28, 0.2],
+  },
+  frost: {
+    sun: [-0.36, -0.74, 0.57], light: [0.74, 0.76, 0.78], sky: [0.7, 0.76, 0.84], ground: [0.4, 0.46, 0.6], fog: [0.42, 0.62, 0.84, 0.3],
+    spot: [0.5, 1.05, 3, 0.35], glow: [0.75, 0.92, 1], gleam: [0.85, 0.96, 1, 0.08], haze: [0.5, 0.7, 0.88, 0.45], soft: [1.4, 1.2, 0.5], tint: null, halo: 0.4,
+  },
 };
 
 /** So dick werden die Pixelbilder: halbe Dicke am Rand und wie viel sie zur Mitte zunimmt. */
@@ -69,8 +79,13 @@ const BODY = {
   hero: [1.6, 2.4], mower: [3.2, 1.6], snail: [1.6, 3], wasp: [1, 2.4], mole: [1.6, 3], mound: [3.2, 2.4], blower: [3.4, 2], boss: [5.5, 2.5, 4],
   radish: [0.8, 2.6], gnome: [1.4, 2.8], barrel: [2.2, 2.8, 5], duck: [1.4, 2], spring: [5, 0.6], gate: [1.5, 0.8], lock: [1.6, 1], lift: [7, 0],
   drop: [0.8, 1], clod: [1.4, 1.4], can: [1.4, 1.4], coffee: [1.6, 1.4], umbrella: [2, 5, 4], heart: [1, 1.8], star: [0.8, 1.2],
+  hopper: [1.8, 3], drone: [1.4, 2.6], hedger: [2.6, 2], plough: [6, 2.5, 4], snow: [1.4, 1.6], pumpkin: [1.4, 3.6, 4], hatch: [6, 0], arrow: [1.2, 1],
+  valve: [1.6, 1.4], rush: [1.4, 2.6], boots: [1.6, 1.2], magnet: [1.4, 1],
 };
 
+const SWITCHING = new Set(['-', 'A', 'B', 'a', 'b']);
+const NO_FLASH = [0, 0, 0, 0];     // Farbe und Stärke, mit der ein Körper aufleuchtet
+const HIT = [1, 1, 1, 0.85];
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const unit = (v) => v.map((n) => n / Math.hypot(...v));
 const hexRgb = (hex) => rgb(hex).map((n) => n / 255);
@@ -257,17 +272,18 @@ export function createRenderer3d(canvas) {
     return mesh;
   }
   const thing = (name, frame = 0) => figure(`${name}/${frame}`, () => solidOf(name, artGrid(name, frame)));
-  const heroBody = (pose, hat) => figure(`hero/${pose}/${hat}`, () => {
+  const heroBody = (pose, hat, boots = false) => figure(`hero/${pose}/${hat}/${boots}`, () => {
     const { colors, frames } = HAT_ART[hat] ?? HAT_ART.bobble;
-    return solidOf('hero', stack(artGrid('hero', POSE[pose]), gridOf(frames[0], colors), HAT_LIFT));
+    const rows = ART.hero.frames[POSE[pose]];
+    return solidOf('hero', stack(gridOf(boots ? bootsOn(rows) : rows, { ...ART.hero.colors, r: BOOT }), gridOf(frames[0], colors), HAT_LIFT));
   });
   const heightOf = (name) => ART[name].frames[0].length;
   const widthOf = (name) => ART[name].frames[0][0].length;
 
   // Alles Feste eines Bilds sammelt sich hier: Es wird zweimal gezeichnet, für Schatten und Bild.
   let queue = [];
-  const put = (mesh, x, y, z = STAND, { turn = 0, scale = 1, wide = 1, tall = 1, white = 0, cast = true } = {}) => {
-    queue.push({ mesh, x, y, z, cos: Math.cos(turn), sin: Math.sin(turn), scale, wide, tall, white, cast });
+  const put = (mesh, x, y, z = STAND, { turn = 0, scale = 1, wide = 1, tall = 1, flash = NO_FLASH, cast = true } = {}) => {
+    queue.push({ mesh, x, y, z, cos: Math.cos(turn), sin: Math.sin(turn), scale, wide, tall, flash, cast });
   };
 
   /** Dreht eine Figur weich in ihre Richtung, immer mit dem Gesicht zum Betrachter hin. */
@@ -398,6 +414,8 @@ export function createRenderer3d(canvas) {
     // Bilder, die gleich gebraucht werden, jetzt bauen: sonst ruckelt der erste Auftritt
     for (const type of new Set(game.enemies.map((e) => e.type))) ART[type].frames.forEach((_, i) => thing(type, i));
     for (const name of ['radish', 'gnome', 'barrel', 'duck', 'mound', 'lift', 'can', 'umbrella', 'star', 'heart', 'coffee']) thing(name);
+    if (game.pumpkins.length) thing('pumpkin');
+    for (const type of new Set(game.items.map((item) => item.type))) if (ART[type]) ART[type].frames.forEach((_, i) => thing(type, i));
   }
 
   function handle(events) {
@@ -494,7 +512,7 @@ export function createRenderer3d(canvas) {
       gl.uniform4f(at.uTurn, q.cos, q.sin, q.wide, q.tall);
     };
     const drawAll = (at, casting) => {
-      if (at.uWhite) gl.uniform1f(at.uWhite, 0);
+      if (at.uFlash) gl.uniform4fv(at.uFlash, NO_FLASH);
       for (const { chunk, dx = 0, dy = 0 } of pieces) {
         if (!chunk.solid.count) continue;
         place(at, { x: dx, y: dy, z: 0, scale: 1, cos: 1, sin: 0, wide: 1, tall: 1 });
@@ -505,7 +523,7 @@ export function createRenderer3d(canvas) {
       for (const q of queue) {
         if (casting && !q.cast) continue;
         place(at, q);
-        if (at.uWhite) gl.uniform1f(at.uWhite, q.white);
+        if (at.uFlash) gl.uniform4fv(at.uFlash, q.flash);
         gl.bindVertexArray(q.mesh.vao);
         gl.drawArrays(gl.TRIANGLES, 0, q.mesh.count);
         count(q.mesh.count);
@@ -534,6 +552,7 @@ export function createRenderer3d(canvas) {
     bind(0, gl.TEXTURE_2D_ARRAY, res.tiles, at.uTiles);
     bind(1, gl.TEXTURE_2D, shade.tex, at.uShade);
     gl.uniform1f(at.uShaded, level.shade ? 1 : 0);
+    gl.uniform1f(at.uRoll, (time * MOVES.beltSpeed * T) % T);
     gl.uniform3fv(at.uSun, sun);
     gl.uniform3fv(at.uLight, light.light);
     gl.uniform3fv(at.uSky, light.sky);
@@ -615,6 +634,17 @@ export function createRenderer3d(canvas) {
       });
     } else if (world === 'roofs') {
       each(16, -20, 8, -2, (px, py, z) => dot(px, py, z, 1.8, 1.8, [1, 0.82, 0.6], 0.5, { add: true }));
+    } else if (world === 'glass') {
+      each(12, -20, 5, 4, (px, py, z, i) => {
+        const turn = Math.abs(Math.sin(time * 1.8 + i * 2));
+        dot(px, py, z, 1.5, 0.4 + turn * 1.1, i % 3 ? [1, 0.62, 0.8] : [1, 0.96, 0.7], 0.9, { hard: true });
+      });
+      each(10, -22, 2, -5, (px, py, z) => dot(px, py, z, 2.2, 2.2, [0.9, 1, 0.85], 0.4, { add: true }));
+    } else if (world === 'frost') {
+      each(34, -18, -6, 17, (px, py, z, i) => dot(px, py, z, 0.6 + (i % 3) * 0.3, 0.6 + (i % 3) * 0.3, [0.94, 0.98, 1], 0.85, { hard: true }));
+      if (rich) for (let i = 0; i < 5; i++) {
+        dot(x - 90 + wrap(i * 131 - time * (5 + (i % 3) * 2) - x, size.width + 180), y + size.height * (0.74 + 0.05 * (i % 3)), -24, 80, 16, [0.84, 0.94, 1], 0.22);
+      }
     } else {
       each(18, -20, 5, -15, (px, py, z, i) => {
         const k = 0.5 + 0.5 * Math.sin(time * 6 + i * 2.3);
@@ -704,11 +734,20 @@ export function createRenderer3d(canvas) {
       put(thing('barrel'), x, foot, -11);
     } else if (type === 'spring') put(thing('spring', item.time > 0.17 ? 1 : item.time > 0 ? 2 : 0), x, foot);
     else if (type === 'goal') {
-      const locked = game.enemies.some((e) => e.type === 'boss');
+      const locked = game.enemies.some((e) => BOSSES.has(e.type));
       const open = !locked && Math.abs(game.hero.x - item.x) < 5;
       put(thing('gate', open ? 1 : 0), x + T / 2, foot, -11);
       if (locked) put(thing('lock'), item.x * T + 10 + widthOf('lock') / 2, item.y * T - 1 + heightOf('lock'), -8);
       if (open) glow(x + T / 2, foot - 14, -14, 34, [1, 0.92, 0.6], 0.5);
+    } else if (type === 'valve') put(thing('valve', game.valve ? 1 : 0), x, foot, -5, { wide: item.time > 0.12 ? 1.12 : 1 });
+    else if (type === 'hatch') {
+      put(thing('hatch', item.active ? 1 : 0), x, foot, -DEEP / 2);
+      if (item.active && !game.hero.travel) {
+        put(thing('arrow'), x, foot - T - 14 + Math.sin(time * 6) * 1.5 + heightOf('arrow'), 2, { turn: Math.sin(time * 3) * 0.4, cast: false });
+      }
+    } else if (type === 'rush' && !item.active) {
+      put(thing('rush'), x, foot - 1.5 - Math.sin(time * 3) * 0.8, STAND, { turn: Math.sin(time * 1.6) * 0.8 });
+      glow(x, foot - 8, STAND - 7, 16, [0.45, 1, 0.4], 0.45 + 0.12 * Math.sin(time * 5));
     }
   }
 
@@ -727,10 +766,10 @@ export function createRenderer3d(canvas) {
       put(thing('mound'), x, foot + 2, STAND);
       return;
     }
-    const white = e.hurt > 0 && Math.floor(e.hurt * 14) % 2 ? 0.85 : 0;
-    const big = e.type === 'boss';
-    put(thing(e.type, enemyFrame(e, time)), x, foot, big ? -9 : STAND, { turn: facing(e, e.dir < 0, big ? 0.12 : LOOK), white });
-    if (e.type === 'boss' && e.state === 'dizzy') {
+    const flash = e.hurt > 0 && Math.floor(e.hurt * 14) % 2 ? HIT : NO_FLASH;
+    const big = BOSSES.has(e.type);
+    put(thing(e.type, enemyFrame(e, time)), x, foot, big ? -9 : STAND, { turn: facing(e, e.dir < 0, big ? 0.12 : LOOK), flash });
+    if (big && e.state === 'dizzy') {
       for (let i = 0; i < 3; i++) {
         const turn = time * 5 + (i * Math.PI * 2) / 3;
         put(thing('star'), (e.x + 1 + Math.cos(turn)) * T, (e.y - 0.35) * T + 4, STAND + Math.sin(turn) * 10, { turn: time * 3, cast: false });
@@ -758,15 +797,23 @@ export function createRenderer3d(canvas) {
       if (far < 9) dot(x, ground * T - 0.2, STAND, r, 5, [0.05, 0.08, 0.16], 0.55 - clamp(far, 0, 9) * 0.035, { flat: true });
     }
     if (hero.hurt > 0 && hero.stun === 0 && Math.floor(hero.hurt * 12) % 2) return;
-    const left = hero.dir < 0;
+    const left = hero.wall ? hero.wall < 0 : hero.dir < 0;
     const pose = game.status === 'won' ? 'cheer' : heroPose(hero, walked);
     const press = hero.ground ? squash * 0.16 : clamp(-Math.abs(hero.vy) * 0.004, -0.06, 0);
     const o = { turn: facing(hero, left), wide: 1 + press * 0.7, tall: 1 - press };
+    // Der Stampfer beginnt mit einem Überschlag um die eigene Achse
+    if (hero.pound === 'hang' && !calm?.matches) o.turn += time * 26;
+    const color = rushColor(game, time);
+    if (color) {
+      o.flash = [...hexRgb(color), 0.42];
+      glow(x, foot - 8, STAND - 7, 20, hexRgb(color), 0.55);
+    }
     if (hero.gliding) put(thing('umbrella'), x - 10 + widthOf('umbrella') / 2, foot - 27 + heightOf('umbrella'), STAND, { turn: Math.sin(time * 2) * 0.25 });
-    put(heroBody(pose, hat), x, foot, STAND, o);
-    if (power === 'can') {
-      const arm = 3 + widthOf('can') / 2;
-      put(thing('can'), x + arm * Math.cos(o.turn), foot - 10 + heightOf('can'), STAND + 3 - arm * Math.sin(o.turn) * 0.5, { turn: o.turn });
+    put(heroBody(pose, hat, power === 'boots'), x, foot, STAND, o);
+    const hand = hero.carry ? null : { can: 10, magnet: 12 }[power];
+    if (hand) {
+      const arm = 3 + widthOf(power) / 2;
+      put(thing(power), x + arm * Math.cos(o.turn), foot - hand + heightOf(power), STAND + 3 - arm * Math.sin(o.turn) * 0.5, { turn: o.turn });
     }
     if (power === 'coffee') {
       glow(x, foot - 8, STAND - 7, 15, [1, 0.7, 0.35], 0.28);
@@ -778,13 +825,13 @@ export function createRenderer3d(canvas) {
 
   function addEffects(game) {
     for (const s of fx.scrap) {
-      put(thing(s.type, s.type === 'boss' ? BOSS_POSE.dizzy : 0), middleOf(s), s.y * T, STAND + 2, { turn: (1.2 - s.time) * 5, tall: -1, cast: false });
+      put(thing(s.type, BOSSES.has(s.type) ? BOSS_POSE.dizzy : 0), middleOf(s), s.y * T, STAND + 2, { turn: (1.2 - s.time) * 5, tall: -1, cast: false });
     }
     for (const s of game.shots) {
       put(thing('drop'), s.x * T - 1 + widthOf('drop') / 2, s.y * T + heightOf('drop'), STAND, { turn: s.dir > 0 ? Math.PI : 0, cast: false });
       glow(s.x * T + 3, s.y * T + 3, STAND - 2, 7, [0.4, 0.7, 1], 0.35);
     }
-    for (const c of game.clods) put(thing('clod'), c.x * T - 1 + widthOf('clod') / 2, c.y * T + heightOf('clod'), STAND, { turn: time * 9 });
+    for (const c of game.clods) put(thing(c.kind === 'snow' ? 'snow' : 'clod'), c.x * T - 1 + widthOf('clod') / 2, c.y * T + heightOf('clod'), STAND, { turn: time * 9 });
     for (const b of fx.bits) {
       const [x, y] = [b.x * T, b.y * T];
       if (b.image) {
@@ -792,6 +839,19 @@ export function createRenderer3d(canvas) {
         put(thing(name, frame), x, y + ART[name].frames[frame].length / 2, STAND + 6, { turn: Math.sin(time * 4) * 0.6, cast: false });
         glow(x, y, STAND, 16, [1, 0.9, 0.5], 0.4 * Math.min(1, b.time * 3));
       } else cube(x, y, STAND + 5, b.size * Math.min(1, 0.4 + b.time * 1.6), hexRgb(b.color));
+    }
+  }
+
+  /** Kacheln, die sich oft ändern, stehen nicht in den Abschnitten: Hahn-Blöcke und morsche Bretter. */
+  function addSwitching(game, world, x, y) {
+    const [first, last] = [Math.max(0, Math.floor(x / T) - 1), Math.min(game.width - 1, Math.floor((x + size.width) / T) + 1)];
+    const [top, foot] = [Math.max(0, Math.floor(y / T) - 1), Math.min(game.height - 1, Math.floor((y + size.height) / T) + 1)];
+    for (let cy = top; cy <= foot; cy++) for (let cx = first; cx <= last; cx++) {
+      const char = tileOf(game, cx, cy);
+      if (!SWITCHING.has(char)) continue;
+      const loose = char === '-' && game.rotten.has(game.cellOf(cx, cy));
+      const mesh = figure(`kachel/${world}/${char}`, () => tileMesh(world, char));
+      put(mesh, cx * T, cy * T + (loose ? Math.sin(time * 50 + cx) * 0.8 : 0), 0, { cast: char !== 'a' && char !== 'b' });
     }
   }
 
@@ -814,7 +874,12 @@ export function createRenderer3d(canvas) {
     y = snap(y);
 
     // Neben der Karte geht der Rand weiter: Durch die Perspektive sieht man ein Stück davon
-    const tileAt = (cx, cy) => game.tileAt(clamp(cx, 0, game.width - 1), cy);
+    const tileAt = (cx, cy) => {
+      const char = tileOf(game, clamp(cx, 0, game.width - 1), cy);
+      if (SWITCHING.has(char)) return ',';
+      // Ein gefallenes Brett hinterlässt keine Lücke im Netz, sonst wäre der Abschnitt jedes Mal neu zu bauen
+      return char === '.' && game.rotten.size && game.rotten.has(game.cellOf(cx, cy)) ? ',' : char;
+    };
     const [first, last] = [Math.floor((x - 24) / T / CHUNK), Math.floor((x + size.width + 24) / T / CHUNK)];
     const pieces = [];
     for (let i = first; i <= last; i++) pieces.push({ chunk: chunkOf(world, tileAt, game.height, i) });
@@ -831,6 +896,10 @@ export function createRenderer3d(canvas) {
     for (const lift of game.lifts) {
       if (near(lift, 4)) put(thing('lift'), lift.x * T + widthOf('lift') / 2, lift.y * T + heightOf('lift'), -DEEP / 2);
     }
+    for (const p of game.pumpkins) {
+      if (p.state !== 'gone' && near(p)) put(thing('pumpkin'), middleOf(p), (p.y + p.h) * T, STAND, { turn: p.state === 'thrown' ? time * 12 : LOOK });
+    }
+    addSwitching(game, world, x, y);
     for (const e of game.enemies) if (near(e, e.type === 'blower' ? 7 : 3)) addEnemy(e);
     addEffects(game);
     addHero(game, hat);
@@ -840,6 +909,12 @@ export function createRenderer3d(canvas) {
     paintWater(world, x, y, pieces);
     paintDots(x, y);
     paintBlades(game, world, x, y);
+    const dark = blackout(game.hero);
+    if (dark > 0) {
+      gl.disable(gl.DEPTH_TEST);
+      dot(x + size.width / 2, y + size.height / 2, 0, size.width / 2 + 2, size.height / 2 + 2, hexRgb('#1d2b3a'), dark, { hard: true });
+      paintDots(x, y);
+    }
     gl.bindVertexArray(null);
   }
 

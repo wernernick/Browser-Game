@@ -308,7 +308,12 @@ bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk we
 - `tried = null` auch bei `car-prev`, `car-next`, `tab`, `car-buy` und beim Verlassen der Garage.
 - Bild: `showCar({ …, look: triedLook(state, carId, tried), part })`; `part` nur im Reiter `look` und bei eigenem Auto, sonst null. `triedLook` steht in screens.js.
 - `startRace(run, { carId, paint, look })`; Geist im Arbeitsspeicher mit `look: createLook(look)`.
-- `js/parts.js` steht schon in der Import-Map, noch mit `?v=6`.
+
+**Festgelegt in Paket 5** (nur main.js, `?v=7`)
+- `garage.tried` lebt nur in main.js und wird bei jedem Wechsel von Teil, Auto, Reiter oder Bildschirm geleert (`go()`). Lack und Farben lassen das Anprobierte stehen.
+- Ein Autowechsel behält das gewählte Teil, so lassen sich alle Autos am selben Teil vergleichen.
+- Klang: anprobieren `tap`, kaufen `buy`, montieren `tune`, Lackart, Scheiben, Streifen und Farben `paint`.
+- Geister im Speicher und im Arbeitsspeicher behalten das Aussehen der Bestzeit, auch wenn das Auto danach umgebaut wird.
 
 **Prüfpunkte für Thread Q:** alte Stände behalten Geld, Autos, Lacke, Tuning, Pokale, Bestzeiten und Geister; ohne Zutun sieht jedes Auto aus wie vorher (außer
 Glas) und jedes Rennen verläuft gleich; kein Teil ohne Kauf montiert, nichts doppelt bezahlt; jede Kombination an jedem Auto ohne Fehler; flüssig wie v=6.

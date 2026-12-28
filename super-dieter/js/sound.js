@@ -7,7 +7,8 @@
 //   sound.set({ sound, music })   Einstellungen; false schaltet sofort stumm
 //   sound.handle(events)       Ereignisse aus drainEvents()
 //   sound.play(name)           einzelner Klang, z. B. 'tap'
-//   sound.music(name)          'title' | 'garden' | 'woods' | 'roofs' | 'factory' | 'boss' | null;
+//   sound.music(name)          'title' | 'garden' | 'woods' | 'roofs' | 'factory' | 'glass' | 'frost' |
+//                              'boss' | null;
 //                              dieselbe noch einmal läuft einfach weiter
 //   sound.pause(true|false)    Pause und verdeckter Tab: hält Musik und Klänge an
 
@@ -59,6 +60,20 @@ const SONGS = {
     bass: 'e2 . e3 e2 . e2 e3 . e2 . e3 e2 . d2 dis2 . e2 . e3 e2 . e2 e3 . a2 . a3 a2 . g2 fis2 .',
     drum: 'x . o x . x o .',
   },
+  glass: {
+    tempo: 116, tone: 'triangle',
+    lead: 'c5 - a4 . f4 a4 c5 . d5 - . a4 . f4 a4 . d5 . f5 d5 . b4 d5 . c5 - - . g4 . e4 . a4 - c5 . f5 e5 c5 . d5 - . f5 . d5 a4 . b4 d5 g5 . e5 . c5 . f5 - - . . . . .',
+    echo: 'f3 a3 c4 . a3 c4 . a3 d3 f3 a3 . f3 a3 . f3 f3 b3 d4 . b3 d4 . b3 e3 g3 c4 . g3 c4 . g3 f3 a3 c4 . a3 c4 . a3 d3 f3 a3 . f3 a3 . f3 g3 b3 d4 . e3 g3 b3 . f3 a3 c4 . a3 f3 . .',
+    bass: 'f2 - . c3 . . f2 . d2 - . a2 . . d2 . b2 - . f2 . . b2 . c3 - . g2 . . c3 . f2 - . c3 . . f2 . d2 - . a2 . . d2 . g2 - . . c3 - . . f2 - . c3 f2 . . .',
+    drum: 'x . o o . o x o',
+  },
+  frost: {
+    tempo: 134, tone: 'square',
+    lead: 'h4 . e5 . g5 . fis5 e5 d5 . . h4 . . d5 . c5 . e5 . a5 . g5 e5 fis5 - . dis5 . . h4 . e5 . g5 . h5 . a5 g5 fis5 . . d5 . . a4 . c5 e5 a4 . h4 dis5 fis5 . e5 - - . . . . .',
+    echo: 'e4 h3 g3 h3 e4 h3 g3 h3 d4 h3 g3 h3 d4 h3 g3 h3 e4 c4 a3 c4 e4 c4 a3 c4 dis4 h3 fis3 h3 dis4 h3 fis3 h3 e4 h3 g3 h3 e4 h3 g3 h3 d4 a3 fis3 a3 d4 a3 fis3 a3 e4 c4 a3 c4 dis4 h3 fis3 h3 e4 h3 g3 h3 e4 . . .',
+    bass: 'e2 . . e2 . e2 . . g2 . . g2 . g2 . . a2 . . a2 . a2 . . h2 . . h2 . h2 . . e2 . . e2 . e2 . . d2 . . d2 . d2 . . a2 . . . h2 . . . e2 . h2 . e2 . . .',
+    drum: 'x . o . x o o .',
+  },
   boss: {
     tempo: 160, tone: 'square',
     lead: 'a4 a4 . c5 . a4 dis5 . d5 . c5 . a4 . gis4 . a4 a4 . c5 . e5 f5 . e5 . dis5 . d5 . h4 . f5 . e5 f5 . d5 a4 . e5 . d5 e5 . c5 a4 . h4 c5 d5 h4 c5 d5 e5 gis4 a4 . a4 . a4 . . .',
@@ -90,6 +105,20 @@ const EFFECTS = {
   boss: [['square', 0, 0.3, 110, 82, 0.6], ['square', 0.3, 0.5, 98, 65, 0.6], ['noise', 0, 0.7, 300, 120, 0.4]],
   locked: [['square', 0, 0.08, 180, 180, 0.4], ['square', 0.1, 0.12, 140, 140, 0.4]],
   checkpoint: [['square', 0, 0.09, 523, 523, 0.4], ['square', 0.1, 0.09, 659, 659, 0.4], ['square', 0.2, 0.2, 784, 784, 0.4], ['noise', 0, 0.2, 3000, 800, 0.2]],
+  wallJump: [['noise', 0, 0.05, 1800, 800, 0.3], ['square', 0.02, 0.15, 330, 760, 0.4]],
+  airJump: [['square', 0, 0.07, 480, 820, 0.35], ['square', 0.06, 0.13, 640, 1240, 0.3]],
+  pound: [['square', 0, 0.12, 300, 560, 0.3], ['square', 0.13, 0.16, 700, 160, 0.3]],
+  poundLand: [['noise', 0, 0.18, 900, 120, 0.7], ['triangle', 0, 0.2, 130, 45, 1]],
+  slab: [['noise', 0, 0.2, 1500, 250, 0.7], ['square', 0, 0.1, 120, 60, 0.45]],
+  rotten: [['noise', 0, 0.16, 1100, 350, 0.45], ['square', 0.03, 0.08, 210, 120, 0.22]],
+  valve: [['square', 0, 0.05, 620, 620, 0.35], ['square', 0.07, 0.05, 780, 780, 0.35], ['noise', 0.1, 0.35, 900, 3200, 0.28]],
+  hatch: [['noise', 0, 0.1, 700, 250, 0.45], ['square', 0.05, 0.2, 420, 130, 0.32], ['square', 0.3, 0.16, 160, 420, 0.32]],
+  lift: [['square', 0, 0.1, 200, 330, 0.35]],
+  toss: [['square', 0, 0.14, 300, 620, 0.34], ['noise', 0, 0.08, 1600, 2600, 0.15]],
+  splat: [['noise', 0, 0.16, 1400, 260, 0.6], ['square', 0, 0.09, 240, 90, 0.35]],
+  rush: [['square', 0, 0.07, 523, 523, 0.42], ['square', 0.07, 0.07, 659, 659, 0.42], ['square', 0.14, 0.07, 784, 784, 0.42], ['square', 0.21, 0.07, 1047, 1047, 0.42], ['square', 0.28, 0.24, 1319, 1568, 0.42]],
+  rushEnd: [['square', 0, 0.1, 784, 700, 0.3], ['square', 0.11, 0.16, 523, 392, 0.3]],
+  clank: [['square', 0, 0.05, 1400, 1250, 0.35], ['square', 0.03, 0.12, 930, 880, 0.3]],
   won: [['square', 0, 0.12, 392, 392, 0.45], ['square', 0.13, 0.12, 494, 494, 0.45], ['square', 0.26, 0.12, 587, 587, 0.45], ['square', 0.42, 0.12, 523, 523, 0.45], ['square', 0.55, 0.12, 659, 659, 0.45], ['square', 0.68, 0.5, 784, 784, 0.45], ['triangle', 0, 0.35, 196, 196, 0.9], ['triangle', 0.42, 0.7, 131, 131, 0.9]],
   lost: [['square', 0, 0.2, 392, 380, 0.45], ['square', 0.24, 0.2, 330, 320, 0.45], ['square', 0.48, 0.5, 262, 196, 0.45], ['triangle', 0.48, 0.6, 98, 65, 0.9]],
 };

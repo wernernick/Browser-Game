@@ -222,6 +222,32 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 - Ohne „runter“ und ohne Druck gegen eine Wand verlaufen die zwölf alten Level wie bisher.
 - Bestimmen und hier eintragen: Reichweiten der neuen Bewegungen (Tabelle wie oben), Mindestbreite eines Schachts für Wandsprünge.
 
+**Gemessen in der Engine, für Paket 3** (Felder, `node`-Prüfläufe mit genauem Timing; auf dem Hauptweg Luft lassen):
+
+| | Reichweite |
+|---|---|
+| Schacht für Wandsprünge | 1 bis 5 breit geht, ab 6 nicht; bequem 2 bis 4 |
+| einzelne Wand, Boden + Wandsprung | weiter höchstens 3 hoch, 4 geht nicht; mit Sprungstiefeln 7 |
+| Sprungstiefel | breiteste Lücke 10 statt 6 |
+| Kürbis im Stehen geworfen | gut 3 weit, trifft auf Bodenhöhe alles davor |
+| Eis | gut 2,5 Rutschweg aus vollem Lauf |
+| Band | 3 Felder je Sekunde dazu oder ab; gegen das Band läuft Dieter noch mit 4 |
+
+**Festgelegt in Paket 2** (Felder und Regeln am Kopf von `engine.js`):
+- Der Wandsprung zählt auch noch 0,1 s nach dem Loslassen der Wand, und in den 0,16 s, in denen er selbst lenkt, auch ohne Druck. Als Wand gilt nur, was auf Höhe
+  der Körpermitte fest ist. Drückt man kurz vor der Landung, wird daraus ein voller Sprung vom Boden, kein Wand- oder Luftsprung.
+- Ein Stampfer, der bis 0,25 Felder neben einer Kiste oder Platte aufkommt, rutscht darauf. Eine Platte gibt nichts, eine Truhe wie sonst ihr Hilfsmittel.
+- Stampfer und Kürbis besiegen alle außer Endgegnern sofort (Laubbläser: nur Kürbis). Endgegner verlieren je Treffer 1. Während des Rauschs schadet auch ein Endgegner nicht.
+- Ein geworfener Kürbis zerplatzt an allem, auch am Boden. Ein abgestellter rutscht aus, folgt Eis und Band, fällt durch fahrende Bretter und zerplatzt nach 15 Sekunden
+  von selbst; so kommt er immer an seinen Platz zurück. Aufheben geht nur am Boden.
+- `drone` hängt an der Oberkante ihres Feldes und sieht Dieter bis 9 Felder tief. `hopper` springt ab 9 Feldern Abstand, vor Teich und Abgrund nur auf der Stelle.
+- Ein Band trägt Gegner auch rückwärts über Kanten; laufende Gegner nur aufs Band setzen, wenn das gewollt ist. `mole` und `wasp` bleiben unberührt.
+- Hahn: `run.valve` gilt nur zusammen mit einem Haltepunkt. `persistRun` in Paket 5b soll daher `hits` mitspeichern, `valve` aber beim Wert vom Halt lassen, sonst
+  passt der Hahn nach dem Wiederkommen nicht zum Ort.
+- Für Paket 4b: `item.active` heißt bei `rush` verbraucht (nicht zeichnen, kommt nach einem Sturz wieder), bei `hatch` „Dieter steht darauf“ (Hinweis auf „runter“); `item.time > 0`
+  am Hahn nach dem Schalten. Fehlende morsche Bretter liefert `tileAt()` als Luft, wackelnde stehen in `game.rotten`. Ob `A` oder `B` fest ist, sagt `game.isSolid(x, y)`.
+  `clod.kind` ist `earth` oder `snow`. Die Luke versetzt Dieter in der Mitte der Blende; die Kamera sollte dort springen, nicht fahren.
+
 ### Paket 3 – Level (`levels.js`)
 - **Zehn neue Level:** je eins als Seitenweg in den vier alten Welten (`garden-4`, `woods-4`, `roofs-4`, `factory-4`), offen nach dem **ersten** Level der Welt, damit
   das Neue sofort zu erleben ist; dazu die Welten `glass` und `frost` mit je drei Leveln nach `factory-3`, am Ende die Frostfräse.
@@ -232,6 +258,26 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 - `par` für alle 22 Level: etwa das 1,25-Fache dessen, was ein sauberer Testlauf braucht.
 - Beweisen wie bisher: Jedes Level ist auf „Knackig“ ohne Hilfsmittel und ohne Treffer zu schaffen, niemand sitzt fest, auch in keiner Stellung des Hahns und in keinem Kellerraum; alle Zwerge sind
   erreichbar; Wandsprung und Stampfer brechen keines der alten Level auf (Tor nicht zu umgehen, nichts zum Festsitzen).
+
+**Festgelegt in Paket 3** (Karten und Reihenfolge in `levels.js`, Werte der Frostfräse in `config.js`):
+- `LEVELS` steht in der Reihenfolge der Auswahl: je Welt die Hauptstrecke, dahinter der Seitenweg. Neu sind `MAIN_LEVELS` (18 Level ohne Seitenwege), `levelLabel(level)`
+  („1“ bis „18“ oder „Extra“) und die Felder `par`, `side`, `after`. Für die Hauptstrecke immer `MAIN_LEVELS` nehmen, nie den Platz in `LEVELS`.
+- `nextLevel` nach einem Seitenweg führt zum zweiten Level der Welt zurück, auch wenn das schon geschafft ist. Wer die zwölf alten Level geschafft hat, findet sofort
+  `glass-1` und alle vier Seitenwege offen.
+- `par` = 1,25 × Zeit eines sauberen Laufs mit allen drei Zwergen, Gegnern und Tempo von „Knackig“, dazu 10 s für Blitzblank 3000 und 13 s für die Frostfräse. Es zählt für
+  jede Schwierigkeit. Die Läufe sind Rechnerläufe: Finden Menschen die Zielzeiten zu streng, zuerst den Faktor anheben.
+- Frostfräse: Leben 8 → 5, Tempo 3 → 2,6, benommen 1,6 → 2,4 s, Schnee 1,4 → 2,6 s, Breite 2,4 → 2. Vorher gewann ein ungenauer Spieler (0,2 s verzögert, jede vierte
+  Entscheidung verpasst) 2 von 12 Kämpfen auf „Gemütlich“ und keinen auf „Normal“. Jetzt 11 von 24 und 10 von 24, mit Sprungstiefeln 24 und 17 von 24, „Knackig“ 4 und 8 von 24. Bei
+  Blitzblank 3000 gewinnt derselbe Spieler 12 von 12 (Gemütlich, Normal) und 6 von 12 (Knackig). Zu schwer oder zu leicht: zuerst `health`, dann `dizzy` ändern.
+- Die Truhe mit den Sprungstiefeln steht in `frost-3` hinter der letzten Regentonne. So liegt sie nach jedem verlorenen Kampf wieder bereit. Die Arena hat keine Wände
+  und keine Stufen, zwei Kürbisse liegen an den Rändern.
+- `woods-4`: Die Wand aus `Q` auf dem Hauptweg öffnet nur ein geworfener Kürbis; er kommt immer an seinen Platz zurück.
+- Geprüft, nur mit Programmen: alle 22 Level auf „Knackig“ ohne Hilfsmittel und ohne Treffer mit allen Zwergen, beide Endkämpfe ebenso; kein Ort zum Festsitzen, in jeder Stellung
+  des Hahns, mit heilen, einzeln und ganz zerbrochenen Kisten und Platten; das Tor ist in keinem alten Level zu umgehen. Sprungstiefel gibt es nur in vier neuen Leveln, dort extra geprüft.
+- Ungenauer Spieler auf „Normal“ (bis 0,06 s verzögert, jede zehnte Eingabe falsch, ohne Endgegner), je drei bis fünf Läufe: Alle zehn Level geschafft. Danach leichter gebaut: der Anfang von
+  `frost-2` (Band und Eis erst über festem Boden) und `roofs-4` (erste morsche Bretter mit Boden darunter, breitere Bretter vor dem Ziel); es liegt jetzt unter dem alten `roofs-2`.
+- Bis Paket 4b fehlen `glass` und `frost` in `LOOKS` und die neuen Zeichen in den Kacheln. Die Levelauswahl nimmt so lange die Farbe von `garden`; das `?? LOOKS.garden` in
+  `screens.js` kann danach weg.
 
 ### Paket 4a – Moderner Look
 Der Kern: **dieselben Pixelbilder, aber als Körper im Raum.** WebGL 2, neues Modul `js/render3d.js` (gern mit `js/shaders.js`), mit denselben Aufrufen wie `render.js`.
@@ -271,10 +317,39 @@ Geprüft nur mit Software-WebGL in Chromium: alle zwölf Level auf allen Stufen 
 Bilder für beide Darstellungen: Bewegungen (Wand, Stampfer, Tragen), Kacheln, Gegner, Hilfsmittel, zwei Welten, Medaillen. Tastenfeld wie oben, Zeichen der Aktionstaste, Levelauswahl mit „Extra“ und Medaillen,
 Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord“ und „Gewächshaus“ brauchen eigene Farben, in denen die gelbe Jacke auffällt.
 
+#### Festgelegt in Paket 4b
+- **Kacheln:** `tileOf()` in scene.js liefert beiden Darstellungen das Zeichen für `LOOKS`: `a`, `b` sind leere Hahn-Blöcke (gestrichelter Umriss mit Tropfen), `q` ist eine Platte in
+  einer Wand (mit Kürbisbild, anders als Kisten). Was die neuen Regeln trägt, sieht in allen Welten gleich aus (`COMMON` in sprites.js). Eis, Band und Platte liegen wie ein
+  Deckel auf dem Boden, darunter geht die Erde weiter.
+- **Modern:** Hahn-Blöcke und morsche Bretter stehen nicht in den Kartenabschnitten, sondern einzeln (`addSwitching`): Umschalten baut nichts neu. Das Förderband läuft im Shader.
+  Dornen im Garten haben nur hier rötliche Spitzen.
+- **Alte Level:** Im klassischen Bild ist nur die Haltung beim Wandrutschen neu, sonst jeder Bildpunkt gleich (364 Bilder verglichen).
+- **Tasten:** `#controls` hat neu `[data-key="down"]` und `#slide`. `.has-act` und das Zeichen der Aktionstaste setzt `fillHud()` aus `game.canAct` (ersetzt `.has-can`). Im Querformat bis
+  420 px Höhe sind links und rechts 66 px groß, „runter“ 66 × 44; `layout()` rechnet die Höhe des Feldes mit, Dieter bleibt darüber.
+- **Wischen:** `applyControls()` setzt `.is-slide`, dann sind die festen Lauftasten weg (`display: none`, für `keyAt()` wichtig) und das Pad liegt blass im linken Feld.
+- **Medaillen:** in Levelauswahl und Siegbild aus `medalsOf()`. Seitenlevel heißen „Extra“ und haben einen gestrichelten Rand.
+- **Klänge** für alle neuen Ereignisse, Lieder `glass` und `frost`.
+
+**Anschluss für 5b:** `input.read()` um `down` ergänzen (Pfeil runter, S; die Taste liegt im selben `.pad` wie links und rechts). Beim Rutschen von links nach rechts darf sie nicht
+auslösen: am besten erst, wenn der Finger unter der Unterkante der Lauftasten ist. Beim Wischen `movePad({ x, y, dx, dy })` aus screens.js aufrufen, x und y in CSS-Pixeln ab `#controls`,
+beim Loslassen `movePad(null)`. Musik des Endgegners auch bei der Frostfräse: `BOSSES` aus scene.js statt `'boss'`. Den Kameraschnitt in Luken macht `cam.follow()` selbst.
+Hilfe und Optionen beschreiben schon die fertige Steuerung.
+
+Geprüft nur in Chromium mit Software-WebGL: alle 22 Level auf allen Stufen, Zufallseingaben in den zehn neuen Leveln, acht Bildschirmgrößen von 320 bis 1280 px. Offen: iPhone, Safari, Klang nach Gehör.
+
 ### Paket 5a und 5b – Anschluss
 - 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
-- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve` (ohne `hits` gilt der Lauf nicht als sauber); Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
+- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` (sonst gilt der Lauf nicht als sauber), aber nicht `valve`: Der Hahn kommt nur mit `progress()` am Halt, weil es dort weitergeht; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
   Bewegung gebraucht wird; `?v=5`.
+
+#### Festgelegt in Paket 5a
+- `chooseView()` in main.js wählt die Darstellung beim Start, nach jeder Einstellung und wenn der Grafikkontext geht oder zurückkommt. Beide entstehen erst bei Bedarf und
+  bleiben dann erhalten; Leinwände `#game3d` (modern) und `#game` (klassisch).
+- Ohne WebGL 2 oder bei einem Fehler beim Aufbau bleibt es klassisch, die Optionen sagen das statt der Knöpfe. `settings.graphics` wird dabei nie geändert.
+- Geht der Kontext im Spiel verloren, springt sofort das klassische Bild ein, das Spiel läuft weiter. Kommt er zurück, erscheint wieder das moderne.
+- `pace()` bekommt nur Zeiten zwischen zwei laufenden Bildern: nicht nach Pause, verdecktem Tab oder Umschalten.
+- `globalThis.dieter = { state, view, game }` ist nur für Tests da, ebenso `?stufe=0` bis `4`.
+- Geprüft mit Software-WebGL in Chromium. Offen: iPhone, Safari, echte Bildrate.
 
 ### Zusätzliche Prüfpunkte für Thread Q
 - Alte Stände: nichts verloren, `new Game` mit alten Läufen startet am Halt; keine Medaille „ohne Kratzer“ durch Neustart, Neuladen oder Weitermachen am Halt.

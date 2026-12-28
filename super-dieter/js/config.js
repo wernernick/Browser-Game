@@ -102,6 +102,15 @@ export const ROTTEN = freeze({ hold: 0.5, back: 3 });
 /** Düngerrausch: kurz unverwundbar, wer Dieter berührt, ist besiegt (kein Endgegner). Kein Hilfsmittel, nie gespeichert. */
 export const RUSH = freeze({ name: 'Düngerrausch', text: 'Düngerrausch! Jetzt hält Dieter nichts auf.', time: 8 });
 
+/** Kellerluke: Dauer der Blende; in der Mitte wechselt Dieter den Ort. */
+export const HATCH = freeze({ time: 0.5 });
+
+/**
+ * Kürbis: reach Griffweite vor Dieter; back so lange nach dem Zerplatzen wächst er am alten Platz nach;
+ * idle so lange bleibt ein abgestellter liegen, bevor er von selbst zerplatzt.
+ */
+export const PUMPKIN = freeze({ size: 0.7, reach: 0.6, back: 5, idle: 15 });
+
 export const LIFT = freeze({ width: 3, distance: 4, speed: 2 });
 export const LEVEL_LIMITS = freeze({ minWidth: 30, maxWidth: 400, minHeight: 12, maxHeight: 40, gnomes: 3 });
 
@@ -115,9 +124,10 @@ export const HERO = freeze({ width: 0.7, height: 0.95 });
  * blower: gust/calm Sekunden mit und ohne Wind, range Reichweite, push Windtempo.
  * bounceTop: Draufspringen prallt ab, ohne dass jemand Schaden nimmt. pound: Stampfer besiegt ihn.
  * Der geworfene Kürbis trifft alle, ein Stampfer wirkt überall, wo auch Draufspringen wirkt.
- * hopper: rest Pause am Boden, hop Sprungtempo. drone: range Breite, in der sie Dieter bemerkt,
- * dive Sturztempo, stay Sekunden am Boden, rise Steigtempo.
+ * hopper: rest Pause am Boden, hop Sprungtempo, range Sichtweite. drone: range Breite und depth Tiefe,
+ * in der sie Dieter bemerkt, dive Sturztempo, stay Sekunden am Boden, rise Steigtempo.
  * boss: range weckt ihn, roll Dauer eines Anlaufs, dizzy Pause danach, hop Sprungtempo.
+ * plough: wie boss, dazu spray Dauer des Schneewerfens.
  */
 export const ENEMIES = freeze({
   mower:  { name: 'Mähroboter', speed: 2, health: 1, stomp: true, splash: true, width: 0.9, height: 0.75, text: 'Fährt stur hin und her.' },
@@ -126,10 +136,10 @@ export const ENEMIES = freeze({
   mole:   { name: 'Maulwurf', speed: 0, health: 1, stomp: true, splash: true, width: 0.8, height: 0.8, hidden: 1.4, up: 2, range: 11, text: 'Taucht auf und wirft Erde.' },
   blower: { name: 'Laubbläser', speed: 1.5, health: 2, stomp: false, splash: true, width: 0.9, height: 0.95, gust: 1.4, calm: 1.4, range: 5, push: 4, text: 'Pustet Dieter weg. Nur Wasser hilft.' },
   boss:   { name: 'Blitzblank 3000', speed: 3.4, health: 6, stomp: true, splash: true, width: 2, height: 1.8, range: 11, roll: 2.4, dizzy: 1.7, hop: 17, text: 'Der Chef aller Gartenroboter.' },
-  hopper: { name: 'Sprunghacke', speed: 3, health: 1, stomp: true, splash: true, width: 0.8, height: 0.9, rest: 0.9, hop: 14, text: 'Hüpft Dieter hinterher.' },
-  drone:  { name: 'Saugdrohne', speed: 0, health: 1, stomp: true, splash: true, width: 0.9, height: 0.6, range: 1.6, dive: 12, stay: 0.8, rise: 3, text: 'Lauert oben und stürzt herab.' },
+  hopper: { name: 'Sprunghacke', speed: 3, health: 1, stomp: true, splash: true, width: 0.8, height: 0.9, rest: 0.9, hop: 14, range: 9, text: 'Hüpft Dieter hinterher.' },
+  drone:  { name: 'Saugdrohne', speed: 0, health: 1, stomp: true, splash: true, width: 0.9, height: 0.6, range: 1.6, depth: 9, dive: 12, stay: 0.8, rise: 3, text: 'Lauert oben und stürzt herab.' },
   hedger: { name: 'Heckenschere', speed: 1.6, health: 1, stomp: false, bounceTop: true, pound: true, splash: false, width: 0.95, height: 0.8, text: 'Oben gepanzert. Nur ein Stampfer oder ein Kürbis hilft.' },
-  plough: { name: 'Frostfräse 9000', speed: 3, health: 8, stomp: false, bounceTop: true, pound: true, splash: false, width: 2.4, height: 2, range: 11, roll: 2.6, dizzy: 1.6, hop: 15, text: 'Räumt alles weg, was ihr im Weg steht.' },
+  plough: { name: 'Frostfräse 9000', speed: 2.6, health: 5, stomp: false, bounceTop: true, pound: true, splash: false, width: 2, height: 2, range: 11, roll: 2.6, dizzy: 2.4, hop: 15, spray: 2.6, text: 'Räumt alles weg, was ihr im Weg steht.' },
 });
 
 /**

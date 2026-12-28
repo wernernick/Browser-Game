@@ -44,6 +44,7 @@ i svg { display: block; width: 100%; height: 100%; }
 .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--ink); }
 .stage canvas { display: block; image-rendering: crisp-edges; image-rendering: pixelated; }
+.stage canvas[hidden] { display: none; }
 
 /* ---------- Anzeige ---------- */
 .hud {
@@ -107,6 +108,8 @@ i svg { display: block; width: 100%; height: 100%; }
 }
 .controls.is-swapped { flex-direction: row-reverse; }
 .pad { display: flex; align-items: flex-end; gap: 8px; }
+/* „runter“ liegt mittig unter links und rechts: Der Daumen rollt hinunter, ohne abzusetzen */
+.pad-move { display: grid; grid-template-columns: auto auto; gap: 6px 8px; }
 .is-swapped .pad-act { flex-direction: row-reverse; }
 .key {
   display: grid;
@@ -122,7 +125,41 @@ i svg { display: block; width: 100%; height: 100%; }
 .key i { width: 36px; height: 36px; pointer-events: none; }
 .key-jump { width: calc(var(--size) * 1.15); height: calc(var(--size) * 1.15); background: var(--yellow); box-shadow: inset 0 -5px 0 var(--orange); }
 .key-action { background: #a8e6ff; box-shadow: inset 0 -5px 0 #5ab4e0; }
-.controls:not(.has-can) .key-action { visibility: hidden; pointer-events: none; }
+.controls:not(.has-act) .key-action { visibility: hidden; pointer-events: none; }
+.key-down { grid-column: 1 / 3; justify-self: center; height: max(44px, calc(52px * var(--scale))); }
+.key-down i { width: 28px; height: 28px; }
+.key-action i { width: 42px; height: 42px; }
+
+/* Pad beim Wischen: in Ruhe blass im linken Feld, sonst dort, wo der Daumen aufsetzt (movePad) */
+.slide { display: none; }
+.is-slide .pad-move .key { display: none; }
+.is-slide { --pad: calc(132px * var(--scale)); }
+.is-slide .pad-move { min-width: var(--pad); min-height: var(--pad); }
+.is-slide .slide {
+  display: block;
+  position: relative;
+  grid-column: 1 / 3;
+  width: var(--pad);
+  height: var(--pad);
+  border: 3px solid var(--ink);
+  background: rgba(255, 248, 224, .45);
+  color: var(--ink);
+  pointer-events: none;
+}
+.slide i { position: absolute; width: 24px; height: 24px; top: calc(50% - 12px); left: 6px; }
+.slide i:nth-of-type(2) { left: auto; right: 6px; }
+.slide i:nth-of-type(3) { top: auto; bottom: 6px; left: calc(50% - 12px); }
+.slide b {
+  position: absolute;
+  left: calc(50% - 26px + var(--knob-x, 0) * var(--pad) * .32);
+  top: calc(50% - 26px + var(--knob-y, 0) * var(--pad) * .32);
+  width: 52px;
+  height: 52px;
+  border: 3px solid var(--ink);
+  background: var(--cream);
+  box-shadow: inset 0 -5px 0 #e8cf96;
+}
+.is-slide .slide.is-held { position: absolute; left: calc(var(--pad-x) - var(--pad) / 2); top: calc(var(--pad-y) - var(--pad) / 2); background: rgba(255, 248, 224, .7); }
 .key.is-down { box-shadow: inset 0 5px 0 rgba(29, 43, 58, .35); }
 
 /* ---------- Kurze Meldung im Spiel ---------- */
@@ -187,6 +224,8 @@ h2 { font-size: 24px; line-height: 1.1; }
 .level-foot { display: flex; align-items: center; gap: 4px; min-height: 20px; font-size: 12px; }
 .level-foot i { width: 18px; height: 18px; }
 .level-foot span { margin-left: auto; }
+.level b { color: #b0452a; font-size: inherit; }
+.level.is-side { border-style: dashed; }
 .is-missing svg path { fill: #a99c80; }
 
 /* ---------- Mützen ---------- */
@@ -214,6 +253,11 @@ h2 { font-size: 24px; line-height: 1.1; }
 /* ---------- Sieg ---------- */
 .gnomes { display: flex; justify-content: center; gap: 10px; }
 .gnomes i { width: 48px; height: 48px; }
+.won-top { display: grid; gap: 10px; }
+.medals { display: flex; justify-content: center; gap: 6px; }
+.medals > span { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; text-align: center; line-height: 1.1; }
+.medals i { width: 30px; height: 30px; }
+.medals .is-missing { color: var(--muted); }
 .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 4px 6px; }
 .stats .is-new { color: #b0452a; }
 
@@ -245,9 +289,15 @@ h2 { font-size: 24px; line-height: 1.1; }
   .levels { grid-template-columns: repeat(3, 1fr); }
 }
 @media (orientation: landscape) and (max-height: 420px) {
+  .controls { --size: calc(66px * var(--scale)); padding-bottom: calc(var(--bottom) + 8px); }
+  .key-down { height: 44px; }
+  .pad-move { row-gap: 4px; }
+  .is-slide { --pad: calc(112px * var(--scale)); }
   .panel-small { max-width: 420px; padding: 10px; gap: 6px; }
   .panel-small .btn { min-height: 44px; }
-  .gnomes i { width: 36px; height: 36px; }
+  .won-top { grid-template-columns: auto 1fr; align-items: center; }
+  .gnomes { gap: 4px; }
+  .gnomes i { width: 32px; height: 32px; }
 }
 @media (orientation: landscape) and (max-height: 340px) {
   .banner { top: calc(var(--top) + 56px); bottom: auto; max-width: 70%; }
@@ -256,6 +306,7 @@ h2 { font-size: 24px; line-height: 1.1; }
   .gnomes i { width: 28px; height: 28px; }
   .stats { gap: 0 12px; padding: 0 6px; }
 }
+@media (max-width: 340px) { .head h2 { font-size: 16px; } .purse { font-size: 14px; } }
 /* Knappe Breite im Hochformat */
 @media (max-width: 380px) {
   .hud { gap: 8px; }
@@ -263,5 +314,9 @@ h2 { font-size: 24px; line-height: 1.1; }
   .hud-hearts i { width: 17px; height: 15px; }
   .hud-item i { width: 16px; height: 16px; }
   .controls { padding-inline: 8px; }
+  .head { gap: 7px; padding-left: 10px; }
+  .head h2 { font-size: 20px; }
+  .purse { gap: 4px; }
+  .purse i { width: 18px; height: 18px; }
 }
 @media (hover: hover) and (pointer: fine) and (orientation: landscape) { .key { opacity: .8; } }

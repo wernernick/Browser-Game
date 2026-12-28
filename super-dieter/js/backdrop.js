@@ -129,6 +129,84 @@ const WORLDS = {
       } },
     ],
   },
+  glass: {
+    pit: '#4f8f86',
+    bands: [['#bfeee4', 0], ['#d2f6ec', 0.4], ['#e6fbef', 0.7]],
+    layers: [
+      { width: 320, speed: 0.06, paint(r) {
+        // Glasdach mit weißen Streben, dahinter Wolken
+        cloud(r, '#f2fffa', 40, 66, 50); cloud(r, '#f2fffa', 200, 50, 62);
+        for (let x = 0; x < 320; x += 40) {
+          r('#f7fffc', x, 0, 4, H);
+          for (let i = 0; i < 6; i++) r('#e2faf3', x + 10 + i * 3, 126 - i * 6, 3, 10);
+        }
+        for (const y of [30, 84, 138]) r('#f7fffc', 0, y, 320, 4);
+      } },
+      { width: 288, speed: 0.22, paint(r) {
+        // Palmen und Bananenstauden
+        for (const [x, h] of [[44, 128], [142, 104], [232, 138]]) {
+          for (let i = 0; i < h; i += 8) r(i % 16 ? '#9fd4b4' : '#8fc8a6', x + Math.round(Math.sin(i / 40) * 4), H - i - 8, 8, 8);
+          const [tx, ty] = [x + Math.round(Math.sin(h / 40) * 4) + 4, H - h - 4];
+          for (const side of [-1, 1]) for (let i = 0; i < 9; i++) {
+            r('#8fd8b0', tx + side * i * 4 - 2, ty - 8 + Math.round((i - 3) ** 2 * 0.7), 5, 7);
+            r('#a5e2c0', tx + side * i * 3 - 2, ty - 16 + Math.round(i * i * 0.25), 4, 5);
+          }
+        }
+        hill(r, '#a5e2c0', 90, H, 150, 56); hill(r, '#8fd8b0', 200, H, 160, 44); hill(r, '#a5e2c0', 288, H, 90, 38);
+      } },
+      { width: 256, speed: 0.45, paint(r) {
+        // Pflanztische mit Töpfen, Gießrohre
+        for (const x of [12, 140]) {
+          r('#f3e2c4', x, H - 54, 96, 6); r('#dcc6a0', x, H - 48, 96, 3);
+          r('#dcc6a0', x + 8, H - 48, 5, 48); r('#dcc6a0', x + 83, H - 48, 5, 48);
+          [0, 1, 2, 3].forEach((i) => {
+            const px = x + 8 + i * 22;
+            r('#eab096', px, H - 66, 14, 12); r('#f3c4ae', px - 1, H - 68, 16, 4);
+            const leaf = i % 2 ? '#7fcfa0' : '#6cc496';
+            r(leaf, px + 5, H - 90, 4, 22); r(leaf, px, H - 86, 5, 4); r(leaf, px + 9, H - 80, 5, 4); r(leaf, px + 1, H - 76, 4, 4);
+            if (i % 2) r('#ffc0d8', px + 3, H - 96, 8, 8);
+          });
+        }
+        r('#79c8a4', 0, H - 14, 256, 14);
+        for (let x = 4; x < 256; x += 18) { r('#79c8a4', x, H - 22, 3, 10); r('#79c8a4', x + 4, H - 19, 6, 6); }
+      } },
+    ],
+  },
+  frost: {
+    pit: '#254a78',
+    bands: [['#3f72ab', 0], ['#5590c4', 0.4], ['#74b0da', 0.7]],
+    layers: [
+      { width: 256, speed: 0.1, paint(r) {
+        // Kachelwand der Halle mit Lüftern
+        for (let y = 20; y < H; y += 28) r('#4a80b6', 0, y, 256, 2);
+        for (const x of [36, 164]) {
+          r('#4a80b6', x, H - 176, 56, 56); r('#6ea4d2', x + 4, H - 172, 48, 48);
+          r('#4a80b6', x + 24, H - 170, 8, 44); r('#4a80b6', x + 6, H - 152, 44, 8); r('#93c4e6', x + 23, H - 153, 10, 10);
+        }
+      } },
+      { width: 288, speed: 0.24, paint(r) {
+        // Hochregale mit Kisten
+        for (const x of [8, 152]) {
+          for (const i of [0, 44, 88, 124]) r('#4d7fb4', x + i, H - 156, 4, 156);
+          for (const y of [40, 82, 124, 152]) r('#4d7fb4', x, H - y, 128, 4);
+          for (const [i, y, w, h, c] of [[6, 40, 30, 22, 0], [52, 40, 22, 30, 1], [94, 40, 26, 18, 0], [8, 82, 22, 26, 1], [54, 82, 30, 20, 0], [96, 82, 22, 28, 1], [6, 124, 32, 18, 0], [94, 124, 24, 22, 1]]) {
+            r(c ? '#83b4da' : '#93c0e0', x + i, H - y - h, w, h); r('#b4d8ee', x + i, H - y - h, w, 4);
+          }
+        }
+      } },
+      { width: 256, speed: 0.45, paint(r) {
+        // Eiszapfen am Rohr, Schneehaufen und Fässer
+        r('#8fb8d8', 0, H - 190, 256, 8); r('#b4d8ee', 0, H - 190, 256, 3);
+        for (let x = 6; x < 250; x += 17) {
+          const n = 2 + ((x * 7) % 4);
+          for (let i = 0; i < n; i++) r('#cbe8f8', x + i, H - 182 + i * 6, 9 - i * 2, 6);
+        }
+        for (const x of [70, 196]) { r('#6f9fcc', x, H - 48, 26, 48); r('#8fb8d8', x + 3, H - 48, 5, 48); r('#5a8abc', x, H - 36, 26, 3); r('#5a8abc', x, H - 18, 26, 3); }
+        hill(r, '#a9cfe8', 34, H, 90, 34); hill(r, '#a9cfe8', 146, H, 100, 26); hill(r, '#a9cfe8', 236, H, 70, 36);
+        r('#a9cfe8', 0, H - 10, 256, 10);
+      } },
+    ],
+  },
   factory: {
     pit: '#33356e',
     bands: [['#4d4f96', 0], ['#5a5fa8', 0.5]],

@@ -5,7 +5,7 @@
        play, resume-run, levels, hats, settings, help, back, pause, resume, restart, quit,
        next, again, retry, level (id), hat (id),
        set (data-id = Einstellung, data-value = Wert als JSON)
-     Tasten: [data-key="left|right|jump|action"]. -->
+     Tasten: [data-key="left|right|down|jump|action"]; #slide ist das Pad beim Wischen. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -20,28 +20,28 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%208%208'%3E%3Cpath%20fill='%23ffd23f'%20d='M1%201h6v6H1z'/%3E%3Cpath%20d='M2%203h1v1H2zM5%203h1v1H5zM2%205h4v1H2z'/%3E%3C/svg%3E">
   <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module
        eintragen, sonst mischt der Browser-Cache alte und neue Dateien. -->
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
   <script type="importmap">
   {
     "imports": {
-      "./js/backdrop.js": "./js/backdrop.js?v=3",
-      "./js/config.js": "./js/config.js?v=3",
-      "./js/engine.js": "./js/engine.js?v=3",
-      "./js/font.js": "./js/font.js?v=3",
-      "./js/icons.js": "./js/icons.js?v=3",
-      "./js/input.js": "./js/input.js?v=3",
-      "./js/levels.js": "./js/levels.js?v=3",
-      "./js/main.js": "./js/main.js?v=3",
-      "./js/render.js": "./js/render.js?v=3",
-      "./js/render3d.js": "./js/render3d.js?v=3",
-      "./js/scene.js": "./js/scene.js?v=3",
-      "./js/screens.js": "./js/screens.js?v=3",
-      "./js/shaders.js": "./js/shaders.js?v=3",
-      "./js/sound.js": "./js/sound.js?v=3",
-      "./js/sprites.js": "./js/sprites.js?v=3",
-      "./js/state.js": "./js/state.js?v=3",
-      "./js/ui.js": "./js/ui.js?v=3",
-      "./js/voxels.js": "./js/voxels.js?v=3"
+      "./js/backdrop.js": "./js/backdrop.js?v=4",
+      "./js/config.js": "./js/config.js?v=4",
+      "./js/engine.js": "./js/engine.js?v=4",
+      "./js/font.js": "./js/font.js?v=4",
+      "./js/icons.js": "./js/icons.js?v=4",
+      "./js/input.js": "./js/input.js?v=4",
+      "./js/levels.js": "./js/levels.js?v=4",
+      "./js/main.js": "./js/main.js?v=4",
+      "./js/render.js": "./js/render.js?v=4",
+      "./js/render3d.js": "./js/render3d.js?v=4",
+      "./js/scene.js": "./js/scene.js?v=4",
+      "./js/screens.js": "./js/screens.js?v=4",
+      "./js/shaders.js": "./js/shaders.js?v=4",
+      "./js/sound.js": "./js/sound.js?v=4",
+      "./js/sprites.js": "./js/sprites.js?v=4",
+      "./js/state.js": "./js/state.js?v=4",
+      "./js/ui.js": "./js/ui.js?v=4",
+      "./js/voxels.js": "./js/voxels.js?v=4"
     }
   }
   </script>
@@ -56,17 +56,19 @@
       <button type="button" class="btn btn-icon" data-action="pause" aria-label="Pause"><i data-icon="pause"></i></button>
     </header>
 
-    <!-- resize() in render.js setzt die Größe der Leinwand -->
-    <div id="stage" class="stage"><canvas id="game" aria-label="Spielbild"></canvas></div>
+    <!-- Je Darstellung eine Leinwand, main.js zeigt eine davon; ihre Größe setzt resize() in render3d.js und render.js -->
+    <div id="stage" class="stage"><canvas id="game3d" aria-label="Spielbild" hidden></canvas><canvas id="game" aria-label="Spielbild" hidden></canvas></div>
 
-    <!-- .is-swapped tauscht die Seiten, .has-can zeigt die Gießkanne, --scale vergrößert -->
+    <!-- .is-swapped tauscht die Seiten, .has-act zeigt die Aktionstaste, .is-slide das Pad statt der festen Tasten, --scale vergrößert -->
     <div id="controls" class="controls" hidden>
       <div class="pad pad-move">
         <div class="key" data-key="left"><i data-icon="left"></i></div>
         <div class="key" data-key="right"><i data-icon="right"></i></div>
+        <div class="key key-down" data-key="down"><i data-icon="down"></i></div>
+        <div class="slide" id="slide"><i data-icon="left"></i><i data-icon="right"></i><i data-icon="down"></i><b></b></div>
       </div>
       <div class="pad pad-act">
-        <div class="key key-action" data-key="action"><i data-icon="can"></i></div>
+        <div class="key key-action" data-key="action"><i id="act-icon" data-icon="water"></i></div>
         <div class="key key-jump" data-key="jump"><i data-icon="jump"></i></div>
       </div>
     </div>
@@ -95,6 +97,7 @@
         <div class="head">
           <h2>Level</h2>
           <span class="purse"><i data-icon="gnome"></i><span id="levels-gnomes"></span></span>
+          <span class="purse"><i data-icon="medal-time"></i><span id="levels-medals"></span></span>
           <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
         </div>
         <div class="body" id="level-list"></div>
@@ -135,14 +138,23 @@
           <p>Die Roboter der Firma Blitzblank haben Dieters Gemüse eingesaugt. Hol es zurück und lauf in jedem Level zum Gartentor.</p>
           <ul>
             <li><i data-icon="jump"></i><span><b>Springen:</b> kurz tippen für kleine, halten für hohe Sprünge.</span></li>
-            <li><i data-icon="mower"></i><span>Spring den meisten Gegnern auf den Kopf. Den Laubbläser besiegt nur Wasser.</span></li>
+            <li><i data-icon="dieter-wall"></i><span><b>Wandsprung:</b> In der Luft gegen eine Wand drücken, dann springen. Zwischen zwei Wänden geht es so hinauf.</span></li>
+            <li><i data-icon="dieter-pound"></i><span><b>Stampfer:</b> In der Luft die Taste nach unten drücken. Er zerbricht Kisten und rissige Platten.</span></li>
+            <li><i data-icon="hatch"></i><span><b>Kellerluke:</b> Auf der Luke nach unten drücken. Auf Brettern fällt Dieter damit durch.</span></li>
+            <li><i data-icon="pumpkin"></i><span><b>Kürbis:</b> Die Aktionstaste hebt ihn auf und wirft ihn. Er trifft Gegner, Platten und Hähne. Wände mit Kürbisbild öffnet nur er.</span></li>
+            <li><i data-icon="valve"></i><span><b>Wasserhahn:</b> Von unten anspringen. Blöcke mit Tropfen werden fest oder leer.</span></li>
+            <li><i data-icon="mower"></i><span>Spring den meisten Gegnern auf den Kopf. Den Laubbläser besiegt nur Wasser, die Heckenschere hat oben Stacheln.</span></li>
             <li><i data-icon="barrel"></i><span><b>Regentonne:</b> Hier geht es nach einem Sturz weiter.</span></li>
             <li><i data-icon="coffee"></i><span><b>Thermoskanne:</b> Dieter rennt schneller.</span></li>
             <li><i data-icon="can"></i><span><b>Gießkanne:</b> spritzt Wasser auf Gegner.</span></li>
             <li><i data-icon="umbrella"></i><span><b>Regenschirm:</b> Springen halten, um zu gleiten.</span></li>
+            <li><i data-icon="boots"></i><span><b>Sprungstiefel:</b> In der Luft noch einmal springen.</span></li>
+            <li><i data-icon="magnet"></i><span><b>Magnet:</b> Radieschen fliegen herbei.</span></li>
+            <li><i data-icon="rush"></i><span><b>Düngerrausch:</b> Acht Sekunden lang kann Dieter kaum etwas passieren.</span></li>
             <li><i data-icon="gnome"></i><span>In jedem Level stecken drei <b>Gartenzwerge</b>.</span></li>
+            <li><i data-icon="medal-time"></i><span><b>Medaillen</b> gibt es für alle Zwerge, für die Zielzeit und für ein Level ohne Kratzer.</span></li>
           </ul>
-          <p class="note">Tastatur: Pfeile oder A und D, Leertaste springt, X oder Umschalt spritzt, Esc macht Pause.</p>
+          <p class="note">Tastatur: Pfeile oder A, D und S, Leertaste springt, X oder Umschalt ist die Aktionstaste, Esc macht Pause.</p>
         </div>
       </div>
     </section>
@@ -163,7 +175,10 @@
       <div class="panel panel-small">
         <h2 id="won-title">Geschafft!</h2>
         <p class="note" id="won-level"></p>
-        <div class="gnomes" id="won-gnomes" role="img"></div>
+        <div class="won-top">
+          <div class="gnomes" id="won-gnomes" role="img"></div>
+          <div class="medals" id="won-medals"></div>
+        </div>
         <dl class="stats" id="won-stats"></dl>
         <button type="button" class="btn btn-main" id="won-next" data-action="next"><i data-icon="right"></i>Nächstes Level</button>
         <div class="row">
@@ -183,6 +198,6 @@
     </section>
   </div>
   <noscript>Super Dieter braucht JavaScript.</noscript>
-  <script type="module" src="./js/main.js?v=3"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

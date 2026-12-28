@@ -10,14 +10,17 @@
 //   view.draw(game, dt, { hat })          je Frame; dt = 0 in der Pause
 //   view.drawTitle(dt, { hat, world })    Titelbild: Dieter jagt einem Mähroboter nach
 
-import { VIEW, ENEMIES } from './config.js';
-import { ART, HAT_ART, HAT_LIFT, TILE_ART, LOOKS, POSE, BOSS_POSE, INK, paint } from './sprites.js';
-import { fitView, createCamera, createEffects, heroPose, enemyFrame } from './scene.js';
+import { VIEW, ENEMIES, MOVES } from './config.js';
+import { ART, HAT_ART, HAT_LIFT, TILE_ART, LOOKS, POSE, BOSS_POSE, INK, BOOT, bootsOn, rollBelt, paint } from './sprites.js';
+import {
+  fitView, createCamera, createEffects, heroPose, enemyFrame, rushColor, blackout, tileOf, isDeep, BESIDE, BOSSES,
+} from './scene.js';
 import { paintBackdrop } from './backdrop.js';
 import { glyph } from './font.js';
 
 const T = VIEW.tile;
 const FLOOR = new Set(['#', 'S']);
+const BELTS = { '(': -1, ')': 1 };
 
 /** Merkt sich Gemaltes: Jedes Bild entsteht erst beim ersten Zeichnen. */
 function createCache() {
@@ -80,6 +83,13 @@ export function createRenderer(canvas) {
     const { colors, frames } = ART[name];
     return left ? mirrored(sprite(name, frame)) : paint(frames[frame], colors);
   });
+  /** Dieter ohne Mütze. jacket: Farbe der Jacke im Düngerrausch, sonst null. */
+  const heroSprite = (pose, left, boots, jacket) => cached(`hero/${pose}/${left}/${boots}/${jacket}`, () => {
+    if (left) return mirrored(heroSprite(pose, false, boots, jacket));
+    const { colors, frames } = ART.hero;
+    const rows = frames[POSE[pose]];
+    return paint(boots ? bootsOn(rows) : rows, { ...colors, y: jacket ?? colors.y, r: BOOT });
+  });
   const hatSprite = (id, left) => cached(`hat/${id}/${left}`, () => {
     const { colors, frames } = HAT_ART[id] ?? HAT_ART.bobble;
     const right = paint(frames[0], colors);
@@ -129,7 +139,8 @@ export function createRenderer(canvas) {
     return cached(`${world}/${char}/${deep}/${sides}/${frame}`, () => {
       const [top, colors, below] = LOOKS[world].tiles[char];
       let rows = TILE_ART[deep && below ? below : top];
-      if (frame) rows = rows.map((row) => row.slice(8) + row.slice(0, 8));     // Wellen
+      if (frame && BELTS[char]) rows = rollBelt(rows, frame);
+      else if (frame) rows = rows.map((row) => row.slice(8) + row.slice(0, 8));     // Wellen
       const image = paint(rows, colors);
       const edge = image.getContext('2d');
       edge.fillStyle = INK;
@@ -142,12 +153,11 @@ export function createRenderer(canvas) {
 
   function drawTiles(game, world) {
     const { tiles } = LOOKS[world];
-    const blocky = tiles.S[0] !== 'stone';     // Steine sind hier Teil des Bodens
-    const same = (a, b) => a === b || (blocky && FLOOR.has(a) && FLOOR.has(b));
     const x0 = Math.floor(cam.x / T);
     const y0 = Math.floor(cam.y / T);
     const wave = Math.floor(time * 2) % 2;
-    const tileAt = (x, y) => game.tileAt(x, Math.min(y, game.height - 1));
+    const roll = Math.floor(time * MOVES.beltSpeed * T) % T;
+    const tileAt = (x, y) => tileOf(game, x, Math.min(y, game.height - 1));
     for (let y = y0; y <= (cam.y + canvas.height) / T; y++) {
       for (let x = x0; x <= (cam.x + canvas.width) / T; x++) {
         // Unter der Karte geht der Boden weiter
@@ -155,14 +165,17 @@ export function createRenderer(canvas) {
         if (char === '.' || !tiles[char]) continue;
         const terrain = Boolean(tiles[char][2]);
         const above = tileAt(x, y - 1);
-        const deep = terrain && (y <= 0 || above === '~' || same(above, char));
+        const deep = isDeep(tiles, char, above, y);
         let sides = 0;
         if (terrain && char !== '~') {
-          if (!FLOOR.has(tileAt(x - 1, y))) sides |= 1;
-          if (!FLOOR.has(tileAt(x + 1, y))) sides |= 2;
-          if (!FLOOR.has(tileAt(x, y + 1))) sides |= 4;
+          if (!BESIDE.has(tileAt(x - 1, y))) sides |= 1;
+          if (!BESIDE.has(tileAt(x + 1, y))) sides |= 2;
+          if (!BESIDE.has(tileAt(x, y + 1))) sides |= 4;
         }
-        g.drawImage(tileImage(world, char, deep, sides, char === '~' ? wave : 0), sx(x), sy(y));
+        const frame = char === '~' ? wave : BELTS[char] ? (roll * BELTS[char] + T) % T : 0;
+        // Ein betretenes morsches Brett wackelt, bevor es fällt
+        const loose = char === '-' && game.rotten.has(game.cellOf(x, y)) ? Math.round(Math.sin(time * 50 + x)) : 0;
+        g.drawImage(tileImage(world, char, deep, sides, frame), sx(x), sy(y) + loose);
       }
     }
   }
@@ -181,11 +194,16 @@ export function createRenderer(canvas) {
       const image = sprite('spring', item.time > 0.17 ? 1 : item.time > 0 ? 2 : 0);
       g.drawImage(image, sx(x), sy(y + 1) - image.height);
     } else if (type === 'goal') {
-      const locked = game.enemies.some((e) => e.type === 'boss');
+      const locked = game.enemies.some((e) => BOSSES.has(e.type));
       const near = !locked && Math.abs(game.hero.x - x) < 5;
       g.drawImage(sprite('gate', near ? 1 : 0), sx(x), sy(y - 1));
       if (locked) g.drawImage(sprite('lock'), sx(x) + 10, sy(y) - 1);
-    }
+    } else if (type === 'valve') g.drawImage(sprite('valve', game.valve ? 1 : 0), sx(x), sy(y) - (item.time > 0.12 ? 2 : 0));
+    else if (type === 'hatch') {
+      const image = sprite('hatch', item.active ? 1 : 0);
+      g.drawImage(image, sx(x), sy(y + 1) - image.height);
+      if (item.active && !game.hero.travel) g.drawImage(sprite('arrow'), sx(x) + 4, sy(y) - 14 + (beat % 2) * 2);
+    } else if (type === 'rush' && !item.active) g.drawImage(sprite('rush'), sx(x) + 2, sy(y) + 3 - (beat % 2));
   }
 
   function drawEnemy(e) {
@@ -208,7 +226,7 @@ export function createRenderer(canvas) {
     const left = e.dir < 0;
     const white = e.hurt > 0 && Math.floor(e.hurt * 14) % 2;
     stand(white ? flash(e.type, frame, left) : sprite(e.type, frame, left), e);
-    if (e.type === 'boss' && e.state === 'dizzy') {
+    if (BOSSES.has(e.type) && e.state === 'dizzy') {
       for (let i = 0; i < 3; i++) {
         const turn = time * 5 + (i * Math.PI * 2) / 3;
         g.drawImage(sprite('star'), sx(e.x + 1 + Math.cos(turn)) - 3, sy(e.y - 0.35 + Math.sin(turn) * 0.2) - 3);
@@ -224,21 +242,22 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawHero(x, y, pose, left, hat) {
-    g.drawImage(sprite('hero', POSE[pose], left), x, y);
+  function drawHero(x, y, pose, left, hat, { boots = false, jacket = null } = {}) {
+    g.drawImage(heroSprite(pose, left, boots, jacket), x, y);
     g.drawImage(hatSprite(hat, left), x, y - HAT_LIFT);
   }
 
   function drawDieter(game, hat) {
     const { hero, power } = game;
     if (hero.hurt > 0 && hero.stun === 0 && Math.floor(hero.hurt * 12) % 2) return;
-    const left = hero.dir < 0;
+    const left = hero.wall ? hero.wall < 0 : hero.dir < 0;
     const x = sx(hero.x + hero.w / 2) - 8;
     const y = sy(hero.y + hero.h) - 16;
     const pose = game.status === 'won' ? 'cheer' : heroPose(hero, walked);
     if (hero.gliding) g.drawImage(sprite('umbrella'), x - 2, y - 11);
-    drawHero(x, y, pose, left, hat);
-    if (power === 'can') g.drawImage(sprite('can', 0, left), x + (left ? -7 : 11), y + 6);
+    drawHero(x, y, pose, left, hat, { boots: power === 'boots', jacket: rushColor(game, time) });
+    if (power === 'magnet' && !hero.carry) g.drawImage(sprite('magnet', 0, left), x + (left ? -7 : 11), y + 4);
+    if (power === 'can' && !hero.carry) g.drawImage(sprite('can', 0, left), x + (left ? -7 : 11), y + 6);
     if (power === 'coffee' && Math.abs(hero.vx) > 7.2) {
       // schneller als ohne Kaffee: Fahrtwind
       for (let i = 0; i < 3; i++) rect('#ffffff', x + (left ? 17 + (i % 2) * 4 : -7 - (i % 2) * 4), y + 4 + i * 4, 6, 1);
@@ -271,7 +290,7 @@ export function createRenderer(canvas) {
     for (const item of game.items) if (item.type !== 'goal' && near(item)) drawItem(game, item);
     for (const e of game.enemies) if (near(e, e.type === 'blower' ? 7 : 3)) drawEnemy(e);
     for (const s of fx.scrap) {
-      const image = sprite(s.type, s.type === 'boss' ? BOSS_POSE.dizzy : 0);
+      const image = sprite(s.type, BOSSES.has(s.type) ? BOSS_POSE.dizzy : 0);
       g.save();
       g.translate(0, sy(s.y) * 2 + image.height);
       g.scale(1, -1);
@@ -279,13 +298,20 @@ export function createRenderer(canvas) {
       g.restore();
     }
     for (const s of game.shots) g.drawImage(sprite('drop', 0, s.dir > 0), sx(s.x) - 1, sy(s.y));
-    for (const c of game.clods) g.drawImage(sprite('clod', 0, Math.floor(time * 8) % 2 === 0), sx(c.x) - 1, sy(c.y));
+    for (const c of game.clods) g.drawImage(sprite(c.kind === 'snow' ? 'snow' : 'clod', 0, Math.floor(time * 8) % 2 === 0), sx(c.x) - 1, sy(c.y));
     drawDieter(game, hat);
+    for (const p of game.pumpkins) if (p.state !== 'gone' && near(p)) stand(sprite('pumpkin'), p);
     for (const b of fx.bits) {
       if (b.image) {
         const image = sprite(...b.image);
         g.drawImage(image, sx(b.x) - image.width / 2, sy(b.y) - image.height / 2);
       } else rect(b.color, sx(b.x) - 1, sy(b.y) - 1, b.size, b.size);
+    }
+    const dark = blackout(game.hero);
+    if (dark > 0) {
+      g.globalAlpha = dark;
+      rect(INK, 0, 0, canvas.width, canvas.height);
+      g.globalAlpha = 1;
     }
     cam.y = settled;
   }
