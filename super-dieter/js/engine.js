@@ -444,6 +444,7 @@ export class Game {
   tryJump() {
     const { hero } = this;
     if (hero.pound === null && this.coyote > 0) this.leap(P.jump, 'jump');
+    else if (this.buffer > STEP && this.isLanding()) return;
     else if (hero.pound !== 'fall' && hero.pound !== 'rest' && !hero.ground
       && this.wallGrace > 0 && this.wallSide !== this.lastWall) {
       const { x, y, lock } = MOVES.wallJump;
@@ -455,8 +456,7 @@ export class Game {
       hero.dir = -this.wallSide;
       hero.vx = hero.dir * x;
       this.leap(y, 'wallJump');
-    } else if (hero.pound === null && !hero.ground && this.power === 'boots' && !this.airJumped
-      && !(this.buffer > STEP && this.isLanding())) {
+    } else if (hero.pound === null && !hero.ground && this.power === 'boots' && !this.airJumped) {
       this.airJumped = true;
       this.leap(POWERS.boots.airJump, 'airJump');
     }

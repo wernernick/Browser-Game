@@ -227,7 +227,7 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 | | Reichweite |
 |---|---|
 | Schacht für Wandsprünge | 1 bis 5 breit geht, ab 6 nicht; bequem 2 bis 4 |
-| einzelne Wand, Boden + Wandsprung | weiter höchstens 3 hoch, 4 geht nicht |
+| einzelne Wand, Boden + Wandsprung | weiter höchstens 3 hoch, 4 geht nicht; mit Sprungstiefeln 7 |
 | Sprungstiefel | breiteste Lücke 10 statt 6 |
 | Kürbis im Stehen geworfen | gut 3 weit, trifft auf Bodenhöhe alles davor |
 | Eis | gut 2,5 Rutschweg aus vollem Lauf |
@@ -235,7 +235,7 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 
 **Festgelegt in Paket 2** (Felder und Regeln am Kopf von `engine.js`):
 - Der Wandsprung zählt auch noch 0,1 s nach dem Loslassen der Wand, und in den 0,16 s, in denen er selbst lenkt, auch ohne Druck. Als Wand gilt nur, was auf Höhe
-  der Körpermitte fest ist. Drückt man mit Stiefeln kurz vor der Landung, wird daraus ein voller Sprung vom Boden.
+  der Körpermitte fest ist. Drückt man kurz vor der Landung, wird daraus ein voller Sprung vom Boden, kein Wand- oder Luftsprung.
 - Ein Stampfer, der bis 0,25 Felder neben einer Kiste oder Platte aufkommt, rutscht darauf. Eine Platte gibt nichts, eine Truhe wie sonst ihr Hilfsmittel.
 - Stampfer und Kürbis besiegen alle außer Endgegnern sofort (Laubbläser: nur Kürbis). Endgegner verlieren je Treffer 1. Während des Rauschs schadet auch ein Endgegner nicht.
 - Ein geworfener Kürbis zerplatzt an allem, auch am Boden. Ein abgestellter rutscht aus, folgt Eis und Band, fällt durch fahrende Bretter und zerplatzt nach 15 Sekunden
