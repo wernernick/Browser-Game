@@ -9,6 +9,7 @@ import { Game } from './engine.js';
 import { levelById, nextLevel } from './levels.js';
 import { loadFont } from './font.js';
 import { createRenderer } from './render.js';
+import { createRenderer3d } from './render3d.js';
 import { createSound } from './sound.js';
 import { createInput } from './input.js';
 import { createUI } from './ui.js';
@@ -27,7 +28,6 @@ const CHEER = 1.4;               // Sekunden Jubel, bis die Siegesanzeige kommt
 const SIGH = 0.9;
 
 const { state, status } = loadState();
-const view = createRenderer(document.getElementById('game'));
 const sound = createSound();
 const input = createInput(document.getElementById('controls'));
 
@@ -35,12 +35,53 @@ let game = null;
 let screen = 'title';            // null = es wird gespielt
 let after = null;                // nach Sieg oder Niederlage: { wait, show() }
 let last = null;
+let steady = false;              // auch das letzte Bild lief: Nur dann sagt seine Dauer etwas über das Tempo
 let stale = false;               // ein anderer Tab hat inzwischen gespeichert
 let saveFailed = false;
 
 const playing = () => screen === null && game?.status === 'playing';
 /** Das Level steht still, solange die Pause (oder ihre Optionen) offen ist. */
 const frozen = () => screen === 'pause' || screen === 'settings';
+
+// --- Darstellung ---------------------------------------------------------------------
+
+/** Jede Darstellung hat ihre eigene Leinwand und entsteht erst, wenn man sie braucht. */
+const canvases = { modern: document.getElementById('game3d'), classic: document.getElementById('game') };
+const views = {};                // modern: null, wenn das Gerät sie nicht kann
+let lost = false;                // die Grafikkarte ist gerade weg
+let view = null;
+
+function createModern() {
+  const canvas = canvases.modern;
+  let modern = null;
+  try {
+    modern = createRenderer3d(canvas);
+  } catch (error) {
+    console.error(error);
+  }
+  if (!modern) return null;
+  // iOS nimmt Seiten manchmal den Grafikspeicher weg. Bis er zurück ist, springt das klassische Bild ein.
+  canvas.addEventListener('webglcontextlost', () => { lost = true; chooseView(); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; chooseView(); });
+  const level = new URLSearchParams(location.search).get('stufe');       // nur für Tests
+  if (level !== null) modern.setLevel(Number(level));
+  return modern;
+}
+
+/** Nimmt die gewünschte Darstellung, sonst die klassische. Das Spiel merkt davon nichts. */
+function chooseView() {
+  if (state.settings.graphics === 'modern' && views.modern === undefined) views.modern = createModern();
+  const kind = state.settings.graphics === 'modern' && views.modern && !lost ? 'modern' : 'classic';
+  if (kind === 'classic') views.classic ??= createRenderer(canvases.classic);
+  if (view === views[kind]) return;
+  view = views[kind];
+  for (const [id, canvas] of Object.entries(canvases)) canvas.hidden = id !== kind;
+  steady = false;
+  layout(view);
+  if (game) view.enter(game);
+}
+
+const showSettings = () => fillSettings(state, { modern: views.modern !== null });
 
 function persist() {
   if (stale) return;
@@ -85,7 +126,7 @@ function openMenu(name) {
   if (name === 'title') fillTitle(state);
   if (name === 'levels') fillLevels(state);
   if (name === 'hats') fillHats(state);
-  if (name === 'settings') fillSettings(state);
+  if (name === 'settings') showSettings();
   open(name);
   sound.music('title');
 }
@@ -124,7 +165,7 @@ const actions = {
       openMenu('settings');
       return;
     }
-    fillSettings(state);
+    showSettings();
     open('settings');
   },
   back() {
@@ -148,10 +189,11 @@ const actions = {
   set({ id, value }) {
     if (!changeSetting(state, id, JSON.parse(value))) return;
     applyControls(state.settings);
+    chooseView();
     sound.set(state.settings);
     sound.unlock();              // war beides aus, gibt es noch keinen Ton
     persist();
-    fillSettings(state);
+    showSettings();
   },
 };
 for (const [name, run] of Object.entries(actions)) {
@@ -225,8 +267,12 @@ function play(dt) {
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = last === null ? 0 : Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
+  const passed = last === null ? 0 : Math.max(0, (now - last) / 1000);
+  const dt = Math.min(MAX_DT, passed);
+  const runs = last !== null && !frozen();
   last = now;
+  if (runs && steady) view.pace?.(passed);
+  steady = runs;
   if (playing()) play(dt);
   else if (after) {
     after.wait -= dt;
@@ -249,6 +295,7 @@ function resized() {
 await loadFont();
 applyControls(state.settings);
 sound.set(state.settings);
+chooseView();
 openMenu('title');
 if (STATUS_TEXT[status]) showBanner(STATUS_TEXT[status], 6);
 new ResizeObserver(resized).observe(document.getElementById('app'));
@@ -278,3 +325,5 @@ addEventListener('pageshow', (event) => { if (event.persisted) location.reload()
 addEventListener('storage', (event) => {
   if (event.key === STORAGE_KEY && document.hidden) stale = true;
 });
+
+globalThis.dieter = { state, get view() { return view; }, get game() { return game; } };   // nur für Tests

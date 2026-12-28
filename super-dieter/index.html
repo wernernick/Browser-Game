@@ -20,28 +20,28 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%208%208'%3E%3Cpath%20fill='%23ffd23f'%20d='M1%201h6v6H1z'/%3E%3Cpath%20d='M2%203h1v1H2zM5%203h1v1H5zM2%205h4v1H2z'/%3E%3C/svg%3E">
   <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module
        eintragen, sonst mischt der Browser-Cache alte und neue Dateien. -->
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
   <script type="importmap">
   {
     "imports": {
-      "./js/backdrop.js": "./js/backdrop.js?v=3",
-      "./js/config.js": "./js/config.js?v=3",
-      "./js/engine.js": "./js/engine.js?v=3",
-      "./js/font.js": "./js/font.js?v=3",
-      "./js/icons.js": "./js/icons.js?v=3",
-      "./js/input.js": "./js/input.js?v=3",
-      "./js/levels.js": "./js/levels.js?v=3",
-      "./js/main.js": "./js/main.js?v=3",
-      "./js/render.js": "./js/render.js?v=3",
-      "./js/render3d.js": "./js/render3d.js?v=3",
-      "./js/scene.js": "./js/scene.js?v=3",
-      "./js/screens.js": "./js/screens.js?v=3",
-      "./js/shaders.js": "./js/shaders.js?v=3",
-      "./js/sound.js": "./js/sound.js?v=3",
-      "./js/sprites.js": "./js/sprites.js?v=3",
-      "./js/state.js": "./js/state.js?v=3",
-      "./js/ui.js": "./js/ui.js?v=3",
-      "./js/voxels.js": "./js/voxels.js?v=3"
+      "./js/backdrop.js": "./js/backdrop.js?v=4",
+      "./js/config.js": "./js/config.js?v=4",
+      "./js/engine.js": "./js/engine.js?v=4",
+      "./js/font.js": "./js/font.js?v=4",
+      "./js/icons.js": "./js/icons.js?v=4",
+      "./js/input.js": "./js/input.js?v=4",
+      "./js/levels.js": "./js/levels.js?v=4",
+      "./js/main.js": "./js/main.js?v=4",
+      "./js/render.js": "./js/render.js?v=4",
+      "./js/render3d.js": "./js/render3d.js?v=4",
+      "./js/scene.js": "./js/scene.js?v=4",
+      "./js/screens.js": "./js/screens.js?v=4",
+      "./js/shaders.js": "./js/shaders.js?v=4",
+      "./js/sound.js": "./js/sound.js?v=4",
+      "./js/sprites.js": "./js/sprites.js?v=4",
+      "./js/state.js": "./js/state.js?v=4",
+      "./js/ui.js": "./js/ui.js?v=4",
+      "./js/voxels.js": "./js/voxels.js?v=4"
     }
   }
   </script>
@@ -56,8 +56,8 @@
       <button type="button" class="btn btn-icon" data-action="pause" aria-label="Pause"><i data-icon="pause"></i></button>
     </header>
 
-    <!-- resize() in render.js setzt die Größe der Leinwand -->
-    <div id="stage" class="stage"><canvas id="game" aria-label="Spielbild"></canvas></div>
+    <!-- Je Darstellung eine Leinwand, main.js zeigt eine davon; ihre Größe setzt resize() in render3d.js und render.js -->
+    <div id="stage" class="stage"><canvas id="game3d" aria-label="Spielbild" hidden></canvas><canvas id="game" aria-label="Spielbild" hidden></canvas></div>
 
     <!-- .is-swapped tauscht die Seiten, .has-can zeigt die Gießkanne, --scale vergrößert -->
     <div id="controls" class="controls" hidden>
@@ -183,6 +183,6 @@
     </section>
   </div>
   <noscript>Super Dieter braucht JavaScript.</noscript>
-  <script type="module" src="./js/main.js?v=3"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

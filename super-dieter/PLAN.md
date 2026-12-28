@@ -276,6 +276,15 @@ Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord
 - 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` (sonst gilt der Lauf nicht als sauber), aber nicht `valve`: Der Hahn kommt nur mit `progress()` am Halt, weil es dort weitergeht; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
   Bewegung gebraucht wird; `?v=5`.
 
+#### Festgelegt in Paket 5a
+- `chooseView()` in main.js wählt die Darstellung beim Start, nach jeder Einstellung und wenn der Grafikkontext geht oder zurückkommt. Beide entstehen erst bei Bedarf und
+  bleiben dann erhalten; Leinwände `#game3d` (modern) und `#game` (klassisch).
+- Ohne WebGL 2 oder bei einem Fehler beim Aufbau bleibt es klassisch, die Optionen sagen das statt der Knöpfe. `settings.graphics` wird dabei nie geändert.
+- Geht der Kontext im Spiel verloren, springt sofort das klassische Bild ein, das Spiel läuft weiter. Kommt er zurück, erscheint wieder das moderne.
+- `pace()` bekommt nur Zeiten zwischen zwei laufenden Bildern: nicht nach Pause, verdecktem Tab oder Umschalten.
+- `globalThis.dieter = { state, view, game }` ist nur für Tests da, ebenso `?stufe=0` bis `4`.
+- Geprüft mit Software-WebGL in Chromium. Offen: iPhone, Safari, echte Bildrate.
+
 ### Zusätzliche Prüfpunkte für Thread Q
 - Alte Stände: nichts verloren, `new Game` mit alten Läufen startet am Halt; keine Medaille „ohne Kratzer“ durch Neustart, Neuladen oder Weitermachen am Halt.
 - „runter“ löst beim normalen Laufen und Springen nie versehentlich aus; mit zwei Daumen ist alles spielbar, ohne umzugreifen.
