@@ -132,9 +132,24 @@ small { font-weight: 500; font-size: 12.5px; }
 .tabs { display: flex; gap: 8px; }
 .tabs button { flex: 1; min-height: 44px; border-radius: 11px; background: #2a1e15; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--dark); }
-.paints { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 8px; }
-.paints button { height: 46px; border-radius: 12px; background: linear-gradient(155deg, #fff6 0, #fff0 42%), var(--paint); border: 2px solid #fff3; }
+.paints { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; padding: 4px; margin: -4px 0; }
+.paints::-webkit-scrollbar { display: none; }
+.paints button { flex: 1 0 46px; touch-action: pan-x pan-y; height: 46px; border-radius: 12px; background: linear-gradient(155deg, #fff6 0, #fff0 42%), var(--paint); border: 2px solid #fff3; }
 .paints button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--dark), 0 0 0 4px var(--hot); }
+.looks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.parts { position: relative; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scrollbar-width: none; }
+.parts::-webkit-scrollbar { display: none; }
+.parts button { flex: none; min-width: 74px; min-height: 54px; padding: 5px 9px; border-radius: 11px; background: #2a1e15; border: 1.5px solid #0000; font-size: 12px; text-align: center; display: grid; justify-items: center; align-content: center; gap: 3px; touch-action: pan-x pan-y; }
+.parts [data-icon] { width: 24px; height: 24px; }
+.parts button[aria-pressed="true"] { background: #4a3017; border-color: var(--hot); }
+.offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.offers button { min-height: 54px; padding: 6px 7px; border-radius: 11px; background: #2a1e15; border: 2px solid var(--line); display: grid; justify-items: center; align-content: center; gap: 3px; text-align: center; font-size: 13px; line-height: 1.15; }
+.offers button > span:first-child { overflow-wrap: anywhere; hyphens: auto; }
+.offers button[aria-pressed="true"] { border-color: var(--hot); background: #4a3017; }
+.offers .money { margin: 0; font-size: 14px; }
+.offers small { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--soft); }
+.offers small [data-icon] { width: 12px; height: 12px; }
+.offers .is-mounted small { color: var(--good); }
 .tuning { display: grid; gap: 7px; }
 .tuning button { min-height: 48px; padding: 6px 12px; border-radius: 11px; background: #2a1e15; border: 1.5px solid var(--line); display: grid; grid-template-columns: 1fr auto 92px; align-items: center; gap: 10px; width: 100%; }
 .tuning button:disabled { opacity: .75; }
@@ -230,6 +245,9 @@ tr.is-me td { background: #ff9d2e33; }
   .screen { gap: 7px; }
   #car-text { display: none; }
   .bench .body { gap: 7px; }
+  .is-looking .car-name { display: none; }
+  .offers button { min-height: 46px; padding: 4px 6px; }
+  .parts button { min-height: 48px; padding: 4px 8px; }
   .entry { min-height: 52px; padding: 5px 6px; gap: 2px; }
   .entry.is-main { padding: 7px 14px; }
   .btn { min-height: 46px; padding: 8px 16px; }
@@ -240,6 +258,9 @@ tr.is-me td { background: #ff9d2e33; }
   .panel h2 { font-size: 28px; }
   [data-screen="pause"] .panel { width: min(100%, 560px); grid-template-columns: 1fr 1fr; }
   [data-screen="pause"] h2, [data-screen="pause"] p { grid-column: 1 / -1; }
+}
+@media (orientation: landscape) and (max-width: 800px) {
+  .offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (orientation: landscape) and (max-width: 700px) {
   .entry { font-size: 13px; padding: 5px 3px; }

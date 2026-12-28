@@ -14,7 +14,7 @@
 //   showBanner(text)              kurze Meldung, verschwindet von selbst
 //   formatTime(sekunden)          '1:23,4'
 
-import { WORLDS, HATS, DIFFICULTIES, BUTTON_SCALES, LEVEL_LIMITS } from './config.js';
+import { WORLDS, HATS, DIFFICULTIES, BUTTON_SCALES, GRAPHICS, LEVEL_LIMITS } from './config.js';
 import { LEVELS, MAIN_LEVELS, levelById, levelLabel, levelsOf, nextLevel, isUnlocked } from './levels.js';
 import { isDone, gnomeCount, runFor } from './state.js';
 import { LOOKS } from './sprites.js';
@@ -126,11 +126,13 @@ const SETTINGS = [
   ['difficulty', 'Schwierigkeit', Object.entries(DIFFICULTIES).map(([id, d]) => [id, d.name])],
   ['music', 'Musik', [[true, 'an'], [false, 'aus']]],
   ['sound', 'Klänge', [[true, 'an'], [false, 'aus']]],
+  ['graphics', 'Bild', Object.entries(GRAPHICS).map(([id, { name }]) => [id, name])],
   ['buttonScale', 'Größe der Tasten', BUTTON_SCALES.map((value, i) => [value, ['klein', 'mittel', 'groß'][i]])],
   ['swapSides', 'Springen mit', [[false, 'rechts'], [true, 'links']]],
 ];
 
-export function fillSettings(state) {
+/** modern: false, wenn das Gerät die moderne Darstellung nicht kann. */
+export function fillSettings(state, { modern = true } = {}) {
   $('setting-list').replaceChildren(...SETTINGS.map(([id, title, choices]) => {
     const row = make('div', { className: 'choice', role: 'group' }, ...choices.map(([value, text]) => {
       const button = make('button', { type: 'button', className: 'btn', data: { action: 'set', id, value: JSON.stringify(value) } }, text);
@@ -142,6 +144,10 @@ export function fillSettings(state) {
     if (id === 'difficulty') {
       const { hearts, restart } = DIFFICULTIES[state.settings.difficulty];
       box.append(make('p', { className: 'hint' }, `${hearts} Herzen. ${RESTARTS[restart]}${state.run ? ' Gilt ab dem nächsten Levelstart.' : ''}`));
+    }
+    if (id === 'graphics') {
+      if (!modern) row.remove();
+      box.append(make('p', { className: 'hint' }, modern ? 'Ruckelt es, hilft „Klassisch“.' : 'Dieses Gerät zeigt nur das klassische Bild.'));
     }
     return box;
   }));

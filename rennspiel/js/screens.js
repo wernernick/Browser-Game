@@ -6,7 +6,10 @@
 //                                 'help', 'confirm', 'broken'
 //   panelOf(name)                 welcher Teil des Bildes verdeckt ist, für stage.showCar
 //   fillTitle(state)              offener Pokal oder der nächste
-//   fillGarage(state, carId, tab) auch für Autos, die man noch nicht hat; tab 'paint' | 'tune'
+//   fillGarage(state, carId, tab, { part, tried })   auch für Autos, die man noch nicht hat;
+//                                 tab 'look' | 'tune'; part: gewähltes Teil aus LOOKS, tried
+//                                 { part, option } oder null: was nur anprobiert ist
+//   triedLook(state, carId, tried)   Aussehen mit dem Anprobierten, für stage.showCar
 //   fillCups(state)               Pokale mit bestem Platz; der offene lässt sich fortsetzen
 //   fillCup(state)                nächstes Rennen und Tabelle des offenen Pokals
 //   fillTracks(state, mode, choice)   mode 'single' | 'trial', choice { track, laps, light }
@@ -17,11 +20,12 @@
 //   fillConfirm({ title, text, yes }), fillBroken(title, text), setLoading(text)
 //   timeText(sekunden, stellen = 2)             1:04,37
 
-import { CARS, CUPS, DIFFICULTIES, DRIVERS, LIGHTS, PAINTS, PLAYER, RACING, REGIONS, STEERING, TRACKS, TROPHIES, UPGRADES } from './config.js';
-import { bestPlace, carStats, isCupOpen, isTrackOpen, ownsCar, recordOf, standings, upgradePrice } from './state.js';
+import { CARS, CUPS, DIFFICULTIES, DRIVERS, LIGHTS, LOOKS, PAINTS, PLAYER, RACING, REGIONS, STEERING, TRACKS, TROPHIES, UPGRADES } from './config.js';
+import { bestPlace, carStats, createLook, isCupOpen, isTrackOpen, lookPrice, ownsCar, recordOf, standings, upgradePrice } from './state.js';
 import { createTrack } from './track.js';
 import { SHAPES } from './tracks.js';
 import { LIGHT_ICONS, fillIcons, trackPath } from './icons.js';
+import { hasStripes } from './model.js';
 
 const $ = (id) => document.getElementById(id);
 const DRIVE_BEHIND = new Set(['pause', 'confirm']);
@@ -87,7 +91,61 @@ export function fillTitle(state) {
 
 const share = (value) => Math.min(100, Math.max(4, ((value - RANGE.from) / (RANGE.to - RANGE.from)) * 100));
 
-export function fillGarage(state, carId, tab = 'paint') {
+/** Teile der Reihe; Farben stehen bei ihrem Teil (colorOf). */
+const PARTS = Object.keys(LOOKS).filter((id) => !LOOKS[id].colorOf);
+
+export function triedLook(state, carId, tried = null) {
+  const look = createLook(state.garage[carId]?.look);
+  return tried ? createLook({ ...look, [tried.part]: tried.option }) : look;
+}
+
+const swatch = (data, name, color, pressed) => {
+  const button = make('button', { title: name, data, aria: { label: name, pressed } });
+  button.style.setProperty('--paint', color);
+  return button;
+};
+
+/** Hat das Teil mit diesem Aussehen etwas zum Umfärben? */
+const hasColor = (carId, part, look) => part === 'rims' || (part === 'stripes' && hasStripes(carId, look)) || (part === 'neon' && look.neon !== 'stock');
+
+function fillLooks(state, carId, part, tried) {
+  const own = state.garage[carId];
+  const shown = triedLook(state, carId, tried);
+  const row = $('look-parts');
+  const at = row.scrollLeft;
+  row.replaceChildren(...PARTS.map((id) => make('button', {
+    data: { action: 'part', id }, aria: { pressed: id === part },
+  }, icon(id === 'finish' ? 'paint' : id), id === 'finish' ? 'Lack' : LOOKS[id].name)));
+  // Die Reihe bleibt, wo sie war; nur ein verdecktes Teil rückt ins Bild
+  row.scrollLeft = at;
+  const chosen = row.querySelector('[aria-pressed="true"]');
+  const [left, right] = [chosen.offsetLeft, chosen.offsetLeft + chosen.offsetWidth];
+  if (left < row.scrollLeft + 30) row.scrollLeft = left - 40;
+  else if (right > row.scrollLeft + row.clientWidth - 30) row.scrollLeft = right - row.clientWidth + 40;
+
+  const [color] = Object.entries(LOOKS).find(([, { colorOf }]) => colorOf === part) ?? [];
+  const colors = part === 'finish' ? Object.entries(PAINTS).map(([id, { name, color: hex }]) => swatch({ action: 'paint', id }, name, hex, own.paint === id))
+    : color && hasColor(carId, part, shown) ? Object.entries(LOOKS[color].options).map(([id, { name, color: hex }]) => swatch({ action: 'look', id, value: JSON.stringify(color) }, `${LOOKS[color].name}: ${name}`, hex, shown[color] === id))
+      : [];
+  $('look-colors').hidden = colors.length === 0;
+  const from = $('look-colors').scrollLeft;
+  $('look-colors').replaceChildren(...colors);
+  $('look-colors').scrollLeft = from;
+
+  $('look-options').replaceChildren(...Object.entries(LOOKS[part].options).map(([id, { name }]) => {
+    const [cost, mounted] = [lookPrice(state, carId, part, id), own.look[part] === id];
+    const note = cost > 0 ? price(cost) : make('small', {}, icon('check'), mounted ? 'Montiert' : 'Gehört dir');
+    return make('button', {
+      className: mounted ? 'is-mounted' : '', data: { action: 'look', id, value: JSON.stringify(part) },
+      aria: { pressed: shown[part] === id, label: `${name}, ${cost > 0 ? `${amount(cost)}, anprobieren` : mounted ? 'montiert' : 'gehört dir'}` },
+    }, make('span', { textContent: name }), note);
+  }));
+}
+
+export function fillGarage(state, carId, tab = 'look', { part = 'finish', tried = null } = {}) {
+  const looking = tab !== 'tune';
+  if (!PARTS.includes(part)) part = 'finish';
+  if (tried && !(tried.part === part && lookPrice(state, carId, part, tried.option) > 0)) tried = null;
   const [car, mine] = [CARS[carId], ownsCar(state, carId)];
   const own = mine ? state.garage[carId] : null;
   const ids = Object.keys(CARS);
@@ -102,19 +160,18 @@ export function fillGarage(state, carId, tab = 'paint') {
     return [make('span', { textContent: name }), make('div', { className: 'meter' }, base, more)];
   }));
 
-  for (const el of [$('tabs'), $('paints'), $('tuning')]) el.hidden = !mine;
+  for (const el of [$('tabs'), $('looks'), $('tuning')]) el.hidden = !mine;
+  $('looks').parentElement.classList.toggle('is-looking', mine && looking);
+  // Beim Aussehen zählt der Platz: Text und Werte stehen beim Tuning
+  for (const el of [$('car-text'), $('car-stats')]) el.hidden = mine && looking;
   if (mine) {
     for (const button of $('tabs').children) {
       button.setAttribute('role', 'tab');
-      button.setAttribute('aria-selected', String(button.dataset.id === tab));
+      button.setAttribute('aria-selected', String((button.dataset.id === 'tune') !== looking));
     }
-    $('paints').hidden = tab !== 'paint';
-    $('tuning').hidden = tab !== 'tune';
-    $('paints').replaceChildren(...Object.entries(PAINTS).map(([id, { name, color }]) => {
-      const button = make('button', { title: name, data: { action: 'paint', id }, aria: { label: name, pressed: own.paint === id } });
-      button.style.setProperty('--paint', color);
-      return button;
-    }));
+    $('looks').hidden = !looking;
+    $('tuning').hidden = looking;
+    if (looking) fillLooks(state, carId, part, tried);
     $('tuning').replaceChildren(...Object.entries(UPGRADES).map(([id, { name, stat }]) => {
       const cost = upgradePrice(state, carId, id);
       const pips = make('span', { className: 'pips' }, ...[0, 1, 2].map((i) => make('i', { className: i < own.upgrades[id] ? 'is-on' : '' })));
@@ -130,6 +187,12 @@ export function fillGarage(state, carId, tab = 'paint') {
     main.dataset.action = 'car-buy';
     main.disabled = missing > 0;
     main.replaceChildren(...(missing > 0 ? [`Kostet ${amount(car.price)}, dir fehlen ${amount(missing)}`] : ['Kaufen für ', price(car.price)]));
+  } else if (tried && looking) {
+    const cost = lookPrice(state, carId, part, tried.option);
+    const missing = cost - state.money;
+    main.dataset.action = 'look-buy';
+    main.disabled = missing > 0;
+    main.replaceChildren(...(missing > 0 ? [`Dir fehlen ${amount(missing)}`] : ['Kaufen für ', price(cost)]));
   } else {
     main.dataset.action = state.car === carId ? 'back' : 'car-select';
     main.textContent = state.car === carId ? 'Fertig' : 'Dieses Auto fahren';

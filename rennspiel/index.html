@@ -5,7 +5,8 @@
        show (id = cups | single | trial | garage | trophies | settings | help), back,
        cup-start (id), cup-race, cup-abandon,
        track (id), laps (value), light (value), start,
-       car-prev, car-next, car-buy, car-select, tab (id = paint | tune), paint (id), upgrade (id),
+       car-prev, car-next, car-buy, car-select, tab (id = look | tune), paint (id), upgrade (id),
+       part (id aus LOOKS), look (id = Eintrag, value = Teil: montiert Eigenes, probiert den Rest an), look-buy (kauft das Anprobierte),
        pause, resume, restart, quit, reset-car,
        next, again, set (id = Einstellung, value), clear-save, confirm, cancel, reload
      Fahrtasten: [data-key="drift|turbo"] in #drive. Lenken: linke und rechte Hälfte von #drive. -->
@@ -22,32 +23,33 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%232a1c12'/%3E%3Ccircle%20cx='16'%20cy='13'%20r='7'%20fill='%23ffb04a'/%3E%3Cpath%20d='M0%2014h32v11a7%207%200%200%201-7%207H7a7%207%200%200%201-7-7z'%20fill='%2317110c'/%3E%3Cpath%20d='M14.5%2014h3L24%2032H8z'%20fill='%23ffe3b0'/%3E%3C/svg%3E">
   <!-- Version: bei jeder Veröffentlichung ALLE ?v=… gemeinsam hochzählen und neue Module eintragen. -->
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=7">
   <script type="importmap">
   {
     "imports": {
-      "./js/ai.js": "./js/ai.js?v=6",
-      "./js/car.js": "./js/car.js?v=6",
-      "./js/config.js": "./js/config.js?v=6",
-      "./js/hud.js": "./js/hud.js?v=6",
-      "./js/icons.js": "./js/icons.js?v=6",
-      "./js/input.js": "./js/input.js?v=6",
-      "./js/light.js": "./js/light.js?v=6",
-      "./js/main.js": "./js/main.js?v=6",
-      "./js/mesh.js": "./js/mesh.js?v=6",
-      "./js/model.js": "./js/model.js?v=6",
-      "./js/race.js": "./js/race.js?v=6",
-      "./js/render.js": "./js/render.js?v=6",
-      "./js/screens.js": "./js/screens.js?v=6",
-      "./js/shaders.js": "./js/shaders.js?v=6",
-      "./js/sound.js": "./js/sound.js?v=6",
-      "./js/stage.js": "./js/stage.js?v=6",
-      "./js/state.js": "./js/state.js?v=6",
-      "./js/textures.js": "./js/textures.js?v=6",
-      "./js/track.js": "./js/track.js?v=6",
-      "./js/tracks.js": "./js/tracks.js?v=6",
-      "./js/ui.js": "./js/ui.js?v=6",
-      "./js/world.js": "./js/world.js?v=6"
+      "./js/ai.js": "./js/ai.js?v=7",
+      "./js/car.js": "./js/car.js?v=7",
+      "./js/config.js": "./js/config.js?v=7",
+      "./js/hud.js": "./js/hud.js?v=7",
+      "./js/icons.js": "./js/icons.js?v=7",
+      "./js/input.js": "./js/input.js?v=7",
+      "./js/light.js": "./js/light.js?v=7",
+      "./js/main.js": "./js/main.js?v=7",
+      "./js/mesh.js": "./js/mesh.js?v=7",
+      "./js/model.js": "./js/model.js?v=7",
+      "./js/parts.js": "./js/parts.js?v=7",
+      "./js/race.js": "./js/race.js?v=7",
+      "./js/render.js": "./js/render.js?v=7",
+      "./js/screens.js": "./js/screens.js?v=7",
+      "./js/shaders.js": "./js/shaders.js?v=7",
+      "./js/sound.js": "./js/sound.js?v=7",
+      "./js/stage.js": "./js/stage.js?v=7",
+      "./js/state.js": "./js/state.js?v=7",
+      "./js/textures.js": "./js/textures.js?v=7",
+      "./js/track.js": "./js/track.js?v=7",
+      "./js/tracks.js": "./js/tracks.js?v=7",
+      "./js/ui.js": "./js/ui.js?v=7",
+      "./js/world.js": "./js/world.js?v=7"
     }
   }
   </script>
@@ -108,8 +110,12 @@
           <div class="car-name"><h3 id="car-name"></h3><span id="car-state"></span></div>
           <p id="car-text"></p>
           <div id="car-stats" class="stats"></div>
-          <div class="tabs" id="tabs" role="tablist"><button data-action="tab" data-id="paint"><i data-icon="paint"></i>Lack</button><button data-action="tab" data-id="tune"><i data-icon="tune"></i>Tuning</button></div>
-          <div id="paints" class="paints"></div>
+          <div class="tabs" id="tabs" role="tablist"><button data-action="tab" data-id="look"><i data-icon="paint"></i>Optik</button><button data-action="tab" data-id="tune"><i data-icon="tune"></i>Tuning</button></div>
+          <div id="looks" class="looks">
+            <div id="look-parts" class="parts" role="group" aria-label="Teile"></div>
+            <div id="look-colors" class="paints" role="group" aria-label="Farbe"></div>
+            <div id="look-options" class="offers" role="group" aria-label="Auswahl"></div>
+          </div>
           <div id="tuning" class="tuning"></div>
         </div>
         <div class="foot"><button id="car-main" class="btn is-main"></button></div>
@@ -186,6 +192,6 @@
 
     <div id="notice" class="toast notice" role="status"></div>
   </main>
-  <script type="module" src="./js/main.js?v=6"></script>
+  <script type="module" src="./js/main.js?v=7"></script>
 </body>
 </html>

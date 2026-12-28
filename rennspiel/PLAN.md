@@ -227,6 +227,97 @@ höchstens 0,005 % der Bildpunkte weichen sichtbar ab.
 - **`warmUp`** zeichnet vor dem ersten Rennen einmal alles, was sonst erst mittendrin entstünde.
 - Gemessen am PC ohne Grafikkarte: 3 bis 6 % weniger Zeit je Bild. Der Gewinn auf dem iPhone ist offen.
 
+## Ausbau: Optisches Tuning
+Gewünscht: Jedes Auto lässt sich auch optisch tunen, mit Spoilern, Felgen, getönten Scheiben und mehr. Alles steht in
+`LOOKS` (config.js): 10 Teile, dazu die drei freien Farben für Felgen, Streifen und Unterbodenlicht (`colorOf`).
+
+**Regeln**
+- Reine Optik: kein Teil ändert Fahrwerte, Stärke der Gegner oder Kollisionen.
+- Jedes Teil gibt es für alle sechs Autos. Gekauft wird je Auto, danach ist Wechseln und Zurückbauen gratis. Farben sind immer gratis.
+- `stock` (bei Farben der erste Eintrag) ist genau das heutige Aussehen des Autos, auch sein eigener Flügel, seine Rohre und Streifen.
+  `none` beim Spoiler entfernt nur den Flügel, nicht Dachreling oder Lüftungsschlitze.
+- Einzige gewollte Änderung an `stock`: Die Scheiben sind heute fast schwarz. „Klar“ darf heller werden, damit Tönung sichtbar ist.
+- **Anprobieren vor dem Kauf:** Antippen zeigt das Teil sofort am Auto, gekauft wird erst mit einem eigenen Knopf samt Preis. Wer die
+  Garage verlässt, Auto oder Teil wechselt, sieht wieder das Montierte. Das Anprobierte steht nie im Spielstand.
+- Alle Formen, Namen und Muster sind selbst entworfen. ids nie umbenennen und keine Einträge streichen (sie sind gekauft).
+
+**Daten:** `garage[auto] = { paint, upgrades, look, bought }`. Aufrufe in state.js: `lookPrice` (0 heißt: gehört dir), `buyLook` (kauft und
+montiert), `setLook` (montiert Vorhandenes), `createLook(teilweise)` (füllt Fehlendes mit Werkszustand). Spielstand 2: Autos aus Stand 1
+bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk weiter. Gegner dürfen in `DRIVERS` ein `look` haben.
+`run.cars[i].look` und `run.ghost.look` reichen es durch und können fehlen: beim Zeichnen immer `createLook(look)`.
+
+**Pakete** (jedes durch Thread Q; `main` erst nach Paket 5, gemeinsam als `?v=7`)
+1. **Daten und Spielstand:** config.js, state.js und das Durchreichen von `look` in race.js (drei Zeilen, keine Rechnung). Die Simulation
+   ist damit fertig, Paket 2 entfällt.
+3. **Preise und Gegner:** Preise in `LOOKS` gegen das Preisgeld abstimmen: das erste Teil nach ein bis zwei Rennen, ein ganzes Auto in etwa
+   dem Preis des nächsten Autos am Anfang; Optik darf niemanden zwingen, auf Motor oder Auto zu verzichten. Den sieben Gegnern in `DRIVERS`
+   je ein passendes, unterscheidbares `look` geben. Die Pokale bleiben ohne Änderung an Tempo und Stärke.
+4. **Bild und Oberfläche:**
+   - `buildCar(carId, detail, look)`: Form ändern Spoiler, Felgen, Karosserie, Haube und Auspuff; der Zwischenspeicher in render.js braucht
+     sie im Schlüssel. Beim Anprobieren entstehen viele Netze: nicht mehr Benötigtes freigeben. Der Rest geht über Werte an den Shader.
+   - Teile sitzen an jeder der sechs Karosserien richtig (Heckform, Radstand, Spur), schweben nicht und stecken nicht ineinander; Räder
+     schleifen beim tiefen Fahrwerk nicht durch den Kotflügel, Breitbau passt zu den Radkästen. Mittlere und ferne Netze zeigen
+     Spoiler, Farben und Karosserie vereinfacht; das Zeichenbudget oben gilt weiter.
+   - Unterbodenlicht: weicher Schein auf der Straße, nur beim eigenen Auto, bei Abendsonne schwächer; Pulsieren langsam (höchstens einmal je Sekunde), ruhig, wenn
+     „Wackeln und Unschärfe“ aus ist. Auf den Grafikstufen 0 und 1 darf es einfacher sein.
+   - Kein Teil verdeckt die Sicht auf die Straße, auch nicht der hohe Flügel in der Rennkamera. Bremslichter und Kennzeichen bleiben sichtbar.
+   - Garage: Lack und Optik zusammen unter einem Reiter „Optik“, daneben „Tuning“. Darin eine wischbare Reihe der Teile mit Zeichen,
+     darunter die Einträge mit Name und Preis, Haken oder „Montiert“, die Farben direkt beim Teil. Das Auto bleibt beim Auswählen sichtbar,
+     auch bei 568 × 320; die Kamera zeigt das gewählte Teil (Heck beim Spoiler und Auspuff, Seite bei Felgen).
+   - Schnittstelle: `look` in `stage.startRace` und `stage.showCar`, `fillGarage(state, carId, tab, { part, tried })`.
+   - Hat ein Auto ein Teil fast schon ab Werk (Bussard vier Rohre, Kiebitz Doppelstreifen), muss das gekaufte dort sichtbar anders aussehen.
+   - `colorOf()` in render.js rechnet mal 0,45, das gilt nur für Lack. Felgen (0,62) und Streifen (0,72) stehen im Shader ohne diesen Faktor:
+     Silber und Creme müssen genau das heutige Aussehen ergeben.
+   - Die Streifenfarbe gilt auch für Streifen ab Werk. Hat das Auto keine Streifen oder kein Unterbodenlicht, entfällt die Farbwahl dazu.
+   - Offen aus der letzten Prüfung: `warmUp()` stellt `scenery.light` in `finally` zurück; `pace()` sperrt ein Handy, das nur auf Stufe 0
+     oder 1 schnell genug ist, nicht auf Stufe 4.
+5. **Zusammenbau:** `garage.tried = { part, option }` in main.js, neue Aktionen, Klänge, `look` an `startRace` und an den Geist im
+   Arbeitsspeicher (`trialLap`, dort als Kopie mit `createLook(look)`, sonst wechselt der Geist beim Umbauen mit), Speichern nach jedem Kauf, `?v=7`.
+
+**Festgelegt in Paket 3** (nur config.js; mit Testfahrern simuliert, niemand hat es von Hand gespielt)
+- **Preise** kosten für alle Autos gleich: 250 bis 2.000 je Teil. Ein Satz aus allen zehn Teilen kostet 4.400 bis 10.200, im Mittel 7.200, der Dachs 7.000.
+  Alles für ein Auto zusammen: 21.950.
+- **Tempo der Karriere**, 12 Läufe (schwacher Fahrer auf „Leicht“, mittlerer auf „Normal“): Das erste Teil gibt es nach dem ersten Rennen. Wer zuerst den Falter für
+  6.300 ausbaut, hat den Dachs 12 bis 22 Minuten später, alle sechs Autos aber etwa zur gleichen Zeit (26 Minuten früher bis 20 später, also Zufall).
+  Wer jedes Auto vor allem anderen ausbaut, hat alle sechs 20 bis 66 Minuten später. Jeder Lauf bekam alle Autos.
+- **Gegner:** Alle sieben haben ein eigenes `look`, Oda und Jonte schlicht, Salka und Tarek auffällig. Kein Unterbodenlicht, das gibt es nur am eigenen Auto.
+  Die beiden Dachse (Jonte, Bruno) brauchen nun getrennte Netze: sieben Gegnerformen statt sechs. Rennen verlaufen genau wie vorher.
+- **Für Paket 4:** Die Zusammenstellungen hat noch niemand im Bild gesehen. Passt eine nicht zur Karosserie, darf Paket 4 sie in `DRIVERS` ändern.
+
+**Festgelegt in Paket 4** (js/parts.js neu; model.js, render.js, shaders.js, stage.js, screens.js, icons.js, index.html, style.css)
+- **Teile** stehen in js/parts.js und richten sich nach den Kurven aus `SPECS`; ein neues Auto braucht dort nichts. `stock` liefert Punkt für Punkt das alte
+  Netz. Grenzen eingehalten: mittleres Netz höchstens 4.946 Dreiecke, fernes höchstens 790, mit jeder Zusammenstellung.
+- **Zwischenspeicher:** Schlüssel ist `shapeKey(detail, look)`; Farben, Lackart, Scheiben, Streifen und die schwarze Haube sind Werte für den Shader (`styleOf`).
+  Es bleiben höchstens 24 Netze liegen, das am längsten nicht benutzte fällt heraus. Ein Rennen braucht 15.
+- **Fahrwerk:** Die Karosserie sinkt um 3,5 oder 7 cm, die Räder bleiben. Der Radkasten wandert zu 58 % mit hoch, damit nichts schleift; tiefer heißt auch
+  weniger Nicken und Neigen. Der Breitbau stellt die Räder 5 cm weiter außen, nur im Bild.
+- **Scheiben:** „Klar“ ist heller und zeigt die Sitze angedeutet. Sonst gleicht jedes Auto ab Werk dem alten Bild.
+- **Unterbodenlicht:** beim eigenen Auto, nachts voll, im Regen etwas schwächer, bei Abendsonne 42 %. Ein Puls dauert 1,8 Sekunden; ohne Effekte leuchtet es ruhig.
+  Es kostet so wenig, dass es auf allen Stufen gleich ist.
+- **Bussard:** Gekaufte Luftschlitze ersetzen seine eigenen, sonst lägen sie übereinander. Vier Rohre sind dort dicker, sitzen anders und haben eine Blende.
+- **Stufenwahl:** Bringen zwei Stufen weniger nichts, wird erst Stufe 0 probiert. Nur wenn auch das nichts ändert (Stromsparmodus), geht es fest zurück.
+- **Tempo:** acht Autos kosten im Software-WebGL etwa 2 % mehr Zeit je Bild als v=6. Die `look` der Gegner bleiben, wie Paket 3 sie gesetzt hat.
+- **Garage:** Ein Tipp auf einen Eintrag meldet immer `look`; ob montiert oder nur anprobiert wird, entscheidet main.js über `lookPrice`.
+- Nicht geprüft: echtes iPhone, Safari.
+
+**Für Paket 5 zu verdrahten** (main.js)
+- `garage = { car, tab: 'look', part: 'finish', tried: null }`, `fillGarage(state, garage.car, garage.tab, garage)`. Der Reiter heißt jetzt `look` statt `paint`.
+- `part` (id): `garage.part = id`, `tried = null`. `look` (id = Eintrag, value = Teil als JSON): kostet er etwas (`lookPrice > 0`), nur `tried = { part, option }`;
+  sonst `setLook`, speichern und `tried = null`. **Farben kommen auf demselben Weg** (value ist dann z. B. `rimColor`): dort `tried` stehen lassen, damit man
+  die Farbe an der anprobierten Felge sieht. `look-buy`: `buyLook` mit `tried`, dann `tried = null` und speichern.
+- `tried = null` auch bei `car-prev`, `car-next`, `tab`, `car-buy` und beim Verlassen der Garage.
+- Bild: `showCar({ …, look: triedLook(state, carId, tried), part })`; `part` nur im Reiter `look` und bei eigenem Auto, sonst null. `triedLook` steht in screens.js.
+- `startRace(run, { carId, paint, look })`; Geist im Arbeitsspeicher mit `look: createLook(look)`.
+
+**Festgelegt in Paket 5** (nur main.js, `?v=7`)
+- `garage.tried` lebt nur in main.js und wird bei jedem Wechsel von Teil, Auto, Reiter oder Bildschirm geleert (`go()`). Lack und Farben lassen das Anprobierte stehen.
+- Ein Autowechsel behält das gewählte Teil, so lassen sich alle Autos am selben Teil vergleichen.
+- Klang: anprobieren `tap`, kaufen `buy`, montieren `tune`, Lackart, Scheiben, Streifen und Farben `paint`.
+- Geister im Speicher und im Arbeitsspeicher behalten das Aussehen der Bestzeit, auch wenn das Auto danach umgebaut wird.
+
+**Prüfpunkte für Thread Q:** alte Stände behalten Geld, Autos, Lacke, Tuning, Pokale, Bestzeiten und Geister; ohne Zutun sieht jedes Auto aus wie vorher (außer
+Glas) und jedes Rennen verläuft gleich; kein Teil ohne Kauf montiert, nichts doppelt bezahlt; jede Kombination an jedem Auto ohne Fehler; flüssig wie v=6.
+
 ## Bedienung und Bild
 Linke und rechte Bildschirmhälfte lenken, Tasten für Drift und Turbo liegen in beiden Ecken
 wie im Prototyp, dazu Tastatur. Im Hochformat stehen Platz und Runde oben, das Tempo unten in

@@ -176,6 +176,7 @@ uniform vec2 uSize;
 uniform float uMirrorOn;
 uniform vec4 uCars[8];        // x, z, sin, cos: dunkel unter den Autos
 uniform float uCarCount, uLampGap;
+uniform vec4 uNeon;           // Unterbodenlicht des eigenen Autos: Farbe, halbe Länge
 uniform vec2 uWet;            // Nässe, Schwelle der Pfützen
 in vec3 vPos, vNormal, vColor;
 in vec2 vUv;                  // Meter: quer (links +), längs
@@ -242,7 +243,16 @@ void main() {
     }
     for (int i = 0; i < int(uBeamCount); i++) light += vec3(2.7, 2.5, 2.) * beam(uBeams[i], vPos, 0.) * uLamps * (i == 0 ? 1.25 : .8);
   }
-  vec3 c = base * (1. - wet * .45) * light;
+  vec3 neon = vec3(0.);
+  if (uNeon.w > 0.) {
+    // Weicher Schein rund um das Auto, darunter am hellsten
+    vec2 d = vPos.xz - uCars[0].xy;
+    vec2 q = abs(vec2(d.x * uCars[0].w - d.y * uCars[0].z, d.x * uCars[0].z + d.y * uCars[0].w));
+    float off = length(max(q - vec2(.62, uNeon.w - .35), 0.));
+    neon = uNeon.rgb * (exp(-off * off * 2.6) + .16 * exp(-off * 1.1));
+    light += neon * 2.2;
+  }
+  vec3 c = base * (1. - wet * .45) * light + neon * .035;
 
   vec3 r = reflect(-v, n);
   r.y = abs(r.y) + .01;
@@ -289,6 +299,7 @@ uniform sampler2DArray uTex;
 uniform float uPlate;
 uniform float uBrake, uAlong, uStreet;
 uniform vec4 uShape[8];       // Maße des Autos, siehe shapeOf in model.js
+uniform vec4 uLook[6];        // Farben und Muster, siehe styleOf in render.js
 uniform vec4 uLampAt[2];      // die nächsten Laternen
 in vec3 vPos, vNormal, vLocal, vLocalNormal;
 in vec2 vUv;
@@ -297,6 +308,32 @@ out vec4 o;
 
 float soft(float d) { return clamp(.5 - d / max(fwidth(d), 1e-4), 0., 1.); }
 float box(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+
+/** Streifen als Anteil 0 bis 1. up: Oberseite, w: Abstand zur Mitte. Muster 1 ist der Streifen ab Werk. */
+float stripes(float mode, vec3 p, float up, bool cabin) {
+  float w = abs(p.x);
+  float base = uShape[5].w;
+  float flank = (1. - up) * step(.55, w) * (cabin ? 0. : 1.);
+  if (mode < 1.5) return up * soft(abs(w - .16) - .09);
+  if (mode < 2.5) return up * max(soft(abs(w - .165) - .115), soft(abs(w - .325) - .013));
+  if (mode < 3.5) return flank * max(soft(abs(p.y - base - .115) - .035), soft(abs(p.y - base - .185) - .009));
+  if (mode < 4.5) {
+    // Keil: auf der Haube von der Schnauze zur Scheibe, an der Seite vom Heck nach vorn schmaler
+    float t = clamp((p.z - uShape[6].x) / max(uShape[1].y - uShape[6].x, .1), 0., 1.);
+    float hood = up * soft(w - .07 - .5 * t);
+    float s = clamp((p.z - uShape[1].x) / (uShape[1].y - uShape[1].x), 0., 1.);
+    return max(hood, flank * soft(abs(p.y - base - .045 - .10 * (1. - s)) - .115 * (1. - s)));
+  }
+  // Zielkaro: ein Band über Dach und Haube, an der Seite nach vorn auslaufend
+  float s = clamp((p.z - uShape[1].x) / (uShape[1].y - uShape[1].x), 0., 1.);
+  vec2 q = up > .5 ? vec2(p.x + .32, p.z) / .16 : vec2(p.z, p.y - base - .03) / .085;
+  vec2 f = min(fwidth(q) * 1.5, vec2(1.));
+  vec2 wave = clamp((abs(fract(q * .5) * 2. - 1.) - .5) / max(f, .02) + .5, 0., 1.);
+  float check = mix(abs(wave.x - wave.y), .5, max(f.x, f.y));
+  float band = up > .5 ? soft(w - .32) : flank * soft(max(-(p.y - base - .03), p.y - base - .03 - .17));
+  float fade = up > .5 ? 1. : step(s * 1.35 - .1, 1. - .55 * fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5));
+  return band * check * fade;
+}
 
 /** Umgebung im Lack: Himmel, dazu vorbeiziehende Häuser und Bäume. */
 vec3 around(vec3 r, float lod) {
@@ -329,7 +366,9 @@ void main() {
   // durch den Radkasten sieht man die Innenseite: dunkel
   if (part == 0 && dot(n, v) < -.25) { o = finish(haze(vec3(.006), vPos), 0.); return; }
   vec3 paint = uPaint, glow = vec3(0.);
-  float metal = 0., coat = 1., dark = 0., rough = 0.;
+  float metal = 0., coat = 1., dark = 0., rough = 0., mirror = 0.;
+  float up = step(.5, vLocalNormal.y);
+  bool painted = part < 2 || part == 7;
 
   if (part == 0) {
     vec4 tail = uShape[2], look = uShape[3], lampF = uShape[4], grill = uShape[5];
@@ -353,6 +392,7 @@ void main() {
       float third = soft(box(back - vec2(0., tail.y), vec2(max(.05, tail.x - tail.z - .1), .009), .008));
       glow += third * vec3(1.1, .04, .02) * (.4 + 3. * uBrake);
       float plate = soft(box(back - vec2(0., look.w), vec2(.25, .055), .012));
+      paint = mix(paint, uLook[1].rgb, uLook[1].w > 2.5 ? stripes(uLook[1].w, p, top, false) : 0.);
       paint = mix(paint, texture(uTex, vec3(.5 - p.x / .5, (p.y - look.w + .055) / .11, uPlate)).rgb, plate);
       coat *= 1. - plate * .8;
       dark = max(dark, soft(p.y - look.w + .14 - .05 * smoothstep(.5, .75, side)));
@@ -369,7 +409,9 @@ void main() {
       dark = max(dark, soft(box(vec2(side, p.y) - vec2(0., grill.x), grill.yz, .05)) * step(.05, z));
     }
     // Streifen, Türfugen, Hauben und Schweller
-    paint = mix(paint, vec3(.72, .69, .62), uShape[7].y * top * soft(abs(side - .16) - .09));
+    float hood = top * soft(max(max(uShape[6].x - .1 - p.z, p.z - nose + .4), side - .64 + (p.z - 1.) * .12));
+    if (uLook[4].w > .5) { paint = mix(paint, vec3(.012), hood); coat *= 1. - .55 * hood; rough = 3. * hood; }
+    if (uLook[1].w > .5 && (top > .5 || p.z > rear + .19)) paint = mix(paint, uLook[1].rgb, stripes(uLook[1].w, p, top, false));
     float gap = max(soft(abs(p.z - uShape[1].z - (p.y - .5) * .12) - .004), soft(abs(p.z - uShape[1].w + (p.y - .5) * .25) - .004));
     if (side > .6 && p.y > .27 && top < .5) dark = max(dark, gap * .8);
     if (p.z > rear + .33 && p.z < nose - .4) dark = max(dark, soft(p.y - grill.w));
@@ -382,16 +424,48 @@ void main() {
     float front = soft(max(.60 - h, max(.36 - z, z - 1.02)));
     float rear = soft(max(.64 - h, max(z + .74, -1.66 - z)));
     float glass = max(sideGlass, max(front, rear));
-    paint = mix(paint, vec3(.72, .69, .62), uShape[7].y * step(.7, h) * soft(abs(side - .16) - .09));
     paint = mix(paint, vec3(.02), uShape[7].x * step(.55, h));
-    paint = mix(paint, vec3(.012, .014, .016), glass);
+    if (uLook[1].w > .5) paint = mix(paint, uLook[1].rgb, stripes(uLook[1].w, p, step(.7, h), true));
+    // Klares Glas zeigt innen hell und dunkel: Sitze, Armaturen, Himmel; Tönung deckt das zu
+    vec3 inside = mix(vec3(.10, .105, .10), vec3(.46, .48, .47), smoothstep(.08, .5, h));
+    float seat = smoothstep(.03, -.03, box(vec2(z + .22, h - .16), vec2(.13, .22), .08)) + smoothstep(.03, -.03, box(vec2(z + .86, h - .14), vec2(.12, .2), .08));
+    if (sideGlass > .5) inside = mix(inside, vec3(.02), min(seat, 1.) * .85);
+    else inside *= mix(.45, 1., smoothstep(.0, .4, abs(side - .36)));
+    inside *= 1. - .7 * min(1., uLamps);            // nachts ist es innen dunkel
+    paint = mix(paint, mix(uLook[2].rgb, inside, uLook[3].w), glass);
+    mirror = uLook[2].w * glass;
+    if (uLook[2].w < .5) coat *= mix(1., uLook[3].x, glass);
     metal = -glass;
     dark = max(dark, soft(abs(max(max(abs(h - .29) - .20, max(z - .62 + h, -1.12 - z + h * .55)), 0.) - .012) - .012) * .8 * step(h, .6));
   } else if (part == 2) { paint = vec3(.025); coat = .25; rough = 4.; }
   else if (part == 3) { paint = vec3(.55, .53, .5); metal = 1.; rough = 2.; }
   else if (part == 4) { paint = vec3(.022); coat = .12; rough = 5.; }
-  else if (part == 5) { paint = vec3(.62, .62, .64); metal = 1.; rough = 1.2; }
+  else if (part == 5) { paint = uLook[0].rgb; metal = 1. - uLook[0].w; coat = .3; rough = 1.2 * metal; }
   else if (part == 6) { o = finish(haze(vec3(.006), vPos), 0.); return; }
+  else if (p.z > .2 && side < .5) {
+    // Hutze und Lamellen auf der Haube
+    if (uLook[1].w > .5 && uLook[1].w != 3.) paint = mix(paint, uLook[1].rgb, stripes(uLook[1].w, p, up, false));
+  }
+  float dull = 0., glint = 0.;
+  if (painted && metal > -.5) {
+    vec3 kind = uLook[4].xyz;
+    dull = kind.z;
+    if (kind.x > 0.) {
+      // Metallic: zur Kante hin dunkler, aus der Nähe einzelne Flocken
+      paint *= mix(.3, 1.9, pow(max(dot(n, v), 0.), 1.5));
+      vec3 cell = p * 170.;
+      float close = clamp(1.6 - length(fwidth(cell)) * .5, 0., 1.);
+      glint = kind.x * (.9 + 5. * close * smoothstep(.9, 1., fract(sin(dot(floor(cell), vec3(12.9, 78.2, 37.7))) * 43758.5)));
+    }
+    if (kind.y > 0.) {
+      // Perlmutt: am Rand kippt die Farbe zum Nachbarton
+      float rim = pow(1. - max(dot(n, v), 0.), 1.6);
+      paint = mix(paint, mix(paint.gbr, vec3(dot(paint, vec3(.33))), .35) * 1.3 + vec3(.06, .025, .11), min(1., rim * 1.5) * kind.y);
+      glint = .6;
+    }
+    coat *= 1. - .86 * dull;
+    rough = max(rough, 4.5 * dull);
+  }
 
   float low = smoothstep(.05, .75, vPos.y - uAlong);
   float s = shade(vPos, n);
@@ -410,7 +484,7 @@ void main() {
       shine += uLampColor * (pow(max(dot(r, l), 0.), 260.) * 14. + pow(max(dot(r, l), 0.), 24.) * .5) * k;
     }
     // Licht der Verfolger auf dem Heck
-    if (dot(uBeams[0].zw, n.xz) < 0.) c += paint * vec3(4., 3.7, 3.) * beam(uBeams[0], vPos, max(0., vPos.y - uAlong - .7)) * uLamps * .8;
+    if (dot(uBeams[0].zw, n.xz) < 0.) c += paint * vec3(4., 3.7, 3.) * beam(uBeams[0], vPos, max(0., vPos.y - uAlong - .7)) * uLamps * (metal < -.5 ? .12 : .8);
   }
   if (metal > .5) c = paint * (around(r, rough + 1.) * .95 + uSunColor * pow(max(dot(r, uSun), 0.), 40.) * 2. * s);
   else {
@@ -418,12 +492,17 @@ void main() {
     vec3 h2 = normalize(v + uSun);
     float flake = pow(max(dot(n, h2), 0.), 14.) * s;
     if (metal > -.5 && coat > .9) c += paint * uSunColor * flake * .9 + paint * nv * .12;
+    if (glint > 0.) c += (paint + .035) * glint * (uSunColor * flake * 1.1 + around(r, 3.5) * nv * nv * .55);
+    if (dull > 0.) c += (paint * .3 + .022) * around(n, 5.) * dull;
     float f = .085 + .915 * pow(1. - nv, 5.);
     if (metal < -.5) f = min(1., f * 1.7 + .05);
-    c += around(r, rough) * f * coat * mix(.5, 1., low);
+    vec3 seen = vec3(f);
+    if (mirror > 0.) seen = mix(seen, uLook[3].rgb * (.75 + .25 * f), mirror);
+    c += around(r, rough) * seen * coat * mix(.5, 1., low);
     c += uSunColor * pow(max(dot(r, uSun), 0.), mix(350., 14., min(1., rough))) * coat * 5. * s;
     c += shine * coat * (1. - rough * .18);
   }
+  c += uLook[5].rgb * (paint + .02) * max(0., .75 - n.y) * exp(-max(0., vPos.y - uAlong - .1) * 7.) * 1.6;
   c = mix(c, vec3(.008) + around(r, 2.) * .02, dark);
   o = finish(haze(c + glow, vPos), 0.);
 }`;

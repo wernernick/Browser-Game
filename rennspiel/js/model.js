@@ -2,38 +2,25 @@
 // Vorne ist +z, links +x, der Nullpunkt liegt am Boden in der Mitte. Die Schicht eines
 // Eckpunkts ist hier das Material (PART); Lichter, Scheiben und Fugen malt der Shader.
 //
-//   buildCar(carId, detail)   { body, wheel, shape }: Netze und Werte für den Shader.
+//   buildCar(carId, detail, look)   { body, wheel, shape }: Netze und Werte für den Shader.
+//     look aus createLook() (state.js); ohne look steht das Auto da wie ab Werk
 //     detail 0 voll (eigenes Auto, Garage), 1 mittel (höchstens 5.000 Dreiecke), 2 fern
 //     (höchstens 800, Räder stecken im body, wheel ist null)
-//   carSpec(carId)            Maße: wheels, radius, tail (Heck z), pipes [[x, y, z], …], width
+//   shapeKey(detail, look)    alles aus look, was dieses Netz verändert; gleich heißt gleiches Netz
+//   carSpec(carId, look)      Maße: wheels, radius, tail (Heck z), pipes [[x, y, z], …], width,
+//                             drop (Tieferlegung), stripes (hat ab Werk welche)
+//   lowerShape(shape, look)   shape mit dem Radkasten passend zum Fahrwerk
+//   hasStripes(carId, look)   gekaufte oder ab Werk
 //
 // Ein neues Auto braucht nur einen Eintrag in SPECS. half, floor, belt, crown, roof und sill
 // sind Kurven über z: halbe Breite, Unterkante, Gürtellinie, Haube, Dach, Breite der Kabine.
 // glass ordnet z den festen Fensterlinien des Shaders zu (GLASS).
 
 import { Mesh } from './mesh.js';
-
-export const PART = { body: 0, cabin: 1, plastic: 2, metal: 3, tyre: 4, rim: 5, dark: 6, wing: 7 };
+import { DROP, PART, WIDER, archLift, buildHood, buildKit, buildPipes, buildRim, buildSpoiler, buildWing, curve, pipesOf, shapeTools, tube } from './parts.js';
 
 /** Linien im Shader: Heckscheibe hinten und vorn, Mittelholm, Frontscheibe oben und unten. */
 const GLASS = [-1.82, -1.66, -0.74, -0.42, 0.36, 1.02, 1.08];
-
-/** Kurve durch Stützpunkte [z, Wert], weich verbunden. */
-function curve(keys) {
-  return (z) => {
-    let i = 0;
-    while (i < keys.length - 2 && z > keys[i + 1][0]) i++;
-    const at = (k) => keys[Math.min(keys.length - 1, Math.max(0, k))];
-    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const span = c[0] - b[0];
-    const t = Math.min(1, Math.max(0, (z - b[0]) / span));
-    const m0 = ((c[1] - a[1]) / (c[0] - a[0] || 1)) * span;
-    const m1 = ((d[1] - b[1]) / (d[0] - b[0] || 1)) * span;
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * b[1] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[1] + (t3 - t2) * m1;
-  };
-}
 
 const SPECS = {
   falter: {
@@ -118,17 +105,42 @@ const SPECS = {
 };
 export const DEFAULT_CAR = 'nordwind';
 
-const specOf = (carId) => SPECS[carId] ?? SPECS[DEFAULT_CAR];
+const STOCK = { spoiler: 'stock', rims: 'stock', kit: 'stock', hood: 'stock', exhaust: 'stock', stance: 'stock' };
 
-export function carSpec(carId) {
-  const { wheels: { front, rear, x, radius }, half, tail, pipes } = specOf(carId);
+/** Maße des Autos; der Breitbau stellt die Räder weiter nach außen. */
+function specOf(carId, look = STOCK) {
+  const spec = SPECS[carId] ?? SPECS[DEFAULT_CAR];
+  return look.kit === 'wide' ? { ...spec, wheels: { ...spec.wheels, x: spec.wheels.x + WIDER } } : spec;
+}
+
+/** Rohre und Felgen fehlen im fernen Netz, dort stecken aber die Räder im Körper. */
+export function shapeKey(detail, look = STOCK) {
+  const { spoiler, rims, kit, stance, exhaust } = look;
+  const hood = look.hood === 'dark' ? 'stock' : look.hood;                    // nur Farbe
+  return [spoiler, kit, hood, ...(detail < 2 ? [rims, exhaust, kit === 'wide' ? stance : ''] : [stance])].join();
+}
+
+export function lowerShape(shape, { stance } = STOCK) {
+  if (!DROP[stance]) return shape;
+  const out = shape.slice();
+  out[2] += archLift(stance);
+  return out;
+}
+
+export function carSpec(carId, look = STOCK) {
+  const spec = specOf(carId, look);
+  const { wheels: { front, rear, x, radius }, half, tail } = spec;
   const back = half[0][0];
   return {
     radius, back, nose: half.at(-1)[0], width: Math.max(...half.map((k) => k[1])), tail: [tail.x, tail.y],
     wheels: [[x, front], [-x, front], [x, rear], [-x, rear]].map(([side, z]) => ({ x: side, z, front: z > 0 })),
-    pipes: pipes.map(([side, y]) => [side, y, back - 0.12]),
+    pipes: pipesOf(spec, look.exhaust).map((p) => [p.x, p.y, back - 0.12]),
+    drop: DROP[look.stance] ?? 0, stripes: spec.deco[1] > 0,
   };
 }
+
+/** Hat das Auto mit diesem Aussehen Streifen, also etwas zum Umfärben? */
+export const hasStripes = (carId, look) => (look.stripes === 'stock' ? carSpec(carId).stripes : look.stripes !== 'none');
 
 /** Werte für uShape in CAR_FS, je vier. */
 function shapeOf(spec) {
@@ -240,17 +252,8 @@ function buildCabin(mesh, spec, { cabin: count, arch }) {
   mesh.grid(rows, uvs, PART.cabin);
 }
 
-/** Querliegende Röhre (Achse x) aus Ringen [x, Radius]; at verschiebt die Mitte. */
-function tube(mesh, rings, layer, sides, [ax, ay, az] = [0, 0, 0], turn = 1) {
-  const rows = rings.map(([x, r]) => Array.from({ length: sides + 1 }, (_, i) => {
-    const a = (i / sides) * 2 * Math.PI;
-    return [ax + x * turn, ay + Math.sin(a) * r, az + Math.cos(a) * r];
-  }));
-  mesh.grid(rows, rows.map((row) => row.map(() => [0, 0])), layer, { flip: turn > 0 });
-}
-
 /** Rad um den Ursprung, Außenseite bei +x. */
-function buildWheel({ radius: R, spokes }, detail) {
+function buildWheel({ radius: R, spokes }, detail, kind) {
   const mesh = new Mesh();
   const [inner, rim] = [R - 0.045, R - 0.102];
   if (detail === 0) {
@@ -264,6 +267,10 @@ function buildWheel({ radius: R, spokes }, detail) {
     tube(mesh, [[0.125, rim], [0.05, rim - 0.02]], PART.rim, 14);
     tube(mesh, [[0.02, 0.001], [0.02, rim]], PART.dark, 14);
   }
+  if (kind !== 'stock') {
+    buildRim(mesh, kind, rim, detail);
+    return mesh.finish();
+  }
   // Wenige Speichen sind breit, viele stehen paarweise
   const width = Math.min(0.075, 0.36 / spokes);
   for (let i = 0; i < spokes; i++) {
@@ -274,18 +281,8 @@ function buildWheel({ radius: R, spokes }, detail) {
   return mesh.finish();
 }
 
-/** Flügel quer über das Heck; ends hebt oder senkt die Enden. */
-function buildWing(mesh, y, z, width, chord, sweep, detail) {
-  const cut = [[-0.02, 0], [0.06, 0.026], [0.17, 0.03], [0.27, 0.012], [0.17, 0.004], [0.06, 0], [-0.02, 0]];
-  const xs = (detail === 0 ? [-1, -0.58, 0, 0.58, 1] : [-1, 0, 1]).map((k) => k * width);
-  const rows = xs.map((x) => cut.map(([u, v]) => [x, y + v - 0.02 * Math.abs(x), z + u * chord + sweep * Math.abs(x)]));
-  mesh.grid(rows, rows.map((row) => row.map(() => [0, 0])), PART.wing, { flip: true });
-}
-
-function buildExtras(mesh, spec, detail) {
-  const [back, nose] = [spec.half[0][0], spec.half.at(-1)[0]];
-  const [half, floor, belt, crown, sill] = [spec.half, spec.floor, spec.belt, spec.crown, spec.sill].map(curve);
-  const top = Math.max(...spec.roof.map((k) => k[1]));
+/** Der Flügel, den das Auto ab Werk hat. */
+function buildOwnWing(mesh, { spec, back, crown, peak: top }, detail) {
   if (spec.extras === 'wing') {
     buildWing(mesh, 1.17, back + 0.04, 0.86, 1, 0.05, detail);
     for (const side of [-1, 1]) {
@@ -297,10 +294,19 @@ function buildExtras(mesh, spec, detail) {
     for (const side of [-1, 1]) mesh.box(side * 0.7, crown(back + 0.1) - 0.04, back + 0.12, [0.05, 0.15, 0.16], 0, PART.wing);
   } else if (spec.extras === 'lip') buildWing(mesh, top - 0.09, -1.62, 0.5, 0.9, 0.03, detail);
   else if (spec.extras === 'duck') buildWing(mesh, crown(back + 0.1) + 0.015, back - 0.04, 0.7, 0.8, 0.06, detail);
-  else if (spec.extras === 'rails') {
-    buildWing(mesh, top - 0.07, back + 0.22, 0.56, 0.9, 0.02, detail);
+  else if (spec.extras === 'rails') buildWing(mesh, top - 0.07, back + 0.22, 0.56, 0.9, 0.02, detail);
+}
+
+function buildExtras(mesh, spec, detail, look) {
+  const tools = shapeTools(spec);
+  const { back, nose, half, floor, belt, crown, sill, peak: top } = tools;
+  if (look.spoiler === 'stock') buildOwnWing(mesh, tools, detail);
+  else buildSpoiler(mesh, tools, look.spoiler, detail);
+  buildHood(mesh, tools, look.hood, detail);
+  buildKit(mesh, tools, look, pipesOf(spec, look.exhaust), detail);
+  if (spec.extras === 'rails') {
     for (const side of [-1, 1]) mesh.beam([side * 0.5, top + 0.035, -1.75], [side * 0.5, top + 0.035, 0], 0.035, PART.metal);
-  } else if (spec.extras === 'vents' && detail < 2) {
+  } else if (spec.extras === 'vents' && detail < 2 && look.hood !== 'vents') {
     for (const side of [-1, 1]) for (let i = 0; i < 3; i++) mesh.box(side * 0.36, crown(1.1 + i * 0.13) - 0.004, 1.1 + i * 0.13, [0.26, 0.016, 0.045], side * 0.2, PART.plastic);
   }
   if (detail === 2) return;
@@ -309,11 +315,14 @@ function buildExtras(mesh, spec, detail) {
     const edge = sill(mirrorZ);
     mesh.box(side * (edge + 0.16), belt(mirrorZ) + 0.07, mirrorZ, [0.2, 0.12, 0.09], side * 0.15, PART.wing);
     mesh.box(side * (edge + 0.03), belt(mirrorZ) + 0.04, mirrorZ + 0.01, [0.12, 0.04, 0.05], 0, PART.plastic);
+    if (look.kit !== 'stock') continue;
     // Schweller
     const { front, rear } = spec.wheels;
     mesh.box(side * (half(0) - 0.02), 0.13, (front + rear) / 2, [0.1, 0.08, front - rear - 0.95], 0, PART.plastic);
   }
-  for (const [x, y] of spec.pipes) buildPipe(mesh, x, y, back - 0.1, detail);
+  if (look.exhaust === 'stock') for (const [x, y] of spec.pipes) buildPipe(mesh, x, y, back - 0.1, detail);
+  else buildPipes(mesh, tools, look.exhaust, detail);
+  if (look.kit !== 'stock') return;
   // Diffusor und Frontlippe
   for (const x of detail === 0 ? [-0.36, -0.18, 0, 0.18, 0.36] : [-0.3, 0, 0.3]) mesh.box(x, 0.2, back + 0.12, [0.02, 0.17, 0.36], 0, PART.plastic);
   mesh.box(0, 0.17, back + 0.14, [half(back) * 1.8, 0.04, 0.3], 0, PART.plastic);
@@ -329,8 +338,8 @@ function buildPipe(mesh, x, y, z, detail) {
   mesh.grid(rows, rows.map((row) => row.map(() => [0, 0])), PART.metal);
 }
 
-export function buildCar(carId, detail = 0) {
-  const spec = specOf(carId);
+export function buildCar(carId, detail = 0, look = STOCK) {
+  const spec = specOf(carId, look);
   const { wheels } = spec;
   const mesh = new Mesh();
   buildBody(mesh, spec, DETAIL[detail]);
@@ -340,12 +349,13 @@ export function buildCar(carId, detail = 0) {
   const low = Math.min(...spec.belt.map((k) => k[1]));
   mesh.box(0, 0.2, wheels.rear + 0.7, [inside, 0.6, 2.4], 0, PART.dark);
   mesh.box(0, 0.2, wheels.front - 0.08, [inside, Math.min(0.36, low - 0.12), 1.2], 0, PART.dark);
-  buildExtras(mesh, spec, detail);
-  if (detail < 2) return { body: mesh.finish(), wheel: buildWheel(wheels, detail), shape: shapeOf(spec) };
-  for (const { x, z } of carSpec(carId).wheels) {
+  buildExtras(mesh, spec, detail, look);
+  if (detail < 2) return { body: mesh.finish(), wheel: buildWheel(wheels, detail, look.rims), shape: shapeOf(spec) };
+  for (const { x, z } of carSpec(carId, look).wheels) {
     const R = wheels.radius;
-    tube(mesh, [[-0.1, R], [0.11, R], [0.12, R * 0.68]], PART.tyre, 9, [x, R, z], Math.sign(x));
-    tube(mesh, [[0.115, R * 0.68], [0.1, 0.001]], PART.rim, 9, [x, R, z], Math.sign(x));
+    const y = R + (DROP[look.stance] ?? 0);              // das Netz sinkt mit, die Räder nicht
+    tube(mesh, [[-0.1, R], [0.11, R], [0.12, R * 0.68]], PART.tyre, 9, [x, y, z], Math.sign(x));
+    tube(mesh, [[0.115, R * 0.68], [0.1, 0.001]], PART.rim, 9, [x, y, z], Math.sign(x));
   }
   return { body: mesh.finish(), wheel: null, shape: shapeOf(spec) };
 }

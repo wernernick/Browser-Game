@@ -78,17 +78,78 @@ export const PAINTS = freeze({
   silber: { name: 'Silber', color: '#a9adb2' }, kohle: { name: 'Kohle', color: '#1d1f22' },
 });
 
+/**
+ * Optisches Tuning je Auto, ohne Einfluss aufs Fahren. Der erste Eintrag jedes Teils ist der
+ * Zustand ab Werk und kostet nichts. Ein gekaufter Eintrag gehört zu diesem Auto und lässt sich
+ * beliebig wechseln. colorOf: Farbe zu diesem Teil. Je ein mittlerer Eintrag aus allen zehn Teilen
+ * kostet zusammen etwa so viel wie das zweite Auto.
+ */
+export const LOOKS = freeze({
+  finish:  { name: 'Lackart', options: {
+    stock: { name: 'Glanz', price: 0 }, metallic: { name: 'Metallic', price: 400 },
+    pearl: { name: 'Perlmutt', price: 900 }, matte: { name: 'Matt', price: 600 } } },
+  spoiler: { name: 'Spoiler', options: {
+    stock: { name: 'Serie', price: 0 }, none: { name: 'Ohne', price: 0 },
+    lip:   { name: 'Abrisskante', price: 300 }, low: { name: 'Flacher Flügel', price: 600 },
+    high:  { name: 'Hoher Flügel', price: 1000 }, twin: { name: 'Doppelflügel', price: 1500 } } },
+  rims:    { name: 'Felgen', options: {
+    stock: { name: 'Serie', price: 0 }, star: { name: 'Fünfstern', price: 400 },
+    fork:  { name: 'Gabelspeiche', price: 600 }, mesh: { name: 'Kreuzspeiche', price: 800 },
+    blade: { name: 'Turbine', price: 1000 }, dish: { name: 'Tiefbett', price: 1300 } } },
+  rimColor: { name: 'Felgenfarbe', colorOf: 'rims', options: {
+    silver: { name: 'Silber', price: 0, color: '#cbccd0' }, black: { name: 'Schwarz', price: 0, color: '#17181a' },
+    white:  { name: 'Weiß', price: 0, color: '#eceae4' }, gold: { name: 'Gold', price: 0, color: '#c2953a' },
+    bronze: { name: 'Bronze', price: 0, color: '#7d5230' }, red: { name: 'Rot', price: 0, color: '#a3182a' } } },
+  tint:    { name: 'Scheiben', options: {
+    stock: { name: 'Klar', price: 0 }, smoke: { name: 'Rauchgrau', price: 250 },
+    black: { name: 'Tiefschwarz', price: 400 }, mirror: { name: 'Silber verspiegelt', price: 700 },
+    blue:  { name: 'Blau verspiegelt', price: 700 } } },
+  kit:     { name: 'Karosserie', options: {
+    stock: { name: 'Serie', price: 0 }, sport: { name: 'Sportpaket', price: 900 },
+    wide:  { name: 'Breitbau', price: 2000 } } },
+  hood:    { name: 'Motorhaube', options: {
+    stock: { name: 'Serie', price: 0 }, vents: { name: 'Luftschlitze', price: 400 },
+    scoop: { name: 'Lufthutze', price: 700 }, dark: { name: 'Schwarz abgesetzt', price: 500 } } },
+  exhaust: { name: 'Auspuff', options: {
+    stock: { name: 'Serie', price: 0 }, twin: { name: 'Doppelrohr', price: 300 },
+    quad:  { name: 'Vier Rohre', price: 600 }, center: { name: 'Mittelrohr', price: 500 } } },
+  stance:  { name: 'Fahrwerk', options: {
+    stock: { name: 'Serie', price: 0 }, low: { name: 'Tiefer', price: 400 }, slammed: { name: 'Ganz tief', price: 800 } } },
+  stripes: { name: 'Streifen', options: {
+    stock: { name: 'Serie', price: 0 }, none: { name: 'Ohne', price: 0 },
+    center: { name: 'Doppelstreifen', price: 250 }, side: { name: 'Seitenstreifen', price: 250 },
+    wedge:  { name: 'Keil', price: 400 }, sprint: { name: 'Zielkaro', price: 500 } } },
+  stripeColor: { name: 'Streifenfarbe', colorOf: 'stripes', options: {
+    cream: { name: 'Creme', price: 0, color: '#ddd8cc' }, black: { name: 'Schwarz', price: 0, color: '#141517' },
+    red:   { name: 'Rot', price: 0, color: '#b01c2c' }, orange: { name: 'Orange', price: 0, color: '#d9691c' },
+    gold:  { name: 'Gold', price: 0, color: '#c79a3c' }, blue: { name: 'Blau', price: 0, color: '#2a62b0' } } },
+  neon:    { name: 'Unterbodenlicht', options: {
+    stock: { name: 'Ohne', price: 0 }, steady: { name: 'Dauerlicht', price: 800 },
+    pulse: { name: 'Pulsierend', price: 1200 } } },
+  neonColor: { name: 'Lichtfarbe', colorOf: 'neon', options: {
+    blue:   { name: 'Blau', price: 0, color: '#2f7dff' }, green: { name: 'Grün', price: 0, color: '#33e06a' },
+    violet: { name: 'Violett', price: 0, color: '#a044ff' }, red: { name: 'Rot', price: 0, color: '#ff3040' },
+    amber:  { name: 'Bernstein', price: 0, color: '#ffa52a' }, white: { name: 'Weiß', price: 0, color: '#e6efff' } } },
+});
+
 export const PLAYER = 'player';
 
-/** Die sieben Gegner. style: 0 vorsichtig bis 1 draufgängerisch, für ai.js. */
+/** Die sieben Gegner. style: 0 vorsichtig bis 1 draufgängerisch, für ai.js. look (freiwillig): Teile aus LOOKS, Fehlendes ab Werk. */
 export const DRIVERS = freeze({
-  mira:  { name: 'Mira', car: 'kiebitz', paint: 'eis', style: 0.4 },
-  jonte: { name: 'Jonte', car: 'dachs', paint: 'moos', style: 0.2 },
-  salka: { name: 'Salka', car: 'bussard', paint: 'rubin', style: 0.9 },
-  bruno: { name: 'Bruno', car: 'dachs', paint: 'gold', style: 0.7 },
-  ilvy:  { name: 'Ilvy', car: 'otter', paint: 'silber', style: 0.6 },
-  tarek: { name: 'Tarek', car: 'nordwind', paint: 'kohle', style: 0.8 },
-  oda:   { name: 'Oda', car: 'falter', paint: 'nacht', style: 0.1 },
+  mira:  { name: 'Mira', car: 'kiebitz', paint: 'eis', style: 0.4,
+    look: { spoiler: 'lip', rims: 'mesh', rimColor: 'white', stripes: 'side', stripeColor: 'black', stance: 'low' } },
+  jonte: { name: 'Jonte', car: 'dachs', paint: 'moos', style: 0.2,
+    look: { rims: 'fork', rimColor: 'bronze', tint: 'smoke', stripes: 'center' } },
+  salka: { name: 'Salka', car: 'bussard', paint: 'rubin', style: 0.9,
+    look: { finish: 'pearl', kit: 'wide', spoiler: 'high', rims: 'blade', rimColor: 'gold', tint: 'black', stance: 'slammed' } },
+  bruno: { name: 'Bruno', car: 'dachs', paint: 'gold', style: 0.7,
+    look: { finish: 'matte', kit: 'sport', spoiler: 'low', rims: 'dish', rimColor: 'black', tint: 'black', hood: 'scoop', stripes: 'wedge', stripeColor: 'black' } },
+  ilvy:  { name: 'Ilvy', car: 'otter', paint: 'silber', style: 0.6,
+    look: { finish: 'metallic', kit: 'sport', rims: 'star', rimColor: 'red', tint: 'blue', hood: 'vents', stripes: 'side', stripeColor: 'red' } },
+  tarek: { name: 'Tarek', car: 'nordwind', paint: 'kohle', style: 0.8,
+    look: { finish: 'matte', kit: 'wide', spoiler: 'twin', rims: 'blade', rimColor: 'black', tint: 'mirror', exhaust: 'quad', stripes: 'center', stripeColor: 'orange' } },
+  oda:   { name: 'Oda', car: 'falter', paint: 'nacht', style: 0.1,
+    look: { rimColor: 'white', stripes: 'center' } },
 });
 
 /**

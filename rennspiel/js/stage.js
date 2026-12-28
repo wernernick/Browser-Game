@@ -4,10 +4,12 @@
 //   const stage = createStage(canvas)        wirft ohne WebGL 2
 //   stage.loadTrack(trackId, light)          baut die Umgebung (auf dem Handy bis etwa 1 s, vorher die
 //                                            Ladeanzeige zeigen); dieselbe noch einmal kostet nichts
-//   stage.startRace(run, { carId, paint })   vor dem ersten Bild eines Laufs, auch beim Neustart
+//   stage.startRace(run, { carId, paint, look })   vor dem ersten Bild eines Laufs, auch beim Neustart;
+//                                            look aus state.garage, darf fehlen
 //   stage.drawRace(run, dt)                  je Bild nach run.advance(); in der Pause mit dt = 0
-//   stage.showCar({ carId, paint, dt, panel })   Titel und Garage: das Auto auf der geladenen
-//                                            Strecke, die Kamera kreist. panel: 'bottom' oder
+//   stage.showCar({ carId, paint, look, part, dt, panel })   Titel und Garage: das Auto auf der
+//                                            geladenen Strecke, die Kamera kreist. Mit part (id aus
+//                                            LOOKS) zeigt sie dieses Teil. panel: 'bottom' oder
 //                                            'right' ist von Bedienfeldern verdeckt, sonst null
 //   stage.turnCar(winkel)                    Garage: Auto mit dem Finger drehen
 //   stage.setQuality('auto' | 0 bis 5)       Einstellung quality; im Test auch ?stufe=0…5
@@ -21,6 +23,7 @@ import { PAINTS } from './config.js';
 import { createTrack, pointAt, wrapAngle } from './track.js';
 import { SHAPES } from './tracks.js';
 import { shownCar, shownGhost } from './race.js';
+import { createLook } from './state.js';
 import { createWorld } from './world.js';
 import { lightOf } from './light.js';
 import { LEVELS, colorOf, createRenderer } from './render.js';
@@ -31,6 +34,23 @@ const CALM = [8, 20, 60, 180];     // ruhige Sekunden vor der nächsten Stufe, j
 const MAX_PUFFS = 150;
 const SMOKE_RANGE = 70;            // Meter, bis zu denen Gegner qualmen und spritzen
 const SPOT = -34;                  // Titel und Garage: Weg vor der Startlinie
+/**
+ * Kamera je Teil in der Garage: yaw um das Auto (0 vorn, PI hinten), Höhe des Auges, Blickpunkt
+ * [Höhe, längs] und wie viel näher sie herangeht.
+ */
+const VIEWS = {
+  finish: { yaw: 0.75, eye: 1.6, at: [0.55, 0.3], near: 0.12 },
+  spoiler: { yaw: 2.5, eye: 1.9, at: [0.95, -1.1], near: 0.34 },
+  rims: { yaw: 1.2, eye: 0.8, at: [0.42, 0.85], near: 0.42 },
+  tint: { yaw: 1.05, eye: 1.55, at: [0.85, 0], near: 0.3 },
+  kit: { yaw: 0.8, eye: 1.05, at: [0.45, 0.2], near: 0.2 },
+  hood: { yaw: 0.42, eye: 2.2, at: [0.7, 1], near: 0.32 },
+  exhaust: { yaw: 2.85, eye: 0.85, at: [0.45, -1.4], near: 0.42 },
+  stance: { yaw: 1.5, eye: 0.75, at: [0.5, 0], near: 0.2 },
+  stripes: { yaw: 0.85, eye: 2.1, at: [0.55, 0.3], near: 0.12 },
+  neon: { yaw: 1.05, eye: 1.5, at: [0.3, 0], near: 0.1 },
+};
+const PULSE = 1.8;                 // Sekunden je Pulsschlag des Unterbodenlichts, nie unter 1
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 const paints = Object.fromEntries(Object.entries(PAINTS).map(([id, { color }]) => [id, colorOf(color)]));
@@ -40,7 +60,12 @@ export function createStage(canvas) {
   const camera = { eye: [0, 0, 0], target: [0, 0, 1], up: [0, 1, 0], fov: 1, dir: 0, blur: 0, wide: 0, lift: 0, around: 0 };
   const pacing = { level: FIRST_LEVEL, times: [], sum: 0, wait: 1.5, tried: null, failed: LEVELS.map(() => 0), slow: 0, calm: 0, locked: false, rate: 0 };
   let loaded = null;               // { id, light, track }
-  let own = { carId: 'nordwind', paint: 'kupfer' };
+  let own = { carId: 'nordwind', paint: 'kupfer', look: createLook() };
+  let looks = [];                  // je Auto im Rennen; look aus run kann fehlen
+  let focus = null;                // Garage: das Teil, auf das die Kamera sieht
+  let near = 0;                    // 0 ganzes Auto, 1 ganz am Teil
+  const spot = [0.55, 1.55, 0];    // Höhe des Blickpunkts, Höhe des Auges, Blickpunkt längs
+  let held = false;                // das Auto wurde mit dem Finger gedreht
   let lean = new Map();            // Nicken, Neigen und Steigung je Auto, weich nachgeführt
   let puffs = [];
   let puffClock = 0;
@@ -61,7 +86,7 @@ export function createStage(canvas) {
   // --- Autos ------------------------------------------------------------------------------
 
   /** Ergänzt die Haltung aus race.js um alles, was nur das Bild braucht. */
-  function dress(car, { carId, paint }, dt, key = car.id) {
+  function dress(car, { carId, paint, look }, dt, key = car.id) {
     const road = pointAt(loaded.track, car.s);
     const slope = -Math.atan(road.slope) * Math.cos(car.dir - road.dir);
     if (!lean.has(key)) lean.set(key, { slope, pitch: 0, roll: 0 });
@@ -69,15 +94,18 @@ export function createStage(canvas) {
     soft.slope += (slope - soft.slope) * ease(12, dt);
     soft.pitch += (clamp(-(car.accel ?? 0) * 0.0011, -0.018, 0.035) - soft.pitch) * ease(7, dt);
     soft.roll += (clamp((car.turn ?? 0) * car.speed * 0.0011, -0.055, 0.055) - soft.roll) * ease(7, dt);
-    return { ...car, ...soft, carId, color: paints[paint] ?? paints.kupfer, roadDir: road.dir, climb: road.slope };
+    return { ...car, ...soft, carId, look, color: paints[paint] ?? paints.kupfer, roadDir: road.dir, climb: road.slope };
   }
 
-  function startRace(run, { carId, paint }) {
-    own = { carId, paint };
-    view.prepare(carId, true);
-    for (const car of run.cars.slice(1)) view.prepare(car.carId);
-    if (run.ghost) view.prepare(run.ghost.carId ?? carId);
-    view.warmUp([carId, ...run.cars.slice(1).map((car) => car.carId)]);
+  function startRace(run, { carId, paint, look }) {
+    own = { carId, paint, look: createLook(look) };
+    looks = run.cars.map((car, i) => (i === 0 ? own.look : createLook(car.look)));
+    view.prepare(carId, true, own.look);
+    run.cars.forEach((car, i) => { if (i > 0) view.prepare(car.carId, false, looks[i]); });
+    // Allein auf der Strecke: der Geist kommt spätestens nach der ersten Bestzeit
+    if (run.cars.length === 1) view.prepare(carId, false, own.look);
+    if (run.ghost) view.prepare(run.ghost.carId ?? carId, false, createLook(run.ghost.look));
+    view.warmUp([own, ...run.cars.slice(1).map((car, i) => ({ carId: car.carId, look: looks[i + 1] }))]);
     lean = new Map();
     puffs = [];
     const [me] = run.cars;
@@ -87,11 +115,11 @@ export function createStage(canvas) {
 
   function drawRace(run, dt) {
     clock += dt;
-    const cars = run.cars.map((car, i) => dress(shownCar(run, i), i === 0 ? own : car, dt));
+    const cars = run.cars.map((car, i) => dress(shownCar(run, i), i === 0 ? own : { ...car, look: looks[i] }, dt));
     const spirit = shownGhost(run);
-    const ghost = spirit && dress({ speed: 0, ...spirit }, { carId: spirit.carId ?? own.carId }, dt, 'geist');
+    const ghost = spirit && dress({ speed: 0, ...spirit }, { carId: spirit.carId ?? own.carId, look: createLook(run.ghost?.look) }, dt, 'geist');
     follow(run, cars[0], dt);
-    view.draw({ cars, camera, ghost, puffs: updatePuffs(cars, dt), time: clock });
+    view.draw({ cars, camera, ghost, puffs: updatePuffs(cars, dt), time: clock, neon: neonNow(own.look) });
   }
 
   // --- Kamera -----------------------------------------------------------------------------
@@ -131,23 +159,36 @@ export function createStage(canvas) {
     camera.fov = clamp(2 * Math.atan(Math.tan(across / 2) / aspect), min, max);
   }
 
-  function showCar({ carId, paint, dt = 0, panel = null }) {
+  /** Pulsieren atmet nur sanft; sind die Effekte aus, leuchtet es ruhig. */
+  const neonNow = (look) => (look.neon === 'pulse' && effects ? 0.62 + 0.38 * Math.sin((clock / PULSE) * 2 * Math.PI) : 1);
+
+  function showCar({ carId, paint, look, part = null, dt = 0, panel = null }) {
     clock += dt;
-    orbit += dt * 0.16;
+    const aim = VIEWS[part] ?? null;
+    if (aim !== focus) {
+      focus = aim;
+      held = false;
+    }
+    // Hinschwenken, bis jemand das Auto selbst dreht; ohne Teil kreist die Kamera
+    if (aim && !held) orbit += wrapAngle(aim.yaw - orbit) * ease(5, dt);
+    else if (!aim) orbit += dt * 0.16;
+    near += ((aim?.near ?? 0) - near) * ease(5, dt);
+    [aim?.at[0] ?? 0.55, aim?.eye ?? 1.55, aim?.at[1] ?? 0].forEach((v, i) => { spot[i] += (v - spot[i]) * ease(5, dt); });
     const s = loaded.track.length + SPOT;
     const p = pointAt(loaded.track, s, -1.4);
-    const car = dress({ x: p.x, y: p.y, z: p.z, dir: p.dir, s, slip: 0, steer: 0.25, wheel: 0, speed: 0, turn: 0, accel: 0, hit: 0, braking: false }, { carId, paint }, 1, 'garage');
+    const car = dress({ x: p.x, y: p.y, z: p.z, dir: p.dir, s, slip: 0, steer: 0.25, wheel: 0, speed: 0, turn: 0, accel: 0, hit: 0, braking: false }, { carId, paint, look: createLook(look) }, 1, 'garage');
     const tall = portrait();
-    const distance = tall ? 7.6 : panel ? 8 : 6.6;
+    const distance = (tall ? 7.6 : panel ? 8 : 6.6) * (1 - near);
     const [x, z] = [Math.sin(orbit + p.dir), Math.cos(orbit + p.dir)];
-    camera.eye = [car.x + x * distance, car.y + 1.55, car.z + z * distance];
+    const middle = [car.x + Math.sin(p.dir) * spot[2], car.z + Math.cos(p.dir) * spot[2]];
+    camera.eye = [middle[0] + x * distance, car.y + spot[1], middle[1] + z * distance];
     // Das Auto in den freien Teil des Bildes rücken
-    const across = panel === 'right' ? 2 : 0;
-    camera.target = [car.x + z * across, car.y + (panel === 'bottom' ? -0.95 : 0.55), car.z - x * across];
+    const across = panel === 'right' ? 2 * (1 - near) : 0;
+    camera.target = [middle[0] + z * across, car.y + spot[0] - (panel === 'bottom' ? (1.5 + 0.35 * Math.min(1, near * 8)) * (1 - near) : 0), middle[1] - x * across];
     camera.up = [0, 1, 0];
     camera.blur = 0;
     lens(tall ? 0.72 : 0.95, 0.45, 1.25);
-    view.draw({ cars: [car], camera, time: clock });
+    view.draw({ cars: [car], camera, time: clock, neon: neonNow(car.look) });
   }
 
   // --- Qualm, Gischt, Funken, Turbo ---------------------------------------------------------
@@ -189,7 +230,7 @@ export function createStage(canvas) {
     const bright = light.lamps > 0 ? (light.rain ? 0.6 : 0.2) : 1;
     const tint = (light.rain ? [0.6, 0.64, 0.7] : [0.62, 0.55, 0.48]).map((v) => v * bright);
     const near = cars.filter((car, i) => i === 0 || (Math.hypot(car.x - cars[0].x, car.z - cars[0].z) < SMOKE_RANGE))
-      .map((car) => ({ ...car, spec: carSpec(car.carId) }));
+      .map((car) => ({ ...car, spec: carSpec(car.carId, car.look) }));
     while (puffClock > 0.016) {
       puffClock -= 0.016;
       near.forEach((car, i) => { if (puffs.length < MAX_PUFFS - (i === 0 ? 0 : 40)) puffsOf(car, light.rain > 0, tint, i === 0 ? 1 : 0.6); });
@@ -243,9 +284,15 @@ export function createStage(canvas) {
       pacing.slow = late > 0.1 ? pacing.slow + 1 : 0;
       if (pacing.slow < 2) return;
       // Brachten zwei Stufen weniger nichts, bremst das Gerät selbst (z. B. Stromsparmodus)
+      // Erst Stufe 0 beweist das: ein langsames Handy springt sonst auch dort nur zwischen ganzen Bildern
       if (pacing.tried && pacing.tried.level - pacing.level >= 2 && middle > pacing.tried.middle * 0.9 && middle < 1 / 27) {
-        pacing.locked = true;
-        setLevel(pacing.tried.level);
+        if (pacing.level > 0) {
+          pacing.failed[pacing.level] += 1;
+          setLevel(0);
+        } else {
+          pacing.locked = true;
+          setLevel(pacing.tried.level);
+        }
         return;
       }
       pacing.tried ??= { level: pacing.level, middle };
@@ -273,7 +320,10 @@ export function createStage(canvas) {
   setQuality('auto');
   return {
     loadTrack, startRace, drawRace, showCar, setQuality, pace, resize,
-    turnCar(angle) { orbit += angle; },
+    turnCar(angle) {
+      orbit += angle;
+      held = true;
+    },
     setEffects(on) { effects = on === true; },
     get level() { return pacing.level; },
     get rate() { return pacing.rate; },

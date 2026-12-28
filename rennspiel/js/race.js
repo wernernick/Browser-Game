@@ -11,7 +11,7 @@
 //   run.reset()                                  zurück auf die Straße (kostet Zeit)
 //
 // Zustand: phase 'countdown' | 'racing' | 'finished', countdown (Sekunden), time (Rennzeit),
-//   cars [{ id, carId, paint, x, y, z, dir, speed, …, place, lap, draft }], cars[0] bist du,
+//   cars [{ id, carId, paint, look, x, y, z, dir, speed, …, place, lap, draft }], cars[0] bist du,
 //   order (alle ids nach Platz), track, laps, ghost (Haltung wie ein Auto oder null).
 //   shownCar(run, i) und shownGhost(run) liefern die Haltung zwischen zwei Rechenschritten:
 //   nur damit zeichnen, sonst ruckelt es.
@@ -157,7 +157,7 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
       const setup = createSetup({ stats: rivalStats(driver, race), grip: weather });
       setup.top *= pace;
       setup.boost *= pace;
-      addCar(id, setup, { carId: driver.car, paint: driver.paint, style: driver.style }, ...slot(n), pace);
+      addCar(id, setup, { carId: driver.car, paint: driver.paint, look: driver.look, style: driver.style }, ...slot(n), pace);
     });
     rank();
   }
@@ -440,7 +440,7 @@ export function createRun(race, { shape, stats, steering = 'normal', assist = tr
   /** ghost von loadGhost, auch mitten im Lauf nach einer neuen Bestzeit. null: keiner. */
   function setGhost(next) {
     run.ghost = next && trial
-      ? { id: 'ghost', carId: next.car, paint: next.paint, time: next.time, frames: next.frames, visible: false, ...poseOf(run.cars[0]) } : null;
+      ? { id: 'ghost', carId: next.car, paint: next.paint, look: next.look, time: next.time, frames: next.frames, visible: false, ...poseOf(run.cars[0]) } : null;
     if (run.ghost) run.ghost.before = null;
   }
 

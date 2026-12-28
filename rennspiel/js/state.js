@@ -5,7 +5,9 @@
 //     assist   Lenkhilfe (curveHelp und straighten in car.js)
 //     effects  Wackeln und Tempo-Unschärfe     quality  'auto' oder Grafikstufe 0–5
 //   money, car: carId,                                // gewähltes Auto
-//   garage: { carId: { paint, upgrades: { engine, gears, tires, turbo } } },
+//   garage: { carId: { paint, upgrades: { engine, gears, tires, turbo },
+//     look: { teil: eintrag },                        // montiert, alle Teile aus LOOKS
+//     bought: { teil: [eintrag] } } },                // gekauft, bleibt beim Auto
 //   cups: { cupId: { difficulty: bester Platz } },    // nur beendete Pokale
 //   records: { trackId: { rev, time, car } },         // beste Runde im Zeitfahren
 //   trophies: [id], stats: { races, wins, podiums, meters, driftMeters },
@@ -19,16 +21,19 @@
 
 import {
   DIFFICULTIES, STEERING, LIGHTS, TRACKS, CARS, FIRST_CAR, UPGRADES, UPGRADE_PRICES, PAINTS,
-  PLAYER, DRIVERS, CUPS, RACING, GHOST, TROPHIES,
+  LOOKS, PLAYER, DRIVERS, CUPS, RACING, GHOST, TROPHIES,
 } from './config.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const STORAGE_KEY = 'rennspiel-save';
 export const BACKUP_KEY = 'rennspiel-backup';
 export const ghostKey = (trackId) => `rennspiel-geist-${trackId}`;
 
 /** MIGRATIONS[n] hebt Version n auf n+1. Version 1 ist die erste. */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // Optisches Tuning kam dazu: Fehlendes ergänzt sanitizeGarage, alle Autos bleiben wie ab Werk.
+  1: (raw) => raw,
+};
 
 const MAX_COUNT = 1e12;
 const MAX_QUALITY = 5;
@@ -44,7 +49,16 @@ const int = (v, fallback, min, max) => Math.floor(num(v, fallback, min, max));
 const isLapTime = (v) => typeof v === 'number' && v >= LAP_TIME.min && v <= LAP_TIME.max;
 const map = (keys, value) => Object.fromEntries(keys.map((k) => [k, value(k)]));
 
-const newCar = () => ({ paint: Object.keys(PAINTS)[0], upgrades: map(Object.keys(UPGRADES), () => 0) });
+const LOOK_PARTS = Object.keys(LOOKS);
+const isLook = (part, option) => has(LOOKS, part) && has(LOOKS[part].options, option);
+
+/** Vollständiges Aussehen aus beliebigen Angaben; Fehlendes und Unbekanntes ab Werk. Auch für Gegner und Geist. */
+export const createLook = (raw) => map(LOOK_PARTS, (part) =>
+  (isObject(raw) && isLook(part, raw[part]) ? raw[part] : Object.keys(LOOKS[part].options)[0]));
+
+const newCar = () => ({
+  paint: Object.keys(PAINTS)[0], upgrades: map(Object.keys(UPGRADES), () => 0), look: createLook(), bought: {},
+});
 
 export function createDefaultState(now = Date.now()) {
   return {
@@ -110,6 +124,30 @@ export function paintCar(state, carId, paint) {
   if (!ownsCar(state, carId) || !has(PAINTS, paint)) return false;
   state.garage[carId].paint = paint;
   return true;
+}
+
+const hasLook = (car, part, option) => LOOKS[part].options[option].price === 0 || (car.bought[part] ?? []).includes(option);
+
+/** Was der Eintrag noch kostet: 0, wenn er gratis oder schon gekauft ist; null, wenn es ihn oder das Auto nicht gibt. */
+export function lookPrice(state, carId, part, option) {
+  if (!ownsCar(state, carId) || !isLook(part, option)) return null;
+  return hasLook(state.garage[carId], part, option) ? 0 : LOOKS[part].options[option].price;
+}
+
+/** Montiert, was gratis oder schon gekauft ist. */
+export function setLook(state, carId, part, option) {
+  if (lookPrice(state, carId, part, option) !== 0) return false;
+  state.garage[carId].look[part] = option;
+  return true;
+}
+
+/** Kauft und montiert. false, wenn das Geld fehlt oder der Eintrag nichts mehr kostet (dann setLook). */
+export function buyLook(state, carId, part, option) {
+  const price = lookPrice(state, carId, part, option);
+  if (!price || state.money < price) return false;
+  state.money -= price;
+  (state.garage[carId].bought[part] ??= []).push(option);
+  return setLook(state, carId, part, option);
 }
 
 /** Preis der nächsten Stufe, null wenn voll ausgebaut oder das Auto fehlt. */
@@ -293,14 +331,15 @@ export function recordLap(state, trackId, time) {
 }
 
 /**
- * ghost = { rev, time, car, paint, frames }. frames: ganze Zahlen hintereinander, je Aufnahme
+ * ghost = { rev, time, car, paint, look, frames }. frames: ganze Zahlen hintereinander, je Aufnahme
  * (GHOST.rate je Sekunde, die erste bei 0): Weg ab Start in cm, Abstand quer in cm, Richtung
  * der Nase gegenüber der Straße in Tausendstel rad.
  */
 export function saveGhost(state, trackId, frames, storage = defaultStorage()) {
   const record = recordOf(state, trackId);
   if (!record || !storage) return false;
-  const ghost = { ...record, paint: state.garage[record.car].paint, frames };
+  const { paint, look } = state.garage[record.car];
+  const ghost = { ...record, paint, look, frames };
   try {
     storage.setItem(ghostKey(trackId), JSON.stringify(ghost));
     return true;
@@ -314,11 +353,11 @@ export function loadGhost(state, trackId, storage = defaultStorage()) {
   const record = recordOf(state, trackId);
   if (!record || !storage) return null;
   try {
-    const { rev, time, car, paint, frames } = JSON.parse(storage.getItem(ghostKey(trackId)));
+    const { rev, time, car, paint, look, frames } = JSON.parse(storage.getItem(ghostKey(trackId)));
     const valid = rev === record.rev && time === record.time && car === record.car && has(PAINTS, paint)
       && Array.isArray(frames) && frames.length % 3 === 0
       && Math.abs(frames.length / 3 - time * GHOST.rate) <= 2 && frames.every(Number.isSafeInteger);
-    return valid ? { rev, time, car, paint, frames } : null;
+    return valid ? { rev, time, car, paint, look: createLook(look), frames } : null;
   } catch {
     return null;
   }
@@ -332,10 +371,16 @@ function sanitizeGarage(raw) {
   if (!isObject(raw)) return garage;
   for (const carId of Object.keys(CARS)) {
     if (!has(raw, carId) || !isObject(raw[carId])) continue;
-    const { paint, upgrades } = raw[carId];
+    const { paint, upgrades, look, bought } = raw[carId];
     const car = newCar();
     if (has(PAINTS, paint)) car.paint = paint;
     for (const id of Object.keys(UPGRADES)) car.upgrades[id] = int(upgrades?.[id], 0, 0, UPGRADE_PRICES.length);
+    for (const part of LOOK_PARTS) {
+      const list = isObject(bought) && Array.isArray(bought[part]) ? bought[part] : [];
+      const mine = Object.keys(LOOKS[part].options).filter((id) => LOOKS[part].options[id].price > 0 && list.includes(id));
+      if (mine.length) car.bought[part] = mine;
+    }
+    for (const [part, option] of Object.entries(createLook(look))) if (hasLook(car, part, option)) car.look[part] = option;
     garage[carId] = car;
   }
   return garage;
