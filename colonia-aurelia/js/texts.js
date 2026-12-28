@@ -213,7 +213,7 @@ export function fireNews({ ignited, extinguished, burned }, city, info) {
   const news = [];
   const names = (list) => {
     const [first, ...others] = list;
-    return `${BUILDINGS[first.type].name}${others.length ? ` und ${others.length} weitere` : ''}`;
+    return `${first.type === 'house' ? 'Wohnhaus' : BUILDINGS[first.type].name}${others.length ? ` und ${others.length} weitere` : ''}`;
   };
   if (burned.length) {
     const { x, y } = burned[0];

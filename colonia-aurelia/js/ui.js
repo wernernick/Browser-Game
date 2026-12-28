@@ -10,17 +10,17 @@
 import { BUILDINGS, FREE_LEVEL_ID, TRADE } from './config.js';
 import {
   buildProblem, placeBuilding, demolish, buildingAt, terrainAt, refundValue,
-  undo, undoInfo, cityOf, isFree,
+  undo, undoInfo, cityOf, isFree, changeSetting,
 } from './state.js';
 import { coverageRect } from './engine.js';
 import { LEVELS, isUnlocked, levelById, freeLevel, goalStatus } from './levels.js';
 import { advice } from './advisor.js';
 import {
-  describeBuilding, moneyWarning, buildProblemText, eventMessage, eventsRunning, undoText,
+  describeBuilding, moneyWarning, buildProblemText, eventMessage, eventsRunning, fireNews, undoText,
 } from './texts.js';
-import { createSettingsForm, createTradeForm, renderEvents, setSwitch } from './panels.js';
+import { createLayerBar, createSettingsForm, createTradeForm, renderEvents, setSwitch } from './panels.js';
 import { setIcon } from './icons.js';
-import { createBuildMenu } from './catalog.js';
+import { createBuildMenu, createHandbook } from './catalog.js';
 
 const TAP_CELL = 44;       // ab dieser Feldgröße trifft der Finger sicher
 const DRAW_CELL = 32;      // Ziehen folgt dem Finger, das verzeiht kleinere Felder
@@ -44,30 +44,40 @@ export function createUI(game) {
   const { state, view } = game;
   const canvas = $('map');
   const menu = createBuildMenu($('tools'));
+  const layerBar = createLayerBar($('layers'), pickLayer);
   const tools = [...document.querySelectorAll('[data-tool]')];
   const modals = {
     goals: $('goals-modal'), missions: $('missions-modal'),
     victory: $('victory-modal'), confirm: $('confirm-modal'),
     start: $('start-modal'), settings: $('settings-modal'), trade: $('trade-modal'),
-    tour: $('tour-modal'),
+    tour: $('tour-modal'), handbook: $('handbook-modal'), hazards: $('hazards-modal'),
   };
 
   let tool = 'look';
   let selected = null;       // Gebäude, dessen Infos offen sind
   let pending = null;        // {kind: 'build' | 'demolish', type, x, y}
+  let layer = null;          // Kennung aus layers.js: Karte ist eingefärbt
+  let lastLayer = 'fire';
   let marked = null;         // Gebäude, zu dem der Berater gesprungen ist
   let toastTimer = 0;
   let adviceTimer = 0;
   let currentAdvice = null;
+  let damage = '0 0';        // Brände und Ruinen beim letzten Umbau oder Monat
   let confirmAction = null;
   let tourLoading = false;
   let startAction = null;    // was „Starten“ im Startfenster auslöst
 
   const blocked = () => tourLoading || Object.values(modals).some((m) => m.open);
 
-  function toast(text, ms = 2600) {
+  /** building: Dorthin springt ein Tipp auf die Meldung. */
+  function toast(text, ms = 2600, building = null) {
     const el = $('toast');
     el.textContent = text;
+    el.classList.toggle('is-link', building !== null);
+    el.onclick = building && (() => {
+      el.hidden = true;
+      if (state.city.buildings.includes(building)) jumpTo(building);
+    });
     el.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.hidden = true; }, ms);
@@ -127,6 +137,13 @@ export function createUI(game) {
   /** In großen Städten rechnet der Berater einige ms: nicht bei jedem Feld eines Straßenzugs. */
   function planAdvice() {
     clearTimeout(adviceTimer);
+    // Ein neuer Brand oder eine Ruine duldet keinen Aufschub.
+    const now = `${game.info.fires} ${state.city.buildings.filter((b) => b.type === 'ruin').length}`;
+    if (now !== damage) {
+      damage = now;
+      renderAdvice();
+      return;
+    }
     adviceTimer = setTimeout(renderAdvice, ADVICE_DELAY);
   }
 
@@ -229,7 +246,11 @@ export function createUI(game) {
       const { type, x, y } = pending;
       const clearCost = terrainAt(city, x, y).clearCost;
       if (type) {
-        showPanel({ title: `${BUILDINGS[type].name} abreißen?`, text: `Du bekommst ${refundValue(buildingAt(city, x, y))} Denare zurück.` }, 'Abreißen');
+        const refund = refundValue(buildingAt(city, x, y));
+        showPanel({
+          title: `${BUILDINGS[type].name} abreißen?`,
+          text: type === 'ruin' ? 'Der Abriss ist kostenlos.' : refund > 0 ? `Du bekommst ${refund} Denare zurück.` : 'Dafür gibt es nichts zurück.',
+        }, 'Abreißen');
       } else {
         const poor = city.money < clearCost;
         showPanel({ title: 'Wald roden?', text: `Kostet ${clearCost} Denare.`, problems: poor ? ['Zu wenig Denare.'] : [] }, 'Roden', !poor);
@@ -244,19 +265,39 @@ export function createUI(game) {
     renderTools();
     renderPanel();
     if (modals.goals.open) renderGoals();
+    if (layer) layerBar.set(layer, state.city, game.info);
     planAdvice();
   }
 
-  /** Monatsberichte: Ereignisse melden, Aufstiege hören lassen. */
+  /** Monatsberichte: Brände und Ereignisse melden, Aufstiege hören lassen. */
   function report(reports) {
-    for (const { started, upgraded } of reports) {
-      if (upgraded.length > 0) game.sound.play('upgrade');
-      for (const event of started) {
+    const news = [];
+    for (const month of reports) {
+      if (month.upgraded.length > 0) game.sound.play('upgrade');
+      news.push(...fireNews(month, state.city, game.info));
+      for (const event of month.started) {
         const { title, text, good } = eventMessage(event, state.city);
-        toast(`${title}. ${text}`, 6000);
-        game.sound.play(good ? 'good' : 'bad');
+        news.push({ title, text, sound: good ? 'good' : 'bad', building: null });
       }
     }
+    if (news.length === 0) return;
+    // Eine Meldung für alles; Klang und Sprung gehören zum Dringendsten, das vorne steht.
+    toast(news.map(({ title, text }) => `${title}. ${text}`).join('\n'), 6000, news[0].building);
+    game.sound.play(news[0].sound);
+  }
+
+  // --- Karte einfärben ----------------------------------------------------------
+
+  /** id = null: Karte wieder normal zeigen. */
+  function pickLayer(id) {
+    layer = id;
+    if (id) {
+      lastLayer = id;
+      closePanel();
+    }
+    $('layer-button').setAttribute('aria-pressed', String(id !== null));
+    layerBar.set(id, state.city, game.info);
+    game.requestDraw();
   }
 
   /** Was die Karte zusätzlich zeichnen soll. */
@@ -266,11 +307,13 @@ export function createUI(game) {
       return {
         ghost: { type, x, y, ok: !buildProblem(state.city, type, x, y) },
         coverage: coverageRect(type, x, y),
+        layer,
       };
     }
     return {
       selected: selected ?? marked,
       coverage: selected ? coverageRect(selected.type, selected.x, selected.y) : null,
+      layer,
     };
   }
 
@@ -346,7 +389,7 @@ export function createUI(game) {
         toast('Hier gibt es nichts abzureißen.');
         return;
       }
-      if (close && building?.type === 'road') {
+      if (close && ['road', 'ruin'].includes(building?.type)) {
         closePanel();
         demolish(city, x, y);
         game.sound.play('demolish');
@@ -555,7 +598,7 @@ export function createUI(game) {
       return li;
     }));
     const settings = { ...state.prefs.city };
-    const form = createSettingsForm(settings, { free });
+    const form = createSettingsForm(settings, { free, safe: level?.safe === true });
     $('start-form').replaceChildren(form.el);
     startAction = () => {
       const start = () => {
@@ -637,11 +680,16 @@ export function createUI(game) {
 
   $('settings-button').addEventListener('click', () => {
     const { settings } = state.city;
+    let { hazards } = settings;
     const form = createSettingsForm(settings, {
       running: true,
+      safe: game.level.safe === true,
       onChange() {
-        // Die nächste Stadt beginnt mit den zuletzt gewählten Reglern.
-        state.prefs.city = { ...settings, startMoney: state.prefs.city.startMoney };
+        // Die nächste Stadt beginnt mit den zuletzt gewählten Reglern. Gefahren zählen nur, wenn
+        // sie hier gewählt wurden: In alten Städten und der ersten Mission sind sie ohne Zutun aus.
+        const next = settings.hazards === hazards ? state.prefs.city.hazards : settings.hazards;
+        hazards = settings.hazards;
+        state.prefs.city = { ...settings, startMoney: state.prefs.city.startMoney, hazards: next };
         game.changed();
       },
     });
@@ -665,6 +713,31 @@ export function createUI(game) {
   }
   $('trade-button').addEventListener('click', openTrade);
   $('info-trade').addEventListener('click', openTrade);
+
+  $('handbook-button').addEventListener('click', () => {
+    $('handbook-body').replaceChildren(createHandbook());
+    modals.goals.close();
+    modals.handbook.showModal();
+    modals.handbook.scrollTop = 0;
+  });
+
+  /** Einmaliges Angebot an Städte aus der Zeit vor den Gefahren. */
+  function offerHazards() {
+    const { city } = state;
+    if (!city?.offerHazards || game.level.safe || city.settings.hazards !== 'off' || blocked()) return;
+    modals.hazards.returnValue = '';
+    modals.hazards.showModal();
+  }
+  modals.hazards.addEventListener('close', () => {
+    const { city, prefs } = state;
+    city.offerHazards = false;
+    if (modals.hazards.returnValue === 'on') {
+      changeSetting(city.settings, 'hazards', prefs.city.hazards === 'off' ? 'normal' : prefs.city.hazards);
+      menu.show('firehouse');
+      toast('Gefahren sind eingeschaltet. Die Feuerwache findest du unter „Sicherheit“.', 5000);
+    }
+    game.changed();
+  });
 
   /** Der Rundgang ist groß und wird erst jetzt geladen; bis dahin steht die Stadt schon still. */
   $('tour-button').addEventListener('click', async () => {
@@ -724,21 +797,25 @@ export function createUI(game) {
     toggleGuide();
     toast('Berater ausgeblendet. Du findest ihn unter „Einstellungen“ wieder.', 4000);
   });
+  $('layer-button').addEventListener('click', () => { if (state.city) pickLayer(layer ? null : lastLayer); });
   $('info-close').addEventListener('click', closePanel);
   $('info-cancel').addEventListener('click', closePanel);
   $('info-confirm').addEventListener('click', confirmPending);
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !blocked() && !$('info').hidden) closePanel();
+    if (event.key !== 'Escape' || blocked()) return;
+    if (!$('info').hidden) closePanel();
+    else if (layer) pickLayer(null);
   });
 
   renderTools();
   renderSwitches();
   resized();
   return {
-    toast, refresh, progress, report, overlay, blocked, resized, showMissions, showVictory,
+    toast, refresh, progress, report, overlay, blocked, resized, showMissions, showVictory, offerHazards,
     /** Nach dem Wechsel der Stadt. */
     reset() {
       chooseTool('look');
+      pickLayer(null);
       // Gleiche Ereignisse in zwei Städten meinen verschiedene Gebäude.
       delete $('events').dataset.key;
       renderAdvice();

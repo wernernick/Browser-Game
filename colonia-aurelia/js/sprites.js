@@ -406,7 +406,7 @@ const BUILD = {
     line(c, [P(0.06, 1.92, 0.46), P(1.96, 1.92, 0.46)], '#b8573a', 3);
     amphora(c, 1.9, 1.2);
   },
-  theatre(c) {
+  theatre(c, { empty = false }) {
     plot(c, 2, '#d6c9a6', 0.02);
     // Halbrund der Ränge, nach vorn offen; von außen nach innen immer tiefer.
     const half = (r, z) => Array.from({ length: 25 }, (_, i) => {
@@ -426,7 +426,7 @@ const BUILD = {
       poly(c, [...inner, ...half(radius(i + 1), low).reverse()], '#b9a57c');
       // Zuschauer
       for (let n = 2 + (i % 2); n < 23; n += 2) {
-        if (noise(i, n, 5) < 0.45) continue;
+        if (empty || noise(i, n, 5) < 0.45) continue;
         const [x, y] = inner[n];
         oval(c, x, y - 4, 2.6, 3.6, ['#b8472f', '#4f7d8c', '#c99a3a', '#f4f0e4'][(n + i) % 4]);
         oval(c, x, y - 9, 2, 2.1, '#e0ac82');
@@ -708,7 +708,7 @@ const BUILD = {
 export function building(c, type, { level = 0, empty = false, stage = 2, seed = 0, links = 10 } = {}) {
   if (type === 'road') road(c, links);
   else if (type === 'house') house(c, level, empty, seed);
-  else BUILD[type]?.(c, { stage, seed });
+  else BUILD[type]?.(c, { stage, seed, empty });
 }
 
 /** Ruß auf allem, was schon gemalt ist: für brennende Gebäude. */

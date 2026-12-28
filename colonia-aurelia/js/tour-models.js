@@ -318,6 +318,50 @@ function villa(m, height, color, tall) {
   m.tree(0.9, 0.47, 1, 0.62);
 }
 
+/** people = false: leer, solange es brennt. */
+function theatre(m, people) {
+  m.flat(0, 0, 2, 2, 0.008, '#d6c9a6', X.stone);
+  const [cu, cv] = [1, 1.04];
+  const tiers = 6;
+  const r = (i) => 0.96 - i * 0.115;
+  const h = (i) => 0.9 - i * 0.14;
+  const p = (j, radius, z) => {
+    const a = Math.PI + (Math.PI * j) / 20;
+    return [cu + Math.cos(a) * radius, cv + Math.sin(a) * radius, z];
+  };
+  for (let j = 0; j < 20; j++) {
+    const a = Math.PI + (Math.PI * (j + 0.5)) / 20;
+    const out = [Math.cos(a), Math.sin(a), 0];
+    const inward = out.map((k) => -k);
+    m.face([p(j, r(0), 0), p(j + 1, r(0), 0), p(j + 1, r(0), h(0)), p(j, r(0), h(0))], out, '#cdb88c', X.stone);
+    for (let i = 0; i < tiers; i++) {
+      m.face([p(j, r(i), h(i)), p(j + 1, r(i), h(i)), p(j + 1, r(i + 1), h(i)), p(j, r(i + 1), h(i))], [0, 0, 1], i % 2 ? '#efe3c6' : '#e2d3b0', X.plain);
+      const low = i + 1 < tiers ? h(i + 1) : 0;
+      m.face([p(j, r(i + 1), low), p(j + 1, r(i + 1), low), p(j + 1, r(i + 1), h(i)), p(j, r(i + 1), h(i))], inward, '#d3c096', X.plain);
+      if (people && noise(i, j) > 0.45) {
+        const [u, v] = p(j + 0.5, r(i) - 0.06, 0);
+        m.person(u, v, h(i) - 0.03, ['#b8472f', '#4f7d8c', '#c99a3a', '#f4f0e4'][(i + j) % 4], 0.75);
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < tiers; i++) {
+      m.face([[cu + side * r(i), cv, 0], [cu + side * r(i + 1), cv, 0], [cu + side * r(i + 1), cv, h(i)], [cu + side * r(i), cv, h(i)]], [0, 1, 0], '#d8c49a', X.stone);
+    }
+  }
+  m.round(1, 1.1, 0, 0.014, 0.27, 0.27, '#c98a5c', X.soil, 18);
+  m.box(0.24, 1.42, 1.76, 1.84, 0, 0.14, '#b07c4e', X.wood);
+  for (const u of [0.28, 1.72]) {
+    m.column(u, 1.78, 0.14, 0.74, 0.035);
+    m.ball(u, 1.78, 0.78, 0.045, GOLD);
+    m.box(u < 1 ? u : u - 0.16, 1.775, u < 1 ? u + 0.16 : u, 1.785, 0.14, 0.68, RED, X.plain);
+  }
+  m.box(0.26, 1.765, 1.74, 1.795, 0.66, 0.69, WOOD, X.wood);
+  if (!people) return;
+  m.person(0.8, 1.6, 0.14, '#8e4f8a');
+  m.person(1.2, 1.56, 0.14, '#4f7d8c');
+}
+
 const BUILD = {
   plot: [1, (m) => {
     m.flat(0.05, 0.05, 0.95, 0.95, 0.008, '#b89b66', X.soil);
@@ -468,47 +512,8 @@ const BUILD = {
     m.person(0.5, 1.38, -0.02, '#d9a27a', 0.9);
     m.person(1.4, 1.52, -0.02, '#c98f6a', 0.9);
   }],
-  theatre: [2, (m) => {
-    m.flat(0, 0, 2, 2, 0.008, '#d6c9a6', X.stone);
-    const [cu, cv] = [1, 1.04];
-    const tiers = 6;
-    const r = (i) => 0.96 - i * 0.115;
-    const h = (i) => 0.9 - i * 0.14;
-    const p = (j, radius, z) => {
-      const a = Math.PI + (Math.PI * j) / 20;
-      return [cu + Math.cos(a) * radius, cv + Math.sin(a) * radius, z];
-    };
-    for (let j = 0; j < 20; j++) {
-      const a = Math.PI + (Math.PI * (j + 0.5)) / 20;
-      const out = [Math.cos(a), Math.sin(a), 0];
-      const inward = out.map((k) => -k);
-      m.face([p(j, r(0), 0), p(j + 1, r(0), 0), p(j + 1, r(0), h(0)), p(j, r(0), h(0))], out, '#cdb88c', X.stone);
-      for (let i = 0; i < tiers; i++) {
-        m.face([p(j, r(i), h(i)), p(j + 1, r(i), h(i)), p(j + 1, r(i + 1), h(i)), p(j, r(i + 1), h(i))], [0, 0, 1], i % 2 ? '#efe3c6' : '#e2d3b0', X.plain);
-        const low = i + 1 < tiers ? h(i + 1) : 0;
-        m.face([p(j, r(i + 1), low), p(j + 1, r(i + 1), low), p(j + 1, r(i + 1), h(i)), p(j, r(i + 1), h(i))], inward, '#d3c096', X.plain);
-        if (noise(i, j) > 0.45) {
-          const [u, v] = p(j + 0.5, r(i) - 0.06, 0);
-          m.person(u, v, h(i) - 0.03, ['#b8472f', '#4f7d8c', '#c99a3a', '#f4f0e4'][(i + j) % 4], 0.75);
-        }
-      }
-    }
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < tiers; i++) {
-        m.face([[cu + side * r(i), cv, 0], [cu + side * r(i + 1), cv, 0], [cu + side * r(i + 1), cv, h(i)], [cu + side * r(i), cv, h(i)]], [0, 1, 0], '#d8c49a', X.stone);
-      }
-    }
-    m.round(1, 1.1, 0, 0.014, 0.27, 0.27, '#c98a5c', X.soil, 18);
-    m.box(0.24, 1.42, 1.76, 1.84, 0, 0.14, '#b07c4e', X.wood);
-    for (const u of [0.28, 1.72]) {
-      m.column(u, 1.78, 0.14, 0.74, 0.035);
-      m.ball(u, 1.78, 0.78, 0.045, GOLD);
-      m.box(u < 1 ? u : u - 0.16, 1.775, u < 1 ? u + 0.16 : u, 1.785, 0.14, 0.68, RED, X.plain);
-    }
-    m.box(0.26, 1.765, 1.74, 1.795, 0.66, 0.69, WOOD, X.wood);
-    m.person(0.8, 1.6, 0.14, '#8e4f8a');
-    m.person(1.2, 1.56, 0.14, '#4f7d8c');
-  }],
+  theatre: [2, (m) => theatre(m, true)],
+  theatreEmpty: [2, (m) => theatre(m, false)],
   harbour: [2, (m) => {
     m.box(0, 0, 2, 2, -0.08, 0.03, '#bdb095', X.stone);
     m.box(0.14, 0.12, 1.32, 0.92, 0.03, 0.66, '#dcae84');
@@ -549,12 +554,12 @@ const BUILD = {
       m.round(0.5 + Math.cos(a) * 0.28, 0.5 + Math.sin(a) * 0.28, 0.3, 0.75 + noise(i) * 0.3, 0.12, 0, i % 2 ? '#ff7a24' : '#ffc64a', X.glow, 6);
     }
   }],
-  // Brand auf einem Dach; steht in Dachhöhe, je Feld eines großen Gebäudes einmal.
+  // Brand; steht an den Stellen aus BLAZE_SPOTS leicht in Dach oder Boden versenkt.
   blaze: [1, (m) => {
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4;
       const r = 0.1 + noise(i, 2) * 0.26;
-      const [u, v, h] = [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.3 + noise(i) * 0.34];
+      const [u, v, h] = [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.52 + noise(i) * 0.46];
       m.round(u, v, -0.1, 0.02, 0.05, 0.11, '#e2521c', X.glow, 7);
       m.round(u, v, 0.02, h, 0.11, 0, i % 3 ? '#f07a22' : '#e2521c', X.glow, 7);
       m.round(u + 0.03, v + 0.03, 0, h * 0.66, 0.075, 0, '#ffcf52', X.glow, 6);
@@ -670,6 +675,34 @@ for (let stage = 0; stage < 3; stage++) {
   }];
 }
 HOUSES.forEach((paint, level) => { BUILD[`house${level}`] = [1, paint]; });
+
+/**
+ * Wo es an einem Gebäude brennt: [u, v, Höhe, Maß] in Feldern ab der Ecke, die Schauseite
+ * liegt bei großem v. Die Höhe sitzt knapp unter der Oberfläche, sonst schweben die Flammen.
+ * Neues brennbares Gebäude: hier eintragen, sonst brennt es nur in der Mitte am Boden.
+ */
+const BLAZE_SPOTS = {
+  house0: [[0.28, 0.3, 0.2, 0.4], [0.72, 0.54, 0.2, 0.4]],
+  house1: [[0.34, 0.47, 0.5, 0.5], [0.66, 0.47, 0.5, 0.5]],
+  house2: [[0.33, 0.49, 0.65, 0.55], [0.67, 0.49, 0.65, 0.55]],
+  house3: [[0.3, 0.335, 1.04, 0.48], [0.7, 0.335, 1.04, 0.48], [0.28, 0.78, 0.46, 0.28]],
+  house4: [[0.5, 0.205, 0.76, 0.32], [0.2, 0.205, 0.76, 0.3], [0.8, 0.205, 0.76, 0.3], [0.165, 0.72, 0.5, 0.26]],
+  house5: [[0.5, 0.205, 1.04, 0.32], [0.2, 0.205, 1.04, 0.3], [0.8, 0.205, 1.04, 0.3], [0.165, 0.72, 0.5, 0.26]],
+  house6: [[0.5, 0.35, 1.3, 0.4], [0.17, 0.35, 1.03, 0.26], [0.83, 0.35, 1.03, 0.26]],
+  farm: [[0.5, 0.42, 0.54, 0.55], [1.5, 0.7, 0, 0.7], [0.6, 1.5, 0, 0.7], [1.45, 1.5, 0, 0.8]],
+  granary: [[1, 0.87, 1.14, 0.75], [0.5, 0.87, 1.14, 0.7], [1.5, 0.87, 1.14, 0.7]],
+  market: [[0.48, 0.21, 0.14, 0.55], [0.26, 0.72, 0.14, 0.55], [0.73, 0.68, 0.14, 0.55]],
+  claypit: [[0.42, 0.46, 0.05, 0.5], [0.67, 0.89, 0.12, 0.24]],
+  pottery: [[0.33, 0.36, 0.55, 0.45], [0.79, 0.42, 0.2, 0.42]],
+  theatre: [[1.1, 1.62, 0.13, 0.55], [0.55, 1.62, 0.13, 0.45],
+    ...[0.12, 0.32, 0.5, 0.68, 0.88].map((k) => [1 - Math.cos(k * Math.PI) * 0.72, 1.04 - Math.sin(k * Math.PI) * 0.72, 0.57, 0.36])],
+  harbour: [[0.73, 0.52, 0.85, 0.6], [0.36, 0.52, 0.85, 0.5], [1.1, 0.52, 0.85, 0.5], [0.5, 1.46, 0.08, 0.45]],
+};
+/** Dieselben Stellen, von der Mitte des Gebäudes aus: [{ u, v, z, scale }]. */
+export function blazeSpots(name, span) {
+  return (BLAZE_SPOTS[name] ?? [[span / 2, span / 2, 0.05, span * 0.8]])
+    .map(([u, v, z, scale]) => ({ u: u - span / 2, v: v - span / 2, z, scale }));
+}
 
 export const buildModels = () => Object.fromEntries(Object.entries(BUILD).map(([name, [span, paint]]) => {
   const mesh = new Mesh(span);

@@ -339,7 +339,7 @@ der Rest ist gebaut, aber noch nicht angeschlossen). Für Paket 5:
 - Dringender Rat (`fire`, `firebreak`, `ruin`) ohne `ADVICE_DELAY`; bei Ruinen „kostenlos“ statt „0 Denare zurück“.
 
 Neue Gebäude brauchen: Eintrag in `GROUPS` (catalog.js; ohne ihn stehen sie bei „Dienste“), Bild in `BUILD` (sprites.js)
-und `BUILD` (tour-models.js), Höhe in `HEIGHT` (render.js) und, falls brennbar, `ROOF` (tour.js). Neue Dienste erscheinen
+und `BUILD` (tour-models.js), Höhe in `HEIGHT` (render.js) und, falls brennbar, `BLAZE_SPOTS` (tour-models.js). Neue Dienste erscheinen
 von selbst beim Einfärben (Name und Zeichen in `layers.js`), Fakten im Handbuch kommen aus `config.js`.
 `serviceReach()` in `engine.js` ist neu und rein lesend: dieselbe Regel wie in `analyze()`.
 
@@ -347,6 +347,17 @@ von selbst beim Einfärben (Name und Zeichen in `layers.js`), Fakten im Handbuch
 Anschluss von allem, Regler „Gefahren“ im Startfenster und im laufenden Spiel. Bei alten Städten einmal
 anbieten, Gefahren einzuschalten. Im Spiel geänderte Regler werden zur Vorgabe für die nächste Stadt;
 das „aus“ einer `safe`-Mission darf dabei nicht in `prefs.city` geraten. Danach `?v=8`.
+
+**Festgelegt in Paket 5** (`?v=8`; entgegen dem Plan oben erscheint die Feuerwehr zuerst allein, die Auswahl danach):
+- `city.offerHazards` merkt das Angebot je Stadt: `true` nur nach dem Anheben von Stand 2 auf 3, `false` nach der Antwort.
+  Offene und abgelegte Stadt werden also je einmal gefragt, beim Öffnen; die erste Mission nie. „Einschalten“ nimmt die
+  Stärke aus `prefs.city`, sonst „normal“. Schließen ohne Antwort gilt als „So lassen“.
+- Der Regler „Gefahren“ wird nur dann Vorgabe für die nächste Stadt, wenn er im Spiel selbst geändert wurde (auch über den
+  Schwierigkeitsgrad). In einer laufenden `safe`-Mission lässt er sich nicht einschalten.
+- Alle Neuigkeiten eines Monats stehen in einer Meldung, Brände zuerst; Klang und Sprung beim Antippen gehören zur ersten.
+- Der Berater antwortet sofort, sobald sich die Zahl der Brände oder Ruinen ändert, sonst nach `ADVICE_DELAY`.
+- Straßen und Ruinen reißt ein Tipp ab `TAP_CELL` ohne Rückfrage ab.
+- Der Knopf zum Einfärben öffnet die zuletzt gewählte Ansicht. Sie bleibt beim Bauen an und endet beim Stadtwechsel.
 
 ### Auswahl
 Nick hat alles außer dem Amphitheater gewählt. Regeln und Aufteilung stehen in „Ausbau 3, Teil B“ ganz unten.
@@ -361,7 +372,7 @@ Gewählt: Präfektur, Baumeister, Arzt und Hospital, Öl und Wein, Schule und Bi
 und Überfällen, Senat mit Rängen und Monument. Nicht gewählt: Amphitheater.
 
 **Reihenfolge 1 → 2 → 3 → 4 → 5.** Teil A (Feuerwehr) erscheint vorher allein als `?v=8`, Teil B gemeinsam nach Paket 5
-als `?v=9`. Paket 1 baut auf Paket 4 von Teil A auf (4b6655a); wer weiterarbeitet, führt vorher `main` zusammen, sobald v=8 dort liegt.
+als `?v=9`. Paket 1 baut auf Paket 4 von Teil A auf (4b6655a); `main` mit v=8 ist seitdem eingearbeitet.
 
 **Grundregeln:** ids nie umbenennen, Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nicht ändern. In vorhandenen
 Städten stehen „Weitere Gefahren“ und „Überfälle“ auf „aus“, auch wenn Brände an sind; ohne Zutun des Spielers verlaufen sie wie in v=8. Zufall hängt nur von `city.seed`,
@@ -469,7 +480,7 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
 ### Paket 4 – Grafik, Oberfläche, Ton
 Bilder für alle neuen Gebäude (Senat und Monument 3 × 3, das Monument in jedem Bauabschnitt), drei Hausstufen, Schutt, die drei Kreuzungen;
 Aquädukt und Mauer je nach Nachbarn. Zeichen, Klang und Meldung für Risse, Seuche, Diebstahl, Überfall und Rang. Angreifer ziehen ab der Ankündigung vom
-Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut oder Toten. Lagerliste aus `GOODS`, Gefahrentext aus `HAZARDS`.
+Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut oder Toten. Lagerliste aus `GOODS`, Gefahrentext aus `HAZARDS`. Das Handbuch (`catalog.js`) nennt den Regler noch „Gefahren“, er heißt jetzt „Brände“.
 Auch im 3D-Rundgang.
 
 ### Paket 5 – Zusammenbau

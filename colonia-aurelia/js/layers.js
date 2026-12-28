@@ -83,7 +83,7 @@ export function describeLayer(city, info, id) {
     const exposed = city.buildings.filter((b) => ['mid', 'high'].includes(fireTone(info.buildings.get(b.id)))).length;
     const fires = info.fires === 0 ? '' : info.fires === 1 ? 'Ein Gebäude brennt! ' : `${info.fires} Gebäude brennen! `;
     return {
-      text: fires + (exposed === 0 ? 'Kein Gebäude ist ernsthaft gefährdet.'
+      text: fires + (exposed === 0 ? (fires ? 'Die übrigen sind kaum gefährdet.' : 'Kein Gebäude ist ernsthaft gefährdet.')
         : `Ohne Feuerwache in der Nähe gefährdet: ${exposed}.`),
       legend: ['guarded', 'low', 'mid', 'high'],
     };
