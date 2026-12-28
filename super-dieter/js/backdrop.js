@@ -5,6 +5,8 @@
 //   paintBackdrop(g, canvas, world, x, y, bottom, time, cached)
 //       x, y: Kamera in Pixeln; bottom: ihr tiefster Stand in dieser Karte.
 //       cached(key, make) merkt sich gemalte Ebenen.
+//   sceneryOf(world)            { pit, bands, layers } für render3d.js; paintLayer(ebene) → Canvas, LAYER_HEIGHT hoch
+//   placeLayer(layers, i, height, x, y, bottom, time)   → { shift, top }: Verschiebung und Oberkante im Bild
 
 const DEPTH = 40;                // Höhe der dunklen Tiefe unten im Bild
 const H = 208;                   // höher als jedes Bild (13 Felder)
@@ -165,7 +167,10 @@ const WORLDS = {
   },
 };
 
-function paintLayer({ width, paint }) {
+export const LAYER_HEIGHT = H;
+export const sceneryOf = (world) => WORLDS[world] ?? WORLDS.garden;
+
+export function paintLayer({ width, paint }) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = H;
@@ -177,9 +182,19 @@ function paintLayer({ width, paint }) {
   return canvas;
 }
 
+export function placeLayer(layers, i, height, x, y, bottom, time) {
+  const layer = layers[i];
+  // Unten am Bildrand, wenn die Kamera ganz unten steht; in Türmen sinkt alles sacht ab.
+  const up = Math.max(0, bottom - y) * layer.speed * 0.35;
+  return {
+    shift: (x * layer.speed + time * (layer.drift ?? 0)) % layer.width,
+    top: height - H - DEPTH + 6 - (layers.length - 1 - i) * 8 + Math.min(up, 90) - Math.max(0, y - bottom),
+  };
+}
+
 export function paintBackdrop(g, canvas, world, x, y, bottom, time, cached) {
   const { width, height } = canvas;
-  const { pit, bands, layers } = WORLDS[world] ?? WORLDS.garden;
+  const { pit, bands, layers } = sceneryOf(world);
   bands.forEach(([color, from], i) => {
     const top = Math.round(from * height);
     g.fillStyle = color;
@@ -188,10 +203,8 @@ export function paintBackdrop(g, canvas, world, x, y, bottom, time, cached) {
   let edge = height;
   layers.forEach((layer, i) => {
     const image = cached(`hinten/${world}/${i}`, () => paintLayer(layer));
-    const shift = Math.round(x * layer.speed + time * (layer.drift ?? 0)) % layer.width;
-    // Unten am Bildrand, wenn die Kamera ganz unten steht; in Türmen sinkt alles sacht ab.
-    const up = Math.max(0, bottom - y) * layer.speed * 0.35;
-    const top = Math.round(height - H - DEPTH + 6 - (layers.length - 1 - i) * 8 + Math.min(up, 90) - Math.max(0, y - bottom));
+    const place = placeLayer(layers, i, height, x, y, bottom, time);
+    const [shift, top] = [Math.round(place.shift), Math.round(place.top)];
     for (let left = -shift; left < width; left += layer.width) g.drawImage(image, left, top);
     edge = top + H - 6;
   });
