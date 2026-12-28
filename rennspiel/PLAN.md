@@ -284,6 +284,32 @@ bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk we
   Die beiden Dachse (Jonte, Bruno) brauchen nun getrennte Netze: sieben Gegnerformen statt sechs. Rennen verlaufen genau wie vorher.
 - **Für Paket 4:** Die Zusammenstellungen hat noch niemand im Bild gesehen. Passt eine nicht zur Karosserie, darf Paket 4 sie in `DRIVERS` ändern.
 
+**Festgelegt in Paket 4** (js/parts.js neu; model.js, render.js, shaders.js, stage.js, screens.js, icons.js, index.html, style.css)
+- **Teile** stehen in js/parts.js und richten sich nach den Kurven aus `SPECS`; ein neues Auto braucht dort nichts. `stock` liefert Punkt für Punkt das alte
+  Netz. Grenzen eingehalten: mittleres Netz höchstens 4.946 Dreiecke, fernes höchstens 790, mit jeder Zusammenstellung.
+- **Zwischenspeicher:** Schlüssel ist `shapeKey(detail, look)`; Farben, Lackart, Scheiben, Streifen und die schwarze Haube sind Werte für den Shader (`styleOf`).
+  Es bleiben höchstens 24 Netze liegen, das am längsten nicht benutzte fällt heraus. Ein Rennen braucht 15.
+- **Fahrwerk:** Die Karosserie sinkt um 3,5 oder 7 cm, die Räder bleiben. Der Radkasten wandert zu 58 % mit hoch, damit nichts schleift; tiefer heißt auch
+  weniger Nicken und Neigen. Der Breitbau stellt die Räder 5 cm weiter außen, nur im Bild.
+- **Scheiben:** „Klar“ ist heller und zeigt die Sitze angedeutet. Sonst gleicht jedes Auto ab Werk dem alten Bild.
+- **Unterbodenlicht:** beim eigenen Auto, nachts voll, im Regen etwas schwächer, bei Abendsonne 42 %. Ein Puls dauert 1,8 Sekunden; ohne Effekte leuchtet es ruhig.
+  Es kostet so wenig, dass es auf allen Stufen gleich ist.
+- **Bussard:** Gekaufte Luftschlitze ersetzen seine eigenen, sonst lägen sie übereinander. Vier Rohre sind dort dicker, sitzen anders und haben eine Blende.
+- **Stufenwahl:** Bringen zwei Stufen weniger nichts, wird erst Stufe 0 probiert. Nur wenn auch das nichts ändert (Stromsparmodus), geht es fest zurück.
+- **Tempo:** acht Autos kosten im Software-WebGL etwa 2 % mehr Zeit je Bild als v=6. Die `look` der Gegner bleiben, wie Paket 3 sie gesetzt hat.
+- **Garage:** Ein Tipp auf einen Eintrag meldet immer `look`; ob montiert oder nur anprobiert wird, entscheidet main.js über `lookPrice`.
+- Nicht geprüft: echtes iPhone, Safari.
+
+**Für Paket 5 zu verdrahten** (main.js)
+- `garage = { car, tab: 'look', part: 'finish', tried: null }`, `fillGarage(state, garage.car, garage.tab, garage)`. Der Reiter heißt jetzt `look` statt `paint`.
+- `part` (id): `garage.part = id`, `tried = null`. `look` (id = Eintrag, value = Teil als JSON): kostet er etwas (`lookPrice > 0`), nur `tried = { part, option }`;
+  sonst `setLook`, speichern und `tried = null`. **Farben kommen auf demselben Weg** (value ist dann z. B. `rimColor`): dort `tried` stehen lassen, damit man
+  die Farbe an der anprobierten Felge sieht. `look-buy`: `buyLook` mit `tried`, dann `tried = null` und speichern.
+- `tried = null` auch bei `car-prev`, `car-next`, `tab`, `car-buy` und beim Verlassen der Garage.
+- Bild: `showCar({ …, look: triedLook(state, carId, tried), part })`; `part` nur im Reiter `look` und bei eigenem Auto, sonst null. `triedLook` steht in screens.js.
+- `startRace(run, { carId, paint, look })`; Geist im Arbeitsspeicher mit `look: createLook(look)`.
+- `js/parts.js` steht schon in der Import-Map, noch mit `?v=6`.
+
 **Prüfpunkte für Thread Q:** alte Stände behalten Geld, Autos, Lacke, Tuning, Pokale, Bestzeiten und Geister; ohne Zutun sieht jedes Auto aus wie vorher (außer
 Glas) und jedes Rennen verläuft gleich; kein Teil ohne Kauf montiert, nichts doppelt bezahlt; jede Kombination an jedem Auto ohne Fehler; flüssig wie v=6.
 

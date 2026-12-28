@@ -5,7 +5,8 @@
        show (id = cups | single | trial | garage | trophies | settings | help), back,
        cup-start (id), cup-race, cup-abandon,
        track (id), laps (value), light (value), start,
-       car-prev, car-next, car-buy, car-select, tab (id = paint | tune), paint (id), upgrade (id),
+       car-prev, car-next, car-buy, car-select, tab (id = look | tune), paint (id), upgrade (id),
+       part (id aus LOOKS), look (id = Eintrag, value = Teil: montiert Eigenes, probiert den Rest an), look-buy (kauft das Anprobierte),
        pause, resume, restart, quit, reset-car,
        next, again, set (id = Einstellung, value), clear-save, confirm, cancel, reload
      Fahrtasten: [data-key="drift|turbo"] in #drive. Lenken: linke und rechte Hälfte von #drive. -->
@@ -36,6 +37,7 @@
       "./js/main.js": "./js/main.js?v=6",
       "./js/mesh.js": "./js/mesh.js?v=6",
       "./js/model.js": "./js/model.js?v=6",
+      "./js/parts.js": "./js/parts.js?v=6",
       "./js/race.js": "./js/race.js?v=6",
       "./js/render.js": "./js/render.js?v=6",
       "./js/screens.js": "./js/screens.js?v=6",
@@ -108,8 +110,12 @@
           <div class="car-name"><h3 id="car-name"></h3><span id="car-state"></span></div>
           <p id="car-text"></p>
           <div id="car-stats" class="stats"></div>
-          <div class="tabs" id="tabs" role="tablist"><button data-action="tab" data-id="paint"><i data-icon="paint"></i>Lack</button><button data-action="tab" data-id="tune"><i data-icon="tune"></i>Tuning</button></div>
-          <div id="paints" class="paints"></div>
+          <div class="tabs" id="tabs" role="tablist"><button data-action="tab" data-id="look"><i data-icon="paint"></i>Optik</button><button data-action="tab" data-id="tune"><i data-icon="tune"></i>Tuning</button></div>
+          <div id="looks" class="looks">
+            <div id="look-parts" class="parts" role="group" aria-label="Teile"></div>
+            <div id="look-colors" class="paints" role="group" aria-label="Farbe"></div>
+            <div id="look-options" class="offers" role="group" aria-label="Auswahl"></div>
+          </div>
           <div id="tuning" class="tuning"></div>
         </div>
         <div class="foot"><button id="car-main" class="btn is-main"></button></div>

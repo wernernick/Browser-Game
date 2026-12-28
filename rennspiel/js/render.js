@@ -3,13 +3,14 @@
 //
 //   const view = createRenderer(canvas, world?)   wirft ohne WebGL 2
 //   view.setWorld(world)          andere Strecke oder anderes Licht; gibt die alte frei
-//   view.prepare(carId, own)      baut die Netze eines Autos vorab, damit es im Rennen nicht ruckt
+//   view.prepare(carId, own, look) baut die Netze eines Autos vorab, damit es im Rennen nicht ruckt
 //   view.setQuality(LEVELS[n]); view.resize(breite, höhe)   in Gerätepixeln
 //   view.draw({ cars, camera, puffs, ghost, time })
 //     cars[0] ist das eigene Auto (volles Netz), um das sich Schatten und Spiegelbild drehen.
 //     Je Auto die Haltung aus shownCar(), dazu carId, color (colorOf), pitch, roll, slope,
-//     roadDir, climb; ghost genauso; camera { eye, target, up, fov (senkrecht), blur }
-//   view.warmUp([carId, …])       eigenes Auto und Gegner, vor dem ersten Bild eines Rennens
+//     roadDir, climb, look (vollständig, aus createLook); ghost genauso; camera { eye, target, up, fov (senkrecht), blur }
+//   view.warmUp([{ carId, look }, …])   eigenes Auto und Gegner, vor dem ersten Bild eines Rennens
+//     neon (nur cars[0]): Helligkeit des Unterbodenlichts, 0 bis 1
 //   view.stats                    Dreiecke im Hauptbild: { cars, world, calls }
 //
 // Zeichenbudget: Gegner unter 40 m mittel, sonst fern; Schatten und Spiegelbild nehmen eine
@@ -18,7 +19,9 @@
 import * as S from './shaders.js';
 import { STRIDE, add, cross, dot, normalize, scale, sub } from './mesh.js';
 import { LAYER, LAYERS, SIZE, paintNoise, paintTextures } from './textures.js';
-import { DEFAULT_CAR, buildCar, carSpec } from './model.js';
+import { DEFAULT_CAR, buildCar, carSpec, hasStripes, lowerShape, shapeKey } from './model.js';
+import { LOOKS } from './config.js';
+import { createLook } from './state.js';
 import { lightOf } from './light.js';
 
 /** Von sparsam bis schön; pixels = Gerätepixel je CSS-Pixel. stage.js wählt nach Bildrate. */
@@ -31,6 +34,7 @@ export const LEVELS = [
   { pixels: 2.5, samples: 4, mirror: 0.5, shadow: 2048, soft: true, near: 8, rain: 600 },
 ];
 
+const STOCK = createLook();
 const PAINT = [0.012, 0.115, 0.15];
 const SODIUM = [1.6, 0.98, 0.44];
 const NEAR = 40;                   // Meter, bis zu denen Gegner das mittlere Netz bekommen
@@ -40,9 +44,42 @@ const DARK_CARS = 8;               // so viele Autos verdunkeln die Straße unte
 const MAX_BEAMS = 4;
 const SHADOW_SIZE = 62;            // halbe Breite des Schattenbereichs in Metern
 const MAX_PUFFS = 160;
+const MAX_MODELS = 24;             // so viele Netze bleiben im Speicher; ein Rennen braucht 15
+const STIFF = { stock: 1, low: 0.75, slammed: 0.45 };   // tiefer heißt straffer: weniger Nicken und Neigen
 
 /** '#rrggbb' → lineare Farbe für den Lack; dunkler, weil Sonne, Himmel und Klarlack dazukommen. */
 export const colorOf = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2 * 0.45);
+
+// --- Aussehen ---------------------------------------------------------------------------
+
+const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+/** Genau die Farben, die Felgen und Streifen vor dem Tuning hatten. */
+const EXACT = { silver: [0.62, 0.62, 0.64], cream: [0.72, 0.69, 0.62] };
+const shade = (part, id) => EXACT[id] ?? linear(LOOKS[part].options[id].color);
+const LACQUER = new Set(['black', 'white', 'red']);                  // Felgen: lackiert statt Metall
+/** Scheiben: Farbe [r, g, b], Spiegel 0 bis 1, Farbe des Spiegels [r, g, b]
+ * (ohne Spiegel: Stärke des Glanzes, 0, 0), Durchblick 0 bis 1. */
+const GLASS = {
+  stock: [0, 0, 0, 0, 0.8, 0, 0, 1], smoke: [0.012, 0.012, 0.013, 0, 0.75, 0, 0, 0.22], black: [0.002, 0.002, 0.002, 0, 0.5, 0, 0, 0],
+  mirror: [0.03, 0.032, 0.034, 1, 0.78, 0.8, 0.82, 0], blue: [0.006, 0.02, 0.05, 1, 0.2, 0.42, 0.95, 0],
+};
+const STRIPES = { none: 0, center: 2, side: 3, wedge: 4, sprint: 5 };
+/** Glitzern, Farbwechsel, stumpf */
+const FINISH = { stock: [0, 0, 0], metallic: [1, 0, 0], pearl: [0, 0.6, 0], matte: [0, 0, 1] };
+
+/** Farbe des Unterbodenlichts oder null. */
+export const neonOf = (look) => (look.neon === 'stock' ? null : linear(LOOKS.neonColor.options[look.neonColor].color));
+
+/** Werte für uLook in CAR_FS, je vier. */
+function styleOf(carId, look, glow) {
+  return new Float32Array([
+    ...shade('rimColor', look.rimColor), LACQUER.has(look.rimColor) ? 1 : 0,
+    ...shade('stripeColor', look.stripeColor), look.stripes === 'stock' ? (hasStripes(carId, look) ? 1 : 0) : STRIPES[look.stripes],
+    ...GLASS[look.tint],
+    ...FINISH[look.finish], look.hood === 'dark' ? 1 : 0,
+    ...glow, 0,
+  ]);
+}
 
 // --- Matrizen, spaltenweise ------------------------------------------------------------
 
@@ -121,7 +158,8 @@ const nearArch = ([front, rear, wheel, cut]) => (data, at) => {
   const [low, high] = [Math.min(...ys), Math.max(...ys)];
   if (low >= wheel * 2.2) return false;
   const gap = (v, from, to) => Math.max(0, from - v, v - to);
-  return [front, rear].some((z) => Math.hypot(gap(z, Math.min(...zs), Math.max(...zs)), gap(wheel, low, high)) <= cut);
+  // Rand für den Radkasten, der mit dem Fahrwerk wandert
+  return [front, rear].some((z) => Math.hypot(gap(z, Math.min(...zs), Math.max(...zs)), gap(wheel, low, high)) <= cut + 0.05);
 };
 
 /** Sortiert die Dreiecke: dichte zuerst. solid = Zahl der Ecken davor. */
@@ -156,7 +194,7 @@ export function createRenderer(canvas, world = null) {
   };
   Object.values(programs).forEach(check);
   const empty = gl.createVertexArray();
-  const models = new Map();        // 'carId/detail' → { body, wheel, shape, wheels, radius }
+  const models = new Map();        // 'carId/detail/Form' → { body, wheel, shape, wheels, radius }
   const puffs = createPuffs();
   const textures = uploadTextures();
   const noise = uploadNoise();
@@ -213,25 +251,39 @@ export function createRenderer(canvas, world = null) {
 
   function setWorld(next) {
     for (const mesh of scenery ? [...scenery.road, ...scenery.solid] : []) {
-      gl.deleteVertexArray(mesh.array);
-      mesh.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
+      drop(mesh);
     }
     const old = scenery?.light;
     scenery = { road: next.road.map((mesh) => ({ ...upload(mesh), data: mesh.data })), solid: next.solid.map((mesh) => upload(splitHoles(mesh, isLeafy))), lamps: next.lamps ?? [], lampGap: next.lampGap ?? 36, light: lightOf(next.light) };
     if (scenery.light !== old) bakeSky(scenery.light);
   }
 
-  function modelOf(carId, detail) {
-    const key = `${carId}/${detail}`;
-    if (!models.has(key)) {
-      const { body, wheel, shape } = buildCar(carId, detail);
-      models.set(key, { body: upload(splitHoles(body, nearArch(shape))), wheel: wheel && upload(wheel), shape, ...carSpec(carId) });
-    }
-    return models.get(key);
+  function drop(mesh) {
+    gl.deleteVertexArray(mesh.array);
+    mesh.buffers.forEach((buffer) => gl.deleteBuffer(buffer));
   }
 
-  function prepare(carId, own = false) {
-    for (const detail of own ? [0] : [1, 2]) modelOf(carId, detail);
+  /** Netze eines Autos; das zuletzt Benutzte steht hinten, das Älteste fällt beim Anprobieren heraus. */
+  function modelOf(carId, detail, look) {
+    const key = `${carId}/${detail}/${shapeKey(detail, look)}`;
+    let model = models.get(key);
+    if (model) models.delete(key);
+    else {
+      const { body, wheel, shape } = buildCar(carId, detail, look);
+      model = { body: upload(splitHoles(body, nearArch(shape))), wheel: wheel && upload(wheel), shape };
+      for (const [old, { body: a, wheel: b }] of models) {
+        if (models.size < MAX_MODELS) break;
+        models.delete(old);
+        drop(a);
+        if (b) drop(b);
+      }
+    }
+    models.set(key, model);
+    return model;
+  }
+
+  function prepare(carId, own = false, look = STOCK) {
+    for (const detail of own ? [0] : [1, 2]) modelOf(carId, detail, look);
   }
 
   function createPuffs() {
@@ -451,7 +503,9 @@ export function createRenderer(canvas, world = null) {
   /** Rechnet einmal je Bild Lage, Räder und nächste Laternen eines Autos aus. */
   function pose(car) {
     const carId = car.carId ?? DEFAULT_CAR;
-    const { wheels, radius } = carSpec(carId);
+    const look = car.look ?? STOCK;
+    const { wheels, radius, drop: low } = carSpec(carId, look);
+    const stiff = STIFF[look.stance];
     const flat = place(car.x, car.y, car.z, car.dir, car.slope ?? 0);
     const { lamps, lampGap } = scenery;
     const lampAt = new Float32Array(8);
@@ -464,16 +518,17 @@ export function createRenderer(canvas, world = null) {
       });
     }
     return {
-      car, carId, lampAt, paint: car.color ?? PAINT,
-      model: place(car.x, car.y, car.z, car.dir, (car.slope ?? 0) + (car.pitch ?? 0), car.roll ?? 0),
+      car, carId, lampAt, look, paint: car.color ?? PAINT, style: styleOf(carId, look, car.glow ?? [0, 0, 0]),
+      // Das Fahrwerk senkt nur die Karosserie
+      model: place(car.x, car.y - low, car.z, car.dir, (car.slope ?? 0) + (car.pitch ?? 0) * stiff, (car.roll ?? 0) * stiff),
       // Rechte Räder umdrehen, damit die Felge außen liegt
       wheels: wheels.map(({ x, z, front }) => multiply(flat, place(x, radius, z,
         (front ? -(car.steer ?? 0) * 0.42 - (car.slip ?? 0) * 0.6 : 0) + (x < 0 ? Math.PI : 0), x < 0 ? -(car.wheel ?? 0) : car.wheel ?? 0))),
     };
   }
 
-  function drawCar(uniforms, { car, carId, model, wheels, lampAt, paint }, detail, { count = false, part = 'all' } = {}) {
-    const mesh = modelOf(carId, detail);
+  function drawCar(uniforms, { car, carId, model, wheels, lampAt, paint, look, style }, detail, { count = false, part = 'all' } = {}) {
+    const mesh = modelOf(carId, detail, look);
     const draw = (matrix, net) => {
       gl.uniformMatrix4fv(uniforms.uModel, false, matrix);
       const n = drawPart(net, part);
@@ -483,7 +538,8 @@ export function createRenderer(canvas, world = null) {
       }
     };
     if (uniforms.uShape) {
-      gl.uniform4fv(uniforms.uShape, mesh.shape);
+      gl.uniform4fv(uniforms.uShape, lowerShape(mesh.shape, look));
+      gl.uniform4fv(uniforms.uLook, style);
       gl.uniform4fv(uniforms.uLampAt, lampAt);
       gl.uniform3fv(uniforms.uPaint, paint);
       gl.uniform1f(uniforms.uBrake, car.braking ? 1 : 0);
@@ -563,11 +619,13 @@ export function createRenderer(canvas, world = null) {
     gl.disable(gl.BLEND);
   }
 
-  function draw({ cars, camera, puffs: list = [], ghost = null, time = 0 }) {
+  function draw({ cars, camera, neon = 1, puffs: list = [], ghost = null, time = 0 }) {
     if (gl.isContextLost() || !targets || !scenery) return;
     const [car] = cars;
     const { light: weather, road, solid } = scenery;
-    const [own, ...others] = cars.map(pose);
+    // Bei Abendsonne sieht man vom Unterbodenlicht nur einen Hauch
+    const glow = neonOf(car.look ?? STOCK)?.map((v) => v * neon * (weather.lamps > 0 ? 0.55 + 0.45 * weather.lamps : 0.42)) ?? [0, 0, 0];
+    const [own, ...others] = cars.map((c, i) => pose(i === 0 ? { ...c, glow } : c));
     Object.assign(stats, { cars: 0, world: 0, calls: 0 });
     const look = lookAt(camera.eye, camera.target, camera.up);
     const lens = perspective(camera.fov, width / height, 0.3, 1600);
@@ -671,7 +729,7 @@ export function createRenderer(canvas, world = null) {
     cars.slice(0, DARK_CARS).forEach((c, i) => under.set([c.x, c.z, Math.sin(c.dir), Math.cos(c.dir)], i * 4));
     use(programs.road, {
       ...main, uMirror: image(targets.mirror?.texture ?? noise), uMirrorOn: targets.mirror ? 1 : 0, uSize: [width, height],
-      uCars: { list: under }, uCarCount: Math.min(DARK_CARS, cars.length), uLampGap: scenery.lampGap, uWet: [weather.wet, weather.pools],
+      uCars: { list: under }, uCarCount: Math.min(DARK_CARS, cars.length), uNeon: [...glow, glow.some((v) => v > 0) ? carSpec(own.carId).nose : 0], uLampGap: scenery.lampGap, uWet: [weather.wet, weather.pools],
     });
     drawMeshes(road.filter((mesh) => visible(planes, mesh)), 'all', true);
     gl.depthFunc(gl.LEQUAL);
@@ -787,15 +845,18 @@ export function createRenderer(canvas, world = null) {
     if (warm.has(kind) || !targets || !scenery) return;
     warm.add(kind);
     const { center: [x, y, z] } = scenery.road[0];
-    const at = (carId, ahead) => ({ carId, x, y, z: z + ahead, dir: 0, roadDir: 0, climb: 0 });
-    const cars = [at(own, 0), ...rivals.map((carId, i) => at(carId, i === 0 ? -4 : 10 + i * 12))];
+    const at = ({ carId, look }, ahead) => ({ carId, look, x, y, z: z + ahead, dir: 0, roadDir: 0, climb: 0 });
+    const cars = [at(own, 0), ...rivals.map((rival, i) => at(rival, i === 0 ? -4 : 10 + i * 12))];
     const { light } = scenery;
     scenery.light = { ...light, rain: 1 };
-    draw({
-      cars, ghost: at(own, 16), puffs: [[x, y, z + 6, 1, 1, 1, 1, 0.1]],
-      camera: { eye: [x, y + 2, z - 7], target: [x, y, z + 9], up: [0, 1, 0], fov: 1 },
-    });
-    scenery.light = light;
+    try {
+      draw({
+        cars, ghost: at(own, 16), puffs: [[x, y, z + 6, 1, 1, 1, 1, 0.1]],
+        camera: { eye: [x, y + 2, z - 7], target: [x, y, z + 9], up: [0, 1, 0], fov: 1 },
+      });
+    } finally {
+      scenery.light = light;
+    }
   }
 
   setQuality(level);
