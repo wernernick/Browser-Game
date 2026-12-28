@@ -277,6 +277,19 @@ Brände nach den Regeln oben. `analyze()` liefert zusätzlich `fires` (Zahl der 
 und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr gibt. Mit
 `hazards: 'off'` muss jeder alte Stand genau denselben Verlauf nehmen.
 
+**Festgelegt in Paket 2** (genaue Felder am Kopf von `analyze()` und `stepMonth()`):
+- `fireChance` steht schon in der Schonzeit (`graceMonths`) da, damit Karte und Berater rechtzeitig warnen
+  können. 0 bei Gefahren „aus“, leeren Wohnplätzen und Gebäuden, die schon brennen.
+- Mehrere Wachen oder Brunnen schützen nicht stärker als eine oder einer. `guarded` gilt für jedes Gebäude außer
+  Straßen, auch bei Gefahren „aus“.
+- `ignited` enthält auch übergegriffene Brände, ohne Kennzeichen. Nach `burned` stehen dort Ruinen mit neuen ids.
+- Brennende Häuser haben keine `supplies` und `taxed: false`. Zeigt Paket 4 ihre Bedürfnisse an, sieht es nach
+  Mangel aus: stattdessen nur den Brand melden.
+- Schaltet man Gefahren aus, gilt sofort nichts mehr als brennend; das Feld `burning` selbst wird am
+  Monatsende 0. Flammen also nach `info` zeichnen, nicht nach `building.burning`.
+- Für Paket 3: Mit den Startwerten verloren dicht zugebaute Zufallsstädte (20 × 20) auf „Normal“ ohne Wachen
+  0,7 Gebäude im Jahr, mit einigen zufällig gesetzten Wachen 0,3; im schlimmsten Fall 16 in zehn Jahren.
+
 ### Paket 3 – Inhalt und Balancing
 - Mission 1 mit `safe: true`; Mission 2 führt die Feuerwache ein; eine neue Mission am Ende, in der Schutz zählt.
 - Berater: brennt es, zuerst Feuerwache oder Personal; sonst rechtzeitig vor dem ersten Brand warnen; Ruinen räumen.

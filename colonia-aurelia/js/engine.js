@@ -9,7 +9,7 @@
 //
 // Regeln
 // - Gerechnet wird am Monatsende: Verbrauch, Steuern und Unterhalt, Handel,
-//   Häuser, Produktion, dann Ereignisse. analyze() zeigt genau das, was der nächste
+//   Häuser, Produktion, dann Ereignisse, dann Brände. analyze() zeigt genau das, was der nächste
 //   Monat verwendet.
 // - Anschluss = eine Straße grenzt an eine Kante des Gebäudes. Zusammenhängende
 //   Straßen bilden ein Netz; Dienste mit Straßenpflicht erreichen nur Häuser am
@@ -17,14 +17,18 @@
 // - Umkreis: Felder in jede Richtung ab dem Rand des Gebäudes (Quadrat).
 // - Arbeiter und Lager gelten für die ganze Stadt.
 // - city.settings (Regler) gelten sofort, auch mitten im Spiel.
-// - Der Zufall der Ereignisse hängt nur von city.seed und dem Monat ab: Speichern und
-//   Laden ändert den Verlauf nicht.
+// - Brände (nur mit dem Regler „Gefahren“): Eine tätige Feuerwache am selben Straßennetz
+//   verhütet und löscht sie im Umkreis; sonst wird das Gebäude nach HAZARDS.fire.burnMonths
+//   Monaten zur Ruine. Brennende Gebäude stehen still, ihre Bewohner arbeiten nicht.
+// - Der Zufall von Ereignissen und Bränden hängt nur von city.seed, Monat und Gebäude-id
+//   ab: Speichern und Laden ändert den Verlauf nicht.
 // - Das Gelände spielt hier keine Rolle; es wird nur beim Bauen geprüft.
 
 import {
   ECONOMY, TIME, BUILDINGS, HOUSE_LEVELS, GOODS, PRODUCTION, RULES,
-  TRADE, SETTINGS, EVENTS, EVENT_PACE,
+  TRADE, SETTINGS, EVENTS, EVENT_PACE, HAZARDS, HAZARD_PACE,
 } from './config.js';
+import { burnDown, ignite } from './state.js';
 
 /** Längste angerechnete Pause je Aufruf in Sekunden (Tab-Wechsel, Ruckler). */
 export const MAX_FRAME_DT = 1;
@@ -116,6 +120,24 @@ const sharesNetwork = (a, b) => {
   return false;
 };
 
+/** Chance auf einen Brand je Monat, ohne Regler und Schutz. */
+const fireRate = (b) => {
+  const { rates } = HAZARDS.fire;
+  if (!Object.hasOwn(rates, b.type)) return 0;
+  return b.type === 'house' ? rates.house[Math.min(rates.house.length - 1, b.level)] : rates[b.type];
+};
+
+/** Kann gerade Feuer fangen: brennbar, brennt noch nicht, kein leerer Wohnplatz (wie ignite()). */
+const canIgnite = (b) => isKnown(b) && Object.hasOwn(HAZARDS.fire.rates, b.type)
+  && !(b.burning > 0) && (b.type !== 'house' || residentsOf(b) > 0);
+
+/** Gemeinsame Kante, nicht über Eck. */
+const touches = (a, b) => {
+  const [m, n] = [BUILDINGS[a.type].size, BUILDINGS[b.type].size];
+  const [dx, dy] = [Math.max(b.x - a.x - m, a.x - b.x - n), Math.max(b.y - a.y - m, a.y - b.y - n)];
+  return (dx === 0 && dy < 0) || (dy === 0 && dx < 0);
+};
+
 /** Was ein Haus verlangt: alles für die nächste Stufe (auf der höchsten: für diese). */
 const wantsOf = (house) => HOUSE_LEVELS[Math.min(TOP_LEVEL, house.level + 1)].needs;
 
@@ -180,9 +202,14 @@ function planTrade(city, { harbours, consumption, granaries, grainCapacity, bala
  *   trade: { harbours, income, cost, amounts },  // im nächsten Monat, siehe planTrade()
  *   events: [{ type, until, target }], // laufende Ereignisse, nur gültige
  *   farmFactor,                        // Ernte durch Ereignisse, 1 = normal
- *   buildings: Map id -> { connected, staff, efficiency, active, problem, supplies, taxed }
+ *   fires,                             // Zahl der brennenden Gebäude
+ *   buildings: Map id -> { connected, staff, efficiency, active, problem, supplies, taxed,
+ *                          burning, guarded, fireChance }
  * }
- * problem: null | 'event' (durch ein Ereignis lahmgelegt) | 'road' (kein Straßenanschluss) | 'residents' (kein bewohntes Haus am
+ * burning: Monate, die es schon brennt, 0 = nicht. guarded: eine Feuerwache erreicht es.
+ * fireChance: Chance auf einen Brand je Monat, für Karte und Berater schon in der Schonzeit
+ *   (graceMonths) angegeben; 0 bei Gefahren „aus“, leeren Wohnplätzen und brennenden Gebäuden.
+ * problem: null | 'fire' (brennt) | 'event' (durch ein Ereignis lahmgelegt) | 'road' (kein Straßenanschluss) | 'residents' (kein bewohntes Haus am
  *   Straßennetz) | 'workers' (zu wenig Arbeiter) | 'input' (Material fehlt) | 'full' (Lager voll
  *   bzw. kein besetzter Speicher). supplies: Set der Versorgungen, nur bei Häusern.
  */
@@ -197,24 +224,32 @@ export function analyze(city) {
   const reach = new Map();
   const inhabited = new Set();
   const perLevel = HOUSE_LEVELS.map(() => 0);
+  const pace = HAZARD_PACE[ruleOf(city, 'hazards')] ?? 0;
   let population = 0;
+  let idle = 0;                                // Bewohner brennender Häuser
+  let fires = 0;
 
   for (const b of list) {
     const near = networksAt(b, networks, size);
     const connected = !BUILDINGS[b.type].road || near.size > 0;
+    const burning = pace > 0 ? Math.max(0, finite(b.burning)) : 0;
+    if (burning > 0) fires += 1;
     reach.set(b.id, near);
     info.set(b.id, {
       connected, staff: 0, efficiency: 0, active: false,
       problem: connected ? null : 'road', supplies: new Set(), taxed: false,
+      burning, guarded: false, fireChance: 0,
     });
+    if (burning > 0) info.get(b.id).problem = 'fire';
     if (b.type !== 'house') continue;
     perLevel[b.level] += 1;
     population += residentsOf(b);
-    if (residentsOf(b) > 0) for (const n of near) inhabited.add(n);
+    if (burning > 0) idle += residentsOf(b);
+    else if (residentsOf(b) > 0) for (const n of near) inhabited.add(n);
   }
 
   // Arbeiter nach Rangfolge verteilen, innerhalb eines Typs in Baureihenfolge.
-  const workforce = Math.floor(population * RULES.workforceShare * effectOf(events, 'workforce') + EPS);
+  const workforce = Math.floor((population - idle) * RULES.workforceShare * effectOf(events, 'workforce') + EPS);
   const rank = (b) => (RULES.workPriority.includes(b.type)
     ? RULES.workPriority.indexOf(b.type) : RULES.workPriority.length);
   let free = workforce;
@@ -223,6 +258,7 @@ export function analyze(city) {
     const { workers } = BUILDINGS[b.type];
     const entry = info.get(b.id);
     jobs += workers;
+    if (entry.burning > 0) continue;
     if (hit.has(b.id)) {
       entry.problem = 'event';
       continue;
@@ -251,14 +287,33 @@ export function analyze(city) {
     else if (recipe.input && stockOf(city, recipe.input) < recipe.inputAmount) entry.problem = 'input';
   }
 
+  for (const b of list) {
+    if (BUILDINGS[b.type].service !== 'fire' || !info.get(b.id).active) continue;
+    const rect = coverageRect(b.type, b.x, b.y);
+    for (const other of list) {
+      if (overlaps(rect, other) && sharesNetwork(reach.get(b.id), reach.get(other.id))) info.get(other.id).guarded = true;
+    }
+  }
+  if (pace > 0) {
+    const { guards } = HAZARDS.fire;
+    const wells = list.filter((b) => BUILDINGS[b.type].service === 'water' && info.get(b.id).active)
+      .map((b) => coverageRect(b.type, b.x, b.y));
+    for (const b of list) {
+      const entry = info.get(b.id);
+      if (!canIgnite(b)) continue;
+      entry.fireChance = Math.min(1, fireRate(b) * pace * (entry.guarded ? guards.fire : 1)
+        * (wells.some((rect) => overlaps(rect, b)) ? guards.water : 1));
+    }
+  }
+
   // Umkreis-Dienste. Der Markt bringt Nahrung und Waren; ob genug da ist, folgt danach.
   const markets = new Set();
   for (const b of list) {
     const { service, road } = BUILDINGS[b.type];
-    if (!service || !info.get(b.id).active) continue;
+    if (!service || service === 'fire' || !info.get(b.id).active) continue;
     const rect = coverageRect(b.type, b.x, b.y);
     for (const house of houses) {
-      if (!overlaps(rect, house)) continue;
+      if (info.get(house.id).burning > 0 || !overlaps(rect, house)) continue;
       if (road && !sharesNetwork(reach.get(b.id), reach.get(house.id))) continue;
       const entry = info.get(house.id);
       if (service === 'tax') entry.taxed = true;
@@ -299,7 +354,7 @@ export function analyze(city) {
   return {
     population, workforce, jobs, employed: workforce - free,
     houses: perLevel, grainCapacity, consumption,
-    taxes, upkeep, trade, events,
+    taxes, upkeep, trade, events, fires,
     farmFactor: effectOf(events, 'farm'),
     buildings: info,
   };
@@ -377,6 +432,9 @@ function randomAt(city, purpose) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const RANDOM = Object.freeze({ pause: 1, type: 2, target: 3 });
+/** Für Brände: je Gebäude und Frage eine eigene Zahl, unabhängig von allen anderen Gebäuden. */
+const FIRE = Object.freeze({ start: 8, order: 9, spread: 10, neighbour: 11 });
+const fireRandom = (city, b, question) => randomAt(city, b.id * 16 + question);
 const pick = (list, random) => list[Math.floor(random * list.length)];
 
 /** Erreicht ein tätiger Dienst dieser Art das Gebäude (ohne Gebäude: gibt es ihn überhaupt)? */
@@ -393,16 +451,19 @@ function possibleEvents(city, info) {
   if (info.population === 0) return [];
   const running = city.events.map((e) => EVENTS[e.type]);
   const hasActive = (type) => city.buildings.some((b) => b.type === type && info.buildings.get(b.id).active);
+  const hazards = HAZARD_PACE[ruleOf(city, 'hazards')] > 0;
   const list = [];
   for (const [type, def] of Object.entries(EVENTS)) {
     // Zwei Ereignisse mit derselben Wirkung (Dürre und reiche Ernte) höben sich auf.
     const clash = running.some((other) => other === def
       || Object.keys(def.effect).some((key) => Object.hasOwn(other.effect, key)));
+    if (type === 'fire' && hazards) continue;    // dann brennt es wirklich, siehe updateFires()
     if (clash || (def.requires && !hasActive(def.requires))) continue;
     if (def.effect.farm && !hasActive('farm')) continue;
     if (def.targets) {
       const victims = city.buildings.filter((b) => def.targets.includes(b.type)
-        && !(def.guard && isGuarded(city, info, def.guard, b)));
+        && !(def.guard && isGuarded(city, info, def.guard, b))
+        && !(type === 'fire' && info.buildings.get(b.id).guarded));
       if (victims.length) list.push({ type, victims });
     } else if (!def.guard || !isGuarded(city, info, def.guard)) {
       list.push({ type, victims: null });
@@ -446,13 +507,50 @@ function updateEvents(city, info, report) {
   report.started.push({ type: event.type, target, money });
 }
 
+/** Löschen, Übergreifen, Abbrennen, dann neue Brände. info ist der Stand vor dem Monatsschritt. */
+function updateFires(city, info, report) {
+  if (!(HAZARD_PACE[ruleOf(city, 'hazards')] > 0)) {
+    for (const b of city.buildings) if (b.burning > 0) b.burning = 0;
+    return;
+  }
+  const { spread, burnMonths, graceMonths, maxStarts } = HAZARDS.fire;
+  const note = ({ id, type, x, y }) => ({ id, type, x, y });
+  const start = (b) => {
+    if (ignite(city, b)) report.ignited.push(note(b));
+  };
+
+  // Nur was schon zu Monatsbeginn brannte; Übergegriffenes zählt erst ab dem Folgemonat.
+  for (const b of city.buildings.filter((v) => info.buildings.get(v.id)?.burning > 0)) {
+    if (info.buildings.get(b.id).guarded) {
+      b.burning = 0;
+      report.extinguished.push(note(b));
+      continue;
+    }
+    if (fireRandom(city, b, FIRE.spread) < spread) {
+      const near = city.buildings.filter((v) => canIgnite(v) && touches(b, v));
+      if (near.length) start(pick(near, fireRandom(city, b, FIRE.neighbour)));
+    }
+    b.burning += 1;
+    if (b.burning > burnMonths && burnDown(city, b)) report.burned.push(note(b));
+  }
+
+  if (city.month < graceMonths) return;
+  city.buildings
+    .filter((b) => canIgnite(b) && fireRandom(city, b, FIRE.start) < (info.buildings.get(b.id)?.fireChance ?? 0))
+    .sort((a, b) => fireRandom(city, a, FIRE.order) - fireRandom(city, b, FIRE.order))
+    .slice(0, maxStarts)
+    .forEach(start);
+}
+
 /**
  * Rechnet genau einen Monat. Rückgabe:
  * { month, taxes, upkeep, consumed: {grain, pottery}, produced: {Ware: Menge},
  *   trade: wie in analyze(), upgraded: [id], downgraded: [id],
- *   started: [{ type, target, money }], ended: [{ type, target }] }
+ *   started: [{ type, target, money }], ended: [{ type, target }],
+ *   ignited, extinguished, burned: je [{ id, type, x, y }] }
  * started/ended sind Ereignisse; money ist ein einmaliges Geschenk (sonst 0),
- * target die id des getroffenen Gebäudes oder null.
+ * target die id des getroffenen Gebäudes oder null. ignited enthält auch übergegriffene
+ * Brände; nach burned steht dort eine Ruine, das Gebäude selbst gibt es nicht mehr.
  */
 export function stepMonth(city) {
   const info = analyze(city);
@@ -467,6 +565,9 @@ export function stepMonth(city) {
     downgraded: [],
     started: [],
     ended: [],
+    ignited: [],
+    extinguished: [],
+    burned: [],
   };
   for (const [good, amount] of Object.entries(info.consumption)) {
     city.stock[good] = Math.max(0, stockOf(city, good) - amount);
@@ -477,6 +578,7 @@ export function stepMonth(city) {
   city.money = clampMoney(finite(city.money) + info.taxes - info.upkeep
     + info.trade.income - info.trade.cost);
   for (const b of city.buildings) {
+    if (info.buildings.get(b.id)?.burning > 0) continue;
     if (b.type === 'house') updateHouse(city, b, info.buildings.get(b.id), report);
     else if (Object.hasOwn(PRODUCTION, b.type)) {
       produce(city, b, info, report);
@@ -484,6 +586,7 @@ export function stepMonth(city) {
   }
   city.month += 1;
   updateEvents(city, info, report);
+  updateFires(city, info, report);
   return report;
 }
 
