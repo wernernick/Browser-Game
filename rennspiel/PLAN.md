@@ -278,7 +278,7 @@ bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk we
 - **Preise** kosten für alle Autos gleich: 250 bis 2.000 je Teil. Ein Satz aus allen zehn Teilen kostet 4.400 bis 10.200, im Mittel 7.200, der Dachs 7.000.
   Alles für ein Auto zusammen: 21.950.
 - **Tempo der Karriere**, 12 Läufe (schwacher Fahrer auf „Leicht“, mittlerer auf „Normal“): Das erste Teil gibt es nach dem ersten Rennen. Wer zuerst den Falter für
-  6.300 ausbaut, hat den Dachs 10 bis 22 Minuten später, alle sechs Autos aber zur gleichen Zeit (Unterschiede im Rahmen des Zufalls, höchstens 20 Minuten).
+  6.300 ausbaut, hat den Dachs 12 bis 22 Minuten später, alle sechs Autos aber etwa zur gleichen Zeit (26 Minuten früher bis 20 später, also Zufall).
   Wer jedes Auto vor allem anderen ausbaut, hat alle sechs 20 bis 66 Minuten später. Jeder Lauf bekam alle Autos.
 - **Gegner:** Alle sieben haben ein eigenes `look`, Oda und Jonte schlicht, Salka und Tarek auffällig. Kein Unterbodenlicht, das gibt es nur am eigenen Auto.
   Die beiden Dachse (Jonte, Bruno) brauchen nun getrennte Netze: sieben Gegnerformen statt sechs. Rennen verlaufen genau wie vorher.
