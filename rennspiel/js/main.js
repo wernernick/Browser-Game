@@ -1,10 +1,10 @@
 // Rennspiel – App-Start, Menüwege, Rennablauf, Speichern und Ton.
 
-import { CARS, CUPS, DRIVERS, PAINTS, TRACKS, TROPHIES } from './config.js';
+import { CARS, CUPS, DRIVERS, LOOKS, PAINTS, TRACKS, TROPHIES } from './config.js';
 import {
-  STORAGE_KEY, abandonCup, addDistance, buyCar, buyUpgrade, changeSetting, clearSave, createCupRace, createSingleRace,
-  createTrial, finishRace, isTrackOpen, loadGhost, loadState, myStats, ownsCar, paintCar, recordLap, recordOf,
-  saveGhost, saveState, selectCar, startCup, unlockTrophy,
+  STORAGE_KEY, abandonCup, addDistance, buyCar, buyLook, buyUpgrade, changeSetting, clearSave, createCupRace, createLook,
+  createSingleRace, createTrial, finishRace, isTrackOpen, loadGhost, loadState, lookPrice, myStats, ownsCar, paintCar,
+  recordLap, recordOf, saveGhost, saveState, selectCar, setLook, startCup, unlockTrophy,
 } from './state.js';
 import { SHAPES } from './tracks.js';
 import { createRun } from './race.js';
@@ -15,7 +15,7 @@ import { createInput } from './input.js';
 import { createUI } from './ui.js';
 import {
   fillBroken, fillConfirm, fillCup, fillCups, fillGarage, fillPause, fillResult, fillSettings, fillTitle, fillTracks,
-  fillTrophies, panelOf, setLoading,
+  fillTrophies, panelOf, setLoading, triedLook,
 } from './screens.js';
 
 const STATUS_TEXT = {
@@ -26,6 +26,7 @@ const STATUS_TEXT = {
 const AFTER_FINISH = 2.6;        // Sekunden von der Ziellinie bis zum Ergebnis
 const GET_READY = 1.2;           // so lange steht das Rennen nach der Pause noch still
 const CAR_IDS = Object.keys(CARS);
+const PAINTED = new Set(['finish', 'tint', 'stripes', 'rimColor', 'stripeColor', 'neonColor']);   // klingt nach Lack statt nach Werkzeug
 /** Einzelrennen und Zeitfahren teilen sich einen Bildschirm. */
 const SCREEN_OF = { single: 'tracks', trial: 'tracks' };
 
@@ -37,7 +38,8 @@ const hud = createHud();
 const told = new Set(state.trophies);          // Erfolge, die schon angezeigt wurden
 const ghosts = new Map();                      // Geister dieser Sitzung, falls Speichern nicht geht
 const choices = { single: { track: 'kai' }, trial: { track: 'kai' } };
-const garage = { car: state.car, tab: 'paint' };
+/** tried: { part, option }, was am Auto nur anprobiert ist; steht nie im Spielstand. */
+const garage = { car: state.car, tab: 'look', part: 'finish', tried: null };
 
 let stage = null;                // null = kein WebGL 2
 let screen = 'load';             // null = es wird gefahren
@@ -86,7 +88,7 @@ const fill = {
   cup: () => fillCup(state),
   single: () => fillTracks(state, 'single', choices.single),
   trial: () => fillTracks(state, 'trial', choices.trial),
-  garage: () => fillGarage(state, garage.car, garage.tab),
+  garage: () => fillGarage(state, garage.car, garage.tab, garage),
   settings: () => fillSettings(state),
   trophies: () => fillTrophies(state),
   pause: () => fillPause(race),
@@ -105,6 +107,7 @@ const refresh = () => fill[way.at(-1)]?.();
 function go(...path) {
   way = path;
   question = null;
+  garage.tried = null;
   refresh();
   open(SCREEN_OF[way.at(-1)] ?? way.at(-1));
   if (screen === 'tracks') $('tracks').querySelector('.is-on')?.scrollIntoView({ block: 'nearest' });
@@ -186,7 +189,8 @@ function startRun() {
   ending = null;
   hold = 0;
   sound.park();
-  stage.startRace(run, { carId: state.car, paint: state.garage[state.car].paint });
+  const { paint, look } = state.garage[state.car];
+  stage.startRace(run, { carId: state.car, paint, look });
   hud.start(run, { trial, best: trial ? recordOf(state, race.track)?.time : null });
   open(null);
   sound.music(songFor(race));
@@ -220,7 +224,9 @@ function trialLap({ time, frames }) {
   persist();
   if (!record || !frames) return;
   const { car } = recordOf(state, track);
-  ghosts.set(track, { time, car, paint: state.garage[car].paint, frames });
+  const { paint, look } = state.garage[car];
+  // Das Aussehen als Kopie: Der Geist soll beim Umbauen nicht mitwechseln
+  ghosts.set(track, { time, car, paint, look: createLook(look), frames });
   if (!stale) saveGhost(state, track, frames);
   run.setGhost(ghostFor(track));
 }
@@ -269,6 +275,7 @@ function applySettings() {
 
 function turnGarage(step) {
   garage.car = CAR_IDS[(CAR_IDS.indexOf(garage.car) + step + CAR_IDS.length) % CAR_IDS.length];
+  garage.tried = null;
   refresh();
 }
 
@@ -279,6 +286,27 @@ function changed(ok, name) {
   persist();
   refresh();
   announceTrophies();
+}
+
+/** Eigenes und Gratis-Teile sind sofort montiert, alles andere nur anprobiert, bis man es kauft. */
+function pickLook(part, option) {
+  const { car } = garage;
+  if (lookPrice(state, car, part, option) > 0) {
+    garage.tried = { part, option };
+    sound.play('tap');
+    refresh();
+    return;
+  }
+  // Eine Farbe gilt dem Teil daneben: Was dort anprobiert ist, bleibt am Auto
+  if (!LOOKS[part]?.colorOf) garage.tried = null;
+  changed(setLook(state, car, part, option), PAINTED.has(part) ? 'paint' : 'tune');
+}
+
+function purchaseLook() {
+  const { car, tried } = garage;
+  const ok = tried !== null && buyLook(state, car, tried.part, tried.option);
+  if (ok) garage.tried = null;
+  changed(ok, 'buy');
 }
 
 function openCup(id) {
@@ -328,12 +356,23 @@ const actions = {
 
   'car-prev': () => turnGarage(-1),
   'car-next': () => turnGarage(1),
-  'car-buy': () => changed(buyCar(state, garage.car), 'buy'),
+  'car-buy'() {
+    garage.tried = null;
+    changed(buyCar(state, garage.car), 'buy');
+  },
   'car-select': () => changed(selectCar(state, garage.car), 'tap'),
   tab({ id }) {
     garage.tab = id;
+    garage.tried = null;
     refresh();
   },
+  part({ id }) {
+    garage.part = id;
+    garage.tried = null;
+    refresh();
+  },
+  look: ({ id, value }) => pickLook(JSON.parse(value), id),
+  'look-buy': purchaseLook,
   paint: ({ id }) => changed(paintCar(state, garage.car, id), 'paint'),
   upgrade: ({ id }) => changed(buyUpgrade(state, garage.car, id), 'tune'),
 
@@ -368,7 +407,7 @@ const actions = {
   cancel: () => go(...way),
   reload: () => location.reload(),
 };
-const ownSound = new Set(['car-buy', 'car-select', 'paint', 'upgrade', 'cup-race', 'start']);
+const ownSound = new Set(['car-buy', 'car-select', 'look', 'look-buy', 'paint', 'upgrade', 'cup-race', 'start']);
 const tapped = Object.fromEntries(Object.entries(actions).map(([name, act]) => [name, (data) => {
   if (!ownSound.has(name)) sound.play('tap');
   act(data);
@@ -414,9 +453,15 @@ function draw(dt) {
     if (screen === null) hud.draw(run);
     return;
   }
-  const carId = screen === 'garage' ? garage.car : state.car;
-  const paint = ownsCar(state, carId) ? state.garage[carId].paint : shopPaint(carId);
-  stage.showCar({ carId, paint, dt, panel: panelOf(screen) });
+  const inGarage = screen === 'garage';
+  const carId = inGarage ? garage.car : state.car;
+  const mine = ownsCar(state, carId);
+  stage.showCar({
+    carId, dt, panel: panelOf(screen),
+    paint: mine ? state.garage[carId].paint : shopPaint(carId),
+    look: triedLook(state, carId, inGarage ? garage.tried : null),
+    part: inGarage && mine && garage.tab === 'look' ? garage.part : null,
+  });
 }
 
 /** Autos im Laden zeigen den Lack ihres Fahrers, sonst den ersten. */
