@@ -12,17 +12,22 @@
 //     settings: { patience, … },         // Regler, siehe SETTINGS
 //     seed, nextEvent,                   // Zufall und Monat des nächsten Ereignisses (0 = offen)
 //     events: [{ type, until, target }], // laufend bis vor Monat `until`; target: Gebäude-id | null
-//     buildings: [{ id, type, x, y, level, residents, progress, burning }] }
-//   x, y = linke obere Ecke. level/residents gelten für Häuser. progress:
+//     raids: { next, coming: { from, arrives, strength } | null, repelled },   // siehe RAIDS; next wie nextEvent
+//     rank,                              // Index in RANKS, sinkt nie
+//     buildings: [{ id, type, x, y, level, residents, progress, burning, cracked, sick }] }
+//   x, y = linke obere Ecke. level/residents gelten für Häuser;
+//   level zählt beim Monument die fertigen Abschnitte, residents in Kasernen Soldaten. progress:
 //   bei Betrieben Fortschritt 0..1, bei Häusern Monate mit Mangel. Pflegt die Engine,
 //   ebenso seed, nextEvent und events.
-//   burning = Monate, die es schon brennt (0 = kein Brand); beginnt nur mit ignite().
+//   burning = Monate, die es schon brennt (0 = kein Brand); ebenso cracked
+//   (Risse) und sick (Seuche). Schäden beginnen nur mit afflict() oder ignite().
 // parked = die gerade nicht offene Stadt: Mission und freies Spiel haben je einen
 //   Platz, damit eine Mission die freie Stadt nicht löscht (startLevel, switchCity).
 
 import {
   TERRAIN, MAP, ECONOMY, TIME, BUILDINGS, HOUSE_LEVELS, GOODS,
-  TRADE_MODES, SETTINGS, DIFFICULTIES, EVENTS, HAZARDS, FREE_LEVEL_ID, UNDO,
+  TRADE_MODES, SETTINGS, DIFFICULTIES, EVENTS, HAZARDS, COMBINED, RAIDS, RANKS, MONUMENT_STAGES,
+  FREE_LEVEL_ID, UNDO,
 } from './config.js';
 
 export const SAVE_VERSION = 3;
@@ -34,7 +39,7 @@ const MIGRATIONS = {
   // Städte von vor den Ereignissen laufen ohne sie weiter; einschalten geht jederzeit.
   1: (raw) => (isObject(raw.city)
     ? { ...raw, city: { ...raw.city, settings: { events: 'off' } } } : raw),
-  // Städte von vor den Gefahren bleiben davon verschont; einschalten geht jederzeit.
+  // Städte von vor den Gefahren und Überfällen bleiben davon verschont; einschalten geht jederzeit.
   // Für die nächste Stadt gilt die Vorgabe des bisher gewählten Schwierigkeitsgrads.
   2: (raw) => ({
     ...raw,
@@ -45,13 +50,14 @@ const MIGRATIONS = {
 };
 
 const withoutHazards = (city) => (isObject(city)
-  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off' } } : city);
+  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off', raids: 'off' } } : city);
 
 function withPresetHazards(settings) {
   if (!isObject(settings)) return settings;
   const fits = Object.keys(DIFFICULTIES).map(difficultySettings)
-    .find((preset) => Object.keys(SETTINGS).every((id) => id === 'hazards' || preset[id] === settings[id]));
-  return { ...settings, hazards: (fits ?? difficultySettings('normal')).hazards };
+    .find((preset) => Object.keys(SETTINGS).every((id) => id === 'hazards' || id === 'raids' || preset[id] === settings[id]));
+  const { hazards, raids } = fits ?? difficultySettings('normal');
+  return { ...settings, hazards, raids };
 }
 
 /** Höhere Gebäude-IDs gelten als beschädigt. */
@@ -59,6 +65,7 @@ const MAX_ID = 1e9;
 const MAX_SEED = 2 ** 32;
 /** So weit voraus darf ein gespeichertes Ereignis höchstens liegen (Monate). */
 const EVENT_HORIZON = 60;
+const RAID_HORIZON = 120;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const has = (obj, key) => typeof key === 'string' && Object.hasOwn(obj, key);
@@ -141,23 +148,30 @@ const covers = (b, x, y) => {
   return x >= b.x && y >= b.y && x < b.x + size && y < b.y + size;
 };
 
+/** Straße im weiteren Sinn: auch Tor und Kreuzung mit Aquädukt gehören zum Straßennetz. */
+export const isRoad = (type) => has(BUILDINGS, type) && Boolean(BUILDINGS[type].carries?.includes('road'));
+
 export const buildingAt = (city, x, y) => city.buildings.find((b) => covers(b, x, y)) ?? null;
 
 /**
  * Kann `type` mit linker oberer Ecke x,y gebaut werden? null = ja, sonst
- * 'unknown' | 'outside' | 'occupied' | 'terrain' | 'water' (nicht am Wasser) | 'money'.
+ * 'unknown' | 'outside' | 'single' (gibt es schon) | 'rank' (Rang zu niedrig) | 'occupied' |
+ * 'terrain' | 'water' (nicht am Wasser) | 'money'.
  */
 export function buildProblem(city, type, x, y) {
   if (!has(BUILDINGS, type) || !BUILDINGS[type].placeable) return 'unknown';
   const def = BUILDINGS[type];
   const { size } = city.map;
   if (!inside(size, x, y) || !inside(size, x + def.size - 1, y + def.size - 1)) return 'outside';
+  if (def.single && city.buildings.some((b) => b.type === type)) return 'single';
+  if ((city.rank ?? 0) < def.rank) return 'rank';
   let adjacent = !def.nextTo;
   for (let dy = 0; dy < def.size; dy++) {
     for (let dx = 0; dx < def.size; dx++) {
       const cx = x + dx;
       const cy = y + dy;
-      if (buildingAt(city, cx, cy)) return 'occupied';
+      const other = buildingAt(city, cx, cy);
+      if (other && !combinedType(type, other.type)) return 'occupied';
       if (!def.on.includes(terrainAt(city, cx, cy).id)) return 'terrain';
       adjacent ||= [[1, 0], [-1, 0], [0, 1], [0, -1]]
         .some(([ox, oy]) => terrainAt(city, cx + ox, cy + oy)?.id === def.nextTo);
@@ -168,18 +182,38 @@ export function buildProblem(city, type, x, y) {
 }
 
 const newBuilding = (city, type, x, y) => ({
-  id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0, burning: 0,
+  id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0, burning: 0, cracked: 0, sick: 0,
 });
+
+/** Was aus zwei gekreuzten Bauteilen wird, oder null. */
+const combinedType = (a, b) => Object.keys(COMBINED)
+  .find((id) => a !== b && COMBINED[id].of.includes(a) && COMBINED[id].of.includes(b)) ?? null;
+
+/** Ersetzt ein Gebäude an seinem Listenplatz. Rückgabe: die Umkehrung für remember(). */
+function replaceBuilding(city, old, next) {
+  const swap = (from, to) => {
+    const index = city.buildings.indexOf(from);
+    if (index >= 0) city.buildings[index] = to;
+  };
+  swap(old, next);
+  return () => swap(next, old);
+}
 
 /**
  * Baut und bezahlt. Rückgabe: das neue Gebäude oder null (Grund: buildProblem).
+ * Auf einer Kreuzung (COMBINED) ersetzt das gemeinsame Bauteil das vorhandene.
  * stroke: gleiches Objekt für alle Felder eines Zugs, dann nimmt undo() sie zusammen zurück.
  */
 export function placeBuilding(city, type, x, y, stroke = null) {
   if (buildProblem(city, type, x, y)) return null;
   const { cost } = BUILDINGS[type];
   city.money -= cost;
-  const building = newBuilding(city, type, x, y);
+  const other = buildingAt(city, x, y);
+  const building = newBuilding(city, other ? combinedType(type, other.type) : type, x, y);
+  if (other) {
+    remember(city, stroke, cost, replaceBuilding(city, other, building));
+    return building;
+  }
   city.buildings.push(building);
   remember(city, stroke, cost, () => {
     city.buildings = city.buildings.filter((b) => b.id !== building.id);
@@ -187,18 +221,26 @@ export function placeBuilding(city, type, x, y, stroke = null) {
   return building;
 }
 
-/** Erstattung beim Abriss; ein brennendes Gebäude ist nichts mehr wert. */
+/** Erstattung beim Abriss; brennend oder mit Rissen ist ein Gebäude nichts mehr wert. */
 export const refundValue = (building) =>
-  (building.burning > 0 ? 0 : Math.floor(BUILDINGS[building.type].cost * ECONOMY.refundRatio));
+  (building.burning > 0 || building.cracked > 0 ? 0 : Math.floor(BUILDINGS[building.type].cost * ECONOMY.refundRatio));
 
-/** Reißt das Gebäude auf x,y ab, oder rodet Wald (kostet Geld). stroke wie oben. */
+/**
+ * Reißt das Gebäude auf x,y ab, oder rodet Wald (kostet Geld). Von einer Kreuzung bleibt
+ * COMBINED.leaves stehen. stroke wie oben.
+ */
 export function demolish(city, x, y, stroke = null) {
   const building = buildingAt(city, x, y);
   if (building) {
     const index = city.buildings.indexOf(building);
     const refund = refundValue(building);
-    city.buildings.splice(index, 1);
     city.money = Math.min(ECONOMY.maxValue, city.money + refund);
+    if (has(COMBINED, building.type)) {
+      const left = newBuilding(city, COMBINED[building.type].leaves, x, y);
+      remember(city, stroke, -refund, replaceBuilding(city, building, left));
+      return true;
+    }
+    city.buildings.splice(index, 1);
     // An die alte Stelle zurück: die Reihenfolge entscheidet über Arbeiter und Vorräte.
     remember(city, stroke, -refund, () => city.buildings.splice(index, 0, building));
     return true;
@@ -212,34 +254,40 @@ export function demolish(city, x, y, stroke = null) {
   return true;
 }
 
-const canBurn = (type) => has(HAZARDS.fire.rates, type);
+const canSuffer = (hazardId, type) => Boolean(HAZARDS[hazardId].field) && has(HAZARDS[hazardId].rates, type);
+const monthsOf = ({ months, burnMonths }) => months ?? burnMonths;
+const isDamaged = (b) => Object.values(HAZARDS).some(({ field }) => field && b[field] > 0);
 
 /**
- * Setzt ein Gebäude in Brand, auch beim Übergreifen. Danach gibt es nichts mehr rückgängig
- * zu machen, sonst brächte undo() für das brennende Gebäude den vollen Kaufpreis zurück.
+ * Lässt einen Schaden aus HAZARDS beginnen, auch beim Übergreifen. false, wenn der Typ ihn nicht
+ * kennt, schon ein Schaden da ist oder das Haus leer steht. Danach gibt es nichts mehr
+ * rückgängig zu machen, sonst brächte undo() den vollen Kaufpreis zurück.
  */
-export function ignite(city, building) {
-  if (!canBurn(building.type) || building.burning > 0) return false;
+export function afflict(city, building, hazardId) {
+  if (!has(HAZARDS, hazardId) || !canSuffer(hazardId, building.type) || isDamaged(building)) return false;
   if (building.type === 'house' && !(building.residents > 0)) return false;
-  building.burning = 1;
+  building[HAZARDS[hazardId].field] = 1;
   histories.delete(city);
   return true;
 }
 
-/**
- * Ein Gebäude ist abgebrannt: Auf jedem seiner Felder bleibt eine Ruine, Bewohner sind fort.
- * Auch danach ist nichts mehr rückgängig zu machen (seit ignite() kann gebaut worden sein).
- */
-export function burnDown(city, building) {
+export const ignite = (city, building) => afflict(city, building, 'fire');
+
+/** Auf jedem Feld des Gebäudes bleibt `rest`, Bewohner sind fort. Auch danach kein Rückgängig. */
+function wreck(city, building, rest) {
   const index = city.buildings.indexOf(building);
   if (index < 0) return false;
   const { size } = BUILDINGS[building.type];
-  const ruins = Array.from({ length: size * size }, (_, i) =>
-    newBuilding(city, 'ruin', building.x + (i % size), building.y + Math.floor(i / size)));
-  city.buildings.splice(index, 1, ...ruins);
+  const pieces = Array.from({ length: size * size }, (_, i) =>
+    newBuilding(city, rest, building.x + (i % size), building.y + Math.floor(i / size)));
+  city.buildings.splice(index, 1, ...pieces);
   histories.delete(city);
   return true;
 }
+
+/** Abgebrannt: Ruinen. Eingestürzt oder von Räubern zerstört: Schutt. */
+export const burnDown = (city, building) => wreck(city, building, 'ruin');
+export const collapse = (city, building) => wreck(city, building, 'rubble');
 
 // ---------------------------------------------------------------------------
 // Rückgängig: nur für die laufende Sitzung, wird nicht gespeichert.
@@ -297,7 +345,8 @@ export function switchCity(state) {
 }
 
 /**
- * level: { id, size, terrain, money?, safe? } aus levels.js; safe = ohne Gefahren (Einführung); freies Spiel hat die id
+ * level: { id, size, terrain, money?, safe?, peaceful? } aus levels.js; safe = ohne Gefahren und
+ * Überfälle (Einführung), peaceful = nur ohne Überfälle; freies Spiel hat die id
  * FREE_LEVEL_ID. settings: Regler, sonst die zuletzt gewählten. Ersetzt die Stadt
  * derselben Art; die andere (Mission oder freies Spiel) bleibt abgelegt erhalten.
  */
@@ -306,7 +355,8 @@ export function startLevel(state, level, settings = state.prefs.city) {
   if (state.city && isFree(state.city) !== free) state.parked = state.city;
   const rules = createSettings(settings);
   state.prefs.city = { ...rules };
-  if (level?.safe === true) rules.hazards = 'off';
+  if (level?.safe === true) Object.assign(rules, { hazards: 'off', raids: 'off' });
+  if (level?.peaceful === true) rules.raids = 'off';
   const size = int(level?.size, MAP.defaultSize, MAP.minSize, MAP.maxSize);
   state.city = {
     levelId: String(level?.id ?? FREE_LEVEL_ID),
@@ -322,6 +372,8 @@ export function startLevel(state, level, settings = state.prefs.city) {
     seed: Math.floor(Math.random() * MAX_SEED),
     nextEvent: 0,
     events: [],
+    raids: { next: 0, coming: null, repelled: 0 },
+    rank: 0,
     buildings: [],
   };
   return state.city;
@@ -340,32 +392,60 @@ export function recordVictory(state) {
 // ---------------------------------------------------------------------------
 // Prüfen beim Laden
 
+/** Höchstens ein Schaden je Gebäude, der erste zählt. */
+function sanitizeDamage(b) {
+  const damage = {};
+  for (const [id, hazard] of Object.entries(HAZARDS)) {
+    if (!hazard.field) continue;
+    const months = canSuffer(id, b.type) && !isDamaged(damage) ? int(b[hazard.field], 0, 0, monthsOf(hazard)) : 0;
+    damage[hazard.field] = months;
+  }
+  return damage;
+}
+
+function sanitizeRaids(raw, month) {
+  const from = isObject(raw) ? raw : {};
+  const next = int(from.next, 0, 0, month + RAID_HORIZON);
+  const c = from.coming;
+  const valid = isObject(c) && RAIDS.sides.includes(c.from) && Number.isInteger(c.arrives)
+    && c.arrives > month && c.arrives <= month + RAIDS.warnMonths;
+  return {
+    next,
+    coming: valid ? { from: c.from, arrives: c.arrives, strength: int(c.strength, 1, 1, RAIDS.strength.max) } : null,
+    repelled: int(from.repelled, 0),
+  };
+}
+
 function sanitizeBuildings(raw, size) {
   const list = [];
   if (!Array.isArray(raw)) return list;
   const taken = new Set();
   const ids = new Set();
+  const singles = new Set();
   let free = 1;
   for (const b of raw) {
-    if (!isObject(b) || !has(BUILDINGS, b.type)) continue;
-    const { size: s } = BUILDINGS[b.type];
+    if (!isObject(b) || !has(BUILDINGS, b.type) || singles.has(b.type)) continue;
+    const { size: s, single } = BUILDINGS[b.type];
     if (!inside(size, b.x, b.y) || !inside(size, b.x + s - 1, b.y + s - 1)) continue;
     const cells = [];
     for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) cells.push((b.y + dy) * size + b.x + dx);
     if (cells.some((c) => taken.has(c))) continue;
     cells.forEach((c) => taken.add(c));
+    if (single) singles.add(b.type);
     let { id } = b;
     if (!Number.isInteger(id) || id < 1 || id > MAX_ID || ids.has(id)) {
       while (ids.has(free)) free++;
       id = free;
     }
     ids.add(id);
-    const level = b.type === 'house' ? int(b.level, 0, 0, HOUSE_LEVELS.length - 1) : 0;
+    const levels = { house: HOUSE_LEVELS.length - 1, monument: MONUMENT_STAGES.length };
+    const level = has(levels, b.type) ? int(b.level, 0, 0, levels[b.type]) : 0;
+    const room = b.type === 'house' ? HOUSE_LEVELS[level].capacity : BUILDINGS[b.type].garrison;
     list.push({
       id, type: b.type, x: b.x, y: b.y, level,
-      residents: b.type === 'house' ? int(b.residents, 0, 0, HOUSE_LEVELS[level].capacity) : 0,
+      residents: int(b.residents, 0, 0, room),
       progress: num(b.progress, 0),
-      burning: canBurn(b.type) ? int(b.burning, 0, 0, HAZARDS.fire.burnMonths) : 0,
+      ...sanitizeDamage(b),
     });
   }
   return list;
@@ -407,6 +487,8 @@ function sanitizeCity(raw) {
     seed: int(raw.seed, 1, 0, MAX_SEED - 1),
     nextEvent: int(raw.nextEvent, 0, 0, month + EVENT_HORIZON),
     events: sanitizeEvents(raw.events, month, buildings),
+    raids: sanitizeRaids(raw.raids, month),
+    rank: int(raw.rank, 0, 0, RANKS.length - 1),
     buildings,
   };
 }

@@ -328,24 +328,122 @@ Anschluss von allem, Regler „Gefahren“ im Startfenster und im laufenden Spie
 anbieten, Gefahren einzuschalten. Im Spiel geänderte Regler werden zur Vorgabe für die nächste Stadt;
 das „aus“ einer `safe`-Mission darf dabei nicht in `prefs.city` geraten. Danach `?v=8`.
 
-### Zur Auswahl (noch nicht beschlossen)
-| Nr. | Idee | So passt sie ins Modell |
-| --- | --- | --- |
-| 1 | Präfektur gegen Kriminalität | neue Gefahr in `HAZARDS`, Dienst mit Umkreis |
-| 2 | Baumeister gegen Einstürze | neue Gefahr, Schaden über `burnDown()` mit eigenem Schutt |
-| 3 | Arzt, Hospital gegen Seuchen | neue Gefahr nur für Häuser; ersetzt dann das Ereignis „Fieber“ |
-| 4 | Öl und Wein | je Ware ein Eintrag in `GOODS`, `PRODUCTION`, `TRADE`; Bedarf erst in neuen Hausstufen |
-| 5 | Schule, Bibliothek | Dienste mit Umkreis, Bedarf in neuen Hausstufen |
-| 6 | Amphitheater mit Spielen | Dienst und auslösbares Fest, größeres Gebäude (`size: 3`) |
-| 7 | Aquädukt | Leitung wie eine Straße, Brunnenhaus mit großer Reichweite; braucht eigene Bauregeln |
-| 8 | Kaserne, Mauern, Überfälle | größter Brocken: Angriffe, Truppen, Mauern; eigenes Teilpaket |
-| 9 | Senat, Ränge, Monument | Ränge aus Stadtwerten, Monument in Bauabschnitten als Endziel |
-
-Regeln dafür: Neue Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nie ändern, ids nie umbenennen.
-Neue Gefahren gehören unter den Regler „Gefahren“. Städte mit Gefahren „aus“ dürfen von keiner Neuerung
-schlechter werden. Alles Eigene: keine Namen, Bilder oder Texte aus bestehenden Spielen.
+### Auswahl
+Nick hat alles außer dem Amphitheater gewählt. Regeln und Aufteilung stehen in „Ausbau 3, Teil B“ ganz unten.
 
 ### Zusätzliche Prüfpunkte für Thread Q
 - Spielstände von v=7 ergeben dieselbe Stadt und denselben Verlauf, auch die abgelegte Stadt.
 - Speichern und Laden mitten im Brand ändert den Verlauf nicht.
 - Kein Geld durch Abriss brennender Gebäude, Ruinen oder Rückgängig nach einem Brand.
+
+## Ausbau 3, Teil B: Sicherheit, Warenketten, Bildung, Aquädukt, Überfälle, Senat
+Gewählt: Präfektur, Baumeister, Arzt und Hospital, Öl und Wein, Schule und Bibliothek, Aquädukt, Kaserne mit Mauern
+und Überfällen, Senat mit Rängen und Monument. Nicht gewählt: Amphitheater.
+
+**Reihenfolge:** Teil B durchläuft 1 → 2 → 3 auf dem Stand von Teil A (Feuerwehr). Danach führt Thread 4 seinen Zweig
+zu den Bränden damit zusammen und ergänzt die Bilder, dann Paket 5. Alles kommt gemeinsam auf `main` (`?v=8`).
+
+**Grundregeln:** ids nie umbenennen, Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nicht ändern. Alte Städte
+starten mit Gefahren und Überfällen „aus“; ohne Zutun des Spielers verlaufen sie wie in v=7. Zufall hängt nur von `city.seed`,
+Monat und Gebäude-id ab, mit eigenen Fragen-Nummern je Regel. Zahlen in `config.js` sind Startwerte für Paket 3.
+„Erreicht“ heißt wie bei der Feuerwache: tätig, im Umkreis, selbes Straßennetz.
+
+### Kreuzungen: zwei Bauteile auf einem Feld
+Auf jedem Feld liegt weiterhin genau **ein** Gebäude, `createIndex()` bleibt. Baut man Aquädukt oder Mauer auf eine Straße
+(oder umgekehrt), ersetzt ein gemeinsames Bauteil das alte: `crossing` (Straße + Aquädukt), `gate` (Straße + Mauer),
+`wallduct` (Mauer + Aquädukt). Tabelle `COMBINED`; `placeBuilding()`, `demolish()` und `undo()` können das schon. Der Abriss
+entfernt nur das Aquädukt bzw. die Mauer. **Überall, wo heute `type === 'road'` steht** (engine, advisor, render, walkers,
+tour, tour-path, ui), gilt jetzt `isRoad(type)` aus state.js, denn Tor und Kreuzung gehören zum Straßennetz.
+
+### Gefahren (Regler „Gefahren“, `HAZARDS`)
+Start wie beim Brand: Chance `rate` × `HAZARD_PACE` × `guards`, `graceMonths`, `maxStarts` je Gefahr. Beginn nur mit
+`afflict(city, b, id)`. Ein Gebäude hat höchstens einen Schaden; brennende, rissige und kranke Gebäude fangen nichts Neues.
+Reihenfolge am Monatsende: Brand, Einsturz, Seuche, Diebstahl, dann Überfall.
+- **Einsturz** (`cracked`): Das Gebäude arbeitet mit Rissen normal weiter. Erreicht eine Bauhütte es, ist es zum nächsten Monatsende
+  repariert (0). Sonst steigt `cracked`; über `months` folgt `collapse()`: Schutt, Bewohner fort.
+- **Seuche** (`sick`, nur Häuser): Bewohner zählen als Einwohner, arbeiten und zahlen nicht, verbrauchen aber; Zuzug, Stufe
+  und `progress` ruhen. Am Monatsende: Ein erreichendes Hospital heilt sofort. Sonst gehen `lost` Bewohner verloren (mindestens
+  einer bleibt), dann springt sie mit `spread` auf ein zufälliges angrenzendes gesundes, bewohntes Haus ohne Arzt oder Hospital
+  über, dann steigt `sick`; über `months` (mit Arzt über `monthsWithDoctor`) ist das Haus gesund.
+- **Diebstahl:** `loot.share` der Kasse, höchstens `loot.max`, abgerundet; bei leerer Kasse oder Schulden geschieht nichts.
+- Solange Gefahren an sind, entfällt das Ereignis „Fieber“ (wie schon „Feuer“). Beim Ausschalten enden Schäden sofort.
+
+### Öl und Wein
+Vier Betriebe über `PRODUCTION`, vier Waren mit je `goodsCapacity` Lagerplatz und Handel im Hafen. Der Markt verteilt Öl und Wein
+wie Geschirr (`oilPerResident`, `winePerResident`), nur an Häuser, die sie verlangen (`wantsOf`).
+
+### Neue Dienste und Hausstufen
+`doctor`, `school`, `library` wirken wie `faith`. Neue Stufen: Residenz (Öl, Arzt), Stadtpalast (fließendes Wasser, Schule),
+Patrizierpalast (Wein, Bibliothek). Das Hospital zählt nicht als Arzt.
+
+### Aquädukt
+Quellhaus am Wasser → Aquädukt → Brunnenhaus. `carries: ['water']` leitet über gemeinsame Kanten weiter, Gebäude hängen mit einer
+Kante daran. Ein Brunnenhaus ist nur tätig, wenn es mit einem tätigen Quellhaus verbunden ist (auch direkt Kante an Kante), sonst
+`problem: 'dry'`. Es liefert `water` und zusätzlich `running` (`extra`) und zählt beim Brandschutz wie ein Brunnen. Das Aquädukt darf über
+Wasser und Fels; Straße und Mauer dürfen das nicht, dort ist also keine Kreuzung möglich.
+
+### Überfälle (Regler „Überfälle“, `RAIDS`, `RAID_PACE`)
+Eigener Regler, weil nicht jeder kämpfen möchte. `city.raids = { next, coming, repelled }`.
+1. **Planen:** `next` wie `nextEvent` auslosen, frühestens Monat `graceMonths`. Ist er da und hat die Stadt `minPopulation`, wird
+   `coming = { from, arrives: Monat + warnMonths, strength }` gesetzt, sonst neu gelost. Stärke = (`base` + Einwohner × `perResident`)
+   × Zufall 1 ± `spread`, gerundet, höchstens `max`. `from` ist ein zufälliger Kartenrand mit begehbarem Feld; gibt es
+   keinen, fällt der Überfall aus.
+2. **Soldaten:** Jede tätige Kaserne bildet monatlich `recruits` aus (`residents`, bis `garrison`), jeder kostet `soldierPay`
+   (im Unterhalt enthalten). Ohne Personal oder Anschluss kommt niemand dazu, vorhandene kämpfen trotzdem. Soldaten sind keine Einwohner.
+   Bei Überfällen „aus“ wird nicht ausgebildet und nicht bezahlt.
+3. **Mauer:** Vom Kartenrand aus sind alle Felder erreichbar außer Wasser, Fels und Gebäuden mit `blocks` (Schritte über Kanten).
+   Ein Gebäude ist **ungeschützt**, wenn eines seiner Felder erreichbar ist. Straßen, Mauern, Aquädukte, Kreuzungen, Ruinen und Schutt zählen
+   nicht mit. Angriff = Stärke × (1 − (1 − `wallFactor`) × Anteil geschützter Gebäude). Ein halber Ring nützt also nichts, ein
+   geschlossener Kern schon.
+4. **Ankunft** (sobald `city.month` am Monatsende `arrives` erreicht): Verteidigung = alle Soldaten. Reicht sie an den Angriff heran, ist er abgewehrt: `repelled` + 1, Verlust
+   `losses.won` der Soldaten (aufgerundet). Sonst: Verlust `losses.lost`, Beute `loot`, und je `perBuilding` Übermacht (aufgerundet) wird
+   ein Gebäude mit `collapse()` zu Schutt, höchstens `maxDestroyed`: die ungeschützten, die dem Einfallsort am nächsten liegen; gibt es keine,
+   Mauerstücke und Tore. Senat und Monument bleiben verschont. Danach `coming = null`, `next` neu.
+5. Beim Ausschalten zieht ein angekündigter Überfall ab.
+
+### Senat, Ränge, Monument
+- **Ränge** (`RANKS`, `city.rank`): Bei tätigem Senat steigt der Rang am Monatsende um höchstens eins, wenn die Bedingungen des nächsten
+  erfüllt sind (gleiche Zählweise wie `goalStatus()`); dazu einmalig `gift`. Er sinkt nie, auch nicht ohne Senat.
+- **Monument** (ab Rang 4, `single`): `level` = fertige Abschnitte, `progress` = Anteil des laufenden aus `MONUMENT_STAGES`. Jeden Monat mit
+  mindestens halber Besetzung kommt 1/`months` dazu und kostet denselben Anteil an Geld und Waren. Fehlt etwas, ruht der Bau
+  (`problem: 'input'`) und nimmt nichts. Fertig ist es bei `level === MONUMENT_STAGES.length`; dann braucht es keine Arbeiter mehr.
+  Baumaterial wird nach dem Verbrauch der Häuser genommen, vor dem Handel.
+- Das fertige Monument ist das Endziel im freien Spiel und in der letzten Mission. Danach geht es ohne Ende weiter.
+
+### Paket 1 – Daten und Speichern
+Fertig: alles Obige in `config.js` und `state.js`, weiterhin Speicherstand 3 (er war noch nie auf `main`). Neu: `isRoad()`, `afflict()`,
+`collapse()`, `city.raids`, `city.rank`, Felder `cracked` und `sick`, `buildProblem()` meldet auch `'single'` und `'rank'`.
+
+### Paket 2 – Simulation (`engine.js`)
+Regeln wie oben, `isRoad()` in engine.js. `analyze()` liefert zusätzlich:
+- je Gebäude `cracked`, `sick` (wie `burning`), `chances: { fire, collapse, plague, crime }` (`fireChance` bleibt) und `reachedBy` (Set der Dienste, die es
+  erreichen); `problem` neu: `'sick'`, `'dry'`. Risse sind kein Stillstand, darum nur im Feld `cracked`;
+- `raid`: `null` oder `{ from, arrives, strength, attack, entry: { x, y } }`; `defence`, `exposed` (Set ungeschützter Gebäude-ids);
+- `rank: { index, next, goals }` mit Ist und Soll wie `goalStatus()`.
+
+Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbed` (`{ id, money }`), `raidWarning`,
+`raid` (`{ from, entry, attack, defence, won, soldiersLost, loot, destroyed: [{ id, type, x, y }] }`), `promoted` (Rang), `stageDone`.
+
+### Paket 3 – Inhalt und Balancing (`levels.js`, `advisor.js`, Werte)
+- Neue Missionen, die je eine Neuerung einführen: Schutz (Präfektur, Bauhütte, Arzt), Öl und Wein, Aquädukt, Kaserne und Mauer; zuletzt eine große
+  Mission mit dem Monument als Ziel. Neue Zielarten `rank`, `monument`, `repelled` (abgewehrte Überfälle, `city.raids.repelled`).
+- Bestehende Missionen: Ziele unverändert, keine Überfälle, bis die Kaserne eingeführt ist. Dafür gibt es
+  `peaceful: true` in der Mission (nur Überfälle aus); `safe` schaltet beides ab.
+- Der Berater kennt alle neuen Bedürfnisse und Gefahren, warnt nach der Ankündigung eines Überfalls, rät aber nie zu mehr, als die Stadt bezahlen kann.
+- Mit simulierten Partien belegen: Alle Gefahren zusammen überfordern eine gut versorgte Stadt auf „Normal“ nicht; `spread` × `months` bleibt
+  deutlich unter 1; Öl und Wein sind keine Gelddruckmaschine, auch mit Händlerflotte; ein verlorener Überfall ist aufholbar; Ränge und
+  Monument sind im freien Spiel auf jeder Kartengröße erreichbar oder die Bedingungen passen sich an.
+
+### Paket 4 – Grafik, Oberfläche, Ton
+Bilder für alle neuen Gebäude (Senat und Monument 3 × 3, das Monument in jedem Bauabschnitt), drei Hausstufen, Schutt, die drei Kreuzungen;
+Aquädukt und Mauer je nach Nachbarn. Zeichen, Klang und Meldung für Risse, Seuche, Diebstahl, Überfall und Rang. Angreifer ziehen ab der Ankündigung vom
+Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut oder Toten. Lagerliste aus `GOODS`, Gefahrentext aus `HAZARDS`.
+Auch im 3D-Rundgang.
+
+### Paket 5 – Zusammenbau
+Aquädukt und Mauer ziehen wie Straßen, beide Regler im Startfenster und im Spiel, `safe` und `peaceful` nicht in `prefs.city` übernehmen, Monument-Fest, `?v=8`.
+
+### Zusätzliche Prüfpunkte für Thread Q
+- Städte aus v=7 verlaufen ohne Zutun gleich, auch wenn dort Paläste stehen.
+- Kein Geld durch Kreuzungen, Rückgängig, Abriss beschädigter Gebäude, wiederholte Ränge oder das Monument.
+- Kein Zustand, aus dem man wegen Schäden, Seuche oder Überfall nicht mehr herauskommt.
