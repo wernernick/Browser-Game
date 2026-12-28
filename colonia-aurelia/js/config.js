@@ -185,7 +185,7 @@ export const HAZARD_PACE = Object.freeze({ off: 0, low: 0.5, normal: 1, high: 1.
 /**
  * Gefahren für einzelne Gebäude. rates: Chance je Monat, bei Häusern je Stufe; andere
  * Typen sind sicher. guards: schützender Dienst -> Faktor auf die Chance.
- * Startwerte, Paket 3 stimmt ab.
+ * Abgestimmt mit simulierten Partien, siehe PLAN.md „Festgelegt in Paket 3“.
  */
 export const HAZARDS = Object.freeze({
   fire: Object.freeze({
@@ -198,7 +198,9 @@ export const HAZARDS = Object.freeze({
     graceMonths: 12,         // so lange bleibt eine neue Stadt verschont
     maxStarts: 1,            // neue Brände je Monat, ohne Übergreifen
     burnMonths: 3,           // so lange brennt ein Gebäude, bevor es zur Ruine wird
-    spread: 0.25,            // Chance je Monat, auf ein angrenzendes Gebäude überzugreifen
+    // Chance je Monat, auf ein angrenzendes Gebäude überzugreifen. Mal burnMonths muss es
+    // deutlich unter 1 bleiben, sonst frisst sich ein Brand durch die ganze Stadt.
+    spread: 0.15,
   }),
 });
 

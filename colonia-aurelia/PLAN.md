@@ -289,6 +289,7 @@ und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr
   Monatsende 0. Flammen also nach `info` zeichnen, nicht nach `building.burning`.
 - Für Paket 3: Mit den Startwerten verloren dicht zugebaute Zufallsstädte (20 × 20) auf „Normal“ ohne Wachen
   0,7 Gebäude im Jahr, mit einigen zufällig gesetzten Wachen 0,3; im schlimmsten Fall 16 in zehn Jahren.
+  (Endgültige Werte: „Festgelegt in Paket 3“.)
 
 ### Paket 3 – Inhalt und Balancing
 - Mission 1 mit `safe: true`; Mission 2 führt die Feuerwache ein; eine neue Mission am Ende, in der Schutz zählt.
@@ -296,6 +297,23 @@ und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr
 - Mit simulierten Partien belegen: eine geschützte Stadt verliert höchstens selten ein Gebäude, eine ungeschützte
   mittelgroße etwa eines je zwei bis drei Jahre auf „Normal“, ein Brand legt nie die ganze Stadt in Asche, alle
   Missionen bleiben auf „Schwer“ schaffbar.
+
+**Festgelegt in Paket 3** (alles nur mit simulierten Partien geprüft, niemand hat es von Hand gespielt):
+- `spread` 0,15 statt 0,25, die Raten bleiben. `spread` × `burnMonths` ist die Zahl der Folgebrände je Brand; sie muss
+  deutlich unter 1 bleiben. Bei neuen Gefahren mit Ausbreitung gilt dasselbe.
+- Verluste stehender Städte in zehn Jahren ohne Eingriff, „Normal“: ungeschützt mit 45 bis 60 brennbaren Gebäuden
+  0,4 bis 0,6 im Jahr, mit 160 Gebäuden 1,4; mit Feuerwachen nach Rat des Beraters höchstens 0,11. Der größte einzelne
+  Brand traf 10 von rund 160 Gebäuden, mit Gefahren „hoch“ 12 von rund 105.
+- Alle elf Missionen mit je 24 Partien auf Leicht, Normal und Schwer: nur zwei Partien ohne Sieg (Tal der Quellen auf Schwer,
+  Colonia Aurelia auf Normal), beide verbaut; mit anderer Bauweise gelingen sie. Auf Schwer dauert es mit Gefahren 10 bis 55 %
+  länger als ohne.
+- Neues Ziel `guarded` (bewohnte Häuser, die eine tätige Feuerwache erreicht), auch bei Gefahren „aus“ erreichbar.
+  Neue Mission `trockenhuegel` am Ende der Liste. Ziele bestehender Missionen sind unverändert;
+  „Brot für die Siedlung“ beginnt mit 1600 statt 1400 Denaren, damit die erste Feuerwache bezahlbar ist.
+- Berater, neue ids: `fire` (Feuerwache bauen, `building` = Brand), `firebreak` (brennendes Gebäude abreißen, wenn eine Wache
+  nicht möglich ist), `ruin` (Ruine abreißen), `firehouse` (vorbeugen, ab Monat 8). Erreicht eine Feuerwache den Brand,
+  schweigt er dazu. `fire`, `firebreak` und `ruin` sind dringend: Die Oberfläche sollte sie ohne Verzögerung zeigen.
+- Der Berater rät bei fast leerer Kasse jetzt zu Wohnplätzen statt zu endlosem Sparen. Das hilft auch ohne Gefahren.
 
 ### Paket 4 – Grafik, Oberfläche, Ton
 - Bilder für Feuerwache und Brandruine, Flammen an jedem brennenden Gebäude, Löschtrupp auf der Straße;

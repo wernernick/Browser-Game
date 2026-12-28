@@ -9,9 +9,9 @@
 //   Ist ein Bau zu teuer, heißt der Rat 'save' und hat kein tool.
 
 import {
-  TERRAIN, BUILDINGS, HOUSE_LEVELS, PRODUCTION, RULES, SETTINGS, TRADE,
+  TERRAIN, BUILDINGS, HAZARDS, HOUSE_LEVELS, PRODUCTION, RULES, SETTINGS, TRADE,
 } from './config.js';
-import { houseStatus, createIndex } from './engine.js';
+import { houseStatus, createIndex, coverageRect } from './engine.js';
 import { goalStatus } from './levels.js';
 
 const TOP_LEVEL = HOUSE_LEVELS.length - 1;
@@ -19,9 +19,13 @@ const FIRST_HOUSES = 8;          // so viele Wohnplätze, bevor Betriebe sinnvol
 const DEFAULT_LEVEL = 3;         // Stadthaus: trägt sich über Steuern, wenn kein Ziel mehr verlangt
 const DEBT_MONTHS = 6;           // so weit voraus warnt der Berater vor leerer Kasse
 const TIGHT_SPOTS = 6;           // so wenige freie Wohnplätze gelten als zugebaut
+const FIRE_WARNING = 4;          // so viele Monate vor dem ersten möglichen Brand warnt er
+const SAVE_MONTHS = 4;           // so lange spart er höchstens auf eine Feuerwache
+const FIRST_WATCH = 6;           // so viele gefährdete Gebäude rechtfertigen die erste Feuerwache ...
+const NEXT_WATCH = 10;           // ... und jede weitere
 
 /** Was bei Schulden zuerst weicht: [Gebäude, so viele bleiben stehen]. */
-const CUTS = [['theatre', 0], ['baths', 0], ['temple', 0], ['harbour', 1], ['granary', 1], ['market', 1], ['pottery', 0], ['claypit', 0]];
+const CUTS = [['theatre', 0], ['baths', 0], ['temple', 0], ['firehouse', 0], ['harbour', 1], ['granary', 1], ['market', 1], ['pottery', 0], ['claypit', 0]];
 
 const FAR_MARKET = 'Dieses Viertel liegt zu weit vom Markt. Baue einen weiteren.';
 
@@ -109,6 +113,7 @@ export function advice(city, info, level) {
   const all = city.buildings;
   const houses = all.filter((b) => b.type === 'house');
   const entryOf = (b) => info.buildings.get(b.id);
+  const burning = (b) => entryOf(b)?.burning > 0;
   const count = (type) => all.filter((b) => b.type === type).length;
   const { hasSpot, inTheWay } = spotFinder(city);
   const net = info.taxes - info.upkeep + info.trade.income - info.trade.cost;
@@ -128,6 +133,13 @@ export function advice(city, info, level) {
       return moreHouses(`${name} kostet Unterhalt. Erst braucht es mehr Steuerzahler.`);
     }
     if (city.money >= cost) return say(type, text, { tool: type, ...at });
+    // Kommt kaum etwas herein, bringen ein paar Steuerzahler mehr als langes Sparen.
+    // Über das Einwohnerziel hinaus fehlte der Platz später für anderes.
+    if (type !== 'house' && info.population < (goals.population ?? Infinity)
+      && city.money + 12 * net < cost && city.money >= BUILDINGS.house.cost) {
+      const next = moreHouses(`Für ${name} fehlt Geld. Mehr Bürger zahlen mehr Steuern.`);
+      if (next) return next;
+    }
     if (net > 0) return say('save', `Spare auf: ${name} für ${cost} Denare. ${text}`, at);
     return say('broke', 'Es kommt kein Geld herein. Reiße ab, was du nicht brauchst, oder starte neu.');
   };
@@ -154,6 +166,15 @@ export function advice(city, info, level) {
     return build('house', `${reason} Weise neue Wohnplätze an einer Straße aus.`);
   };
 
+  // --- Feuer und Ruinen -----------------------------------------------------------
+  const alarm = fireAlarm();
+  if (alarm) return alarm;
+  const ruin = all.find((b) => b.type === 'ruin');
+  if (ruin) {
+    return say('ruin', 'Räume die Brandruine weg. Der Abriss kostet nichts, und der Platz wird wieder frei.',
+      { tool: 'demolish', building: ruin.id });
+  }
+
   // --- Grundlagen ---------------------------------------------------------------
   if (count('road') === 0) return build('road', 'Ziehe zuerst eine Straße. An ihr wächst deine Stadt.');
   if (houses.length === 0) {
@@ -173,7 +194,7 @@ export function advice(city, info, level) {
   // Missionen verlangen nur, was ihre Ziele brauchen; im freien Spiel geht es bis ganz oben.
   const target = free ? TOP_LEVEL : goals.houses?.level ?? DEFAULT_LEVEL;
   const wanted = HOUSE_LEVELS[target].needs;
-  const lacks = (b, need) => (wanted.includes(need) || HOUSE_LEVELS[b.level].needs.includes(need))
+  const lacks = (b, need) => !burning(b) && (wanted.includes(need) || HOUSE_LEVELS[b.level].needs.includes(need))
     && houseStatus(info, b).missing.includes(need);
   const lacking = (need) => houses.find((b) => lacks(b, need));
   // Ist rundum alles zugebaut, geht es woanders weiter statt mit einem unmöglichen Rat.
@@ -182,7 +203,7 @@ export function advice(city, info, level) {
     const house = houses.find((b) => lacks(b, need) && hasSpot(type, b));
     return house ? staffed(type, text, house) : null;
   };
-  const untaxed = houses.filter((b) => !entryOf(b).taxed);
+  const untaxed = houses.filter((b) => !entryOf(b).taxed && !burning(b));
 
   const water = service('water');
   if (water) return water;
@@ -234,6 +255,7 @@ export function advice(city, info, level) {
       () => count('temple') === 0 && info.houses[2] >= FIRST_HOUSES && service('faith'),
       feed,
       () => taxFree && staffed('forum', 'Diese Häuser zahlen keine Steuern. Ein weiteres Forum hilft.', taxFree),
+      preventFires,
       () => service('faith'), supplyGoods, () => service('beauty'),
       () => service('bath'), () => service('culture')]) {
       const next = step();
@@ -255,6 +277,12 @@ export function advice(city, info, level) {
   }
   if (open('population')) {
     const next = moreHouses('Für das Ziel fehlen Einwohner.');
+    if (next) return next;
+  }
+  if (open('guarded')) {
+    const next = watchFor(houses.filter((b) => b.residents > 0 && !entryOf(b).guarded), 1,
+      'Für das Ziel müssen mehr Häuser im Umkreis einer Feuerwache liegen.')
+      ?? moreHouses('Für das Ziel braucht es mehr Häuser im Umkreis der Feuerwachen.');
     if (next) return next;
   }
   if (open('trade')) {
@@ -281,6 +309,59 @@ export function advice(city, info, level) {
   if (waiting) return say('wait', `Alles läuft. Lass die Zeit laufen, bis das Ziel erreicht ist: ${waiting.label}.`);
   if (free) return moreHouses('Deine Stadt ist gut versorgt und kann wachsen.') ?? makeRoom() ?? say('full', crowded);
   return say('done', 'Alle Ziele sind erreicht. Baue weiter oder wähle die nächste Mission.');
+
+  // --- Brandschutz ---------------------------------------------------------------------
+
+  /** Reicht eine Feuerwache an diesem Platz bis zu dem Gebäude? */
+  function watches(post, b) {
+    const { x0, y0, x1, y1 } = coverageRect('firehouse', post.x, post.y);
+    const last = BUILDINGS[b.type].size - 1;
+    return b.x + last >= x0 && b.x <= x1 && b.y + last >= y0 && b.y <= y1;
+  }
+
+  /** Eine Feuerwache lässt sich sofort bezahlen, besetzen und ein Jahr lang unterhalten. */
+  function canAffordWatch() {
+    const { cost, upkeep } = BUILDINGS.firehouse;
+    const burden = upkeep * (city.settings?.upkeep ?? SETTINGS.upkeep.default);
+    return city.money >= cost && city.money - cost + 12 * (net - burden) >= 0 && canStaff('firehouse');
+  }
+
+  /** Es brennt, und keine Feuerwache kommt hin: noch schnell eine bauen oder den Brand eindämmen. */
+  function fireAlarm() {
+    const b = all.find((v) => burning(v) && !entryOf(v).guarded);
+    if (!b) return null;
+    const { name } = BUILDINGS[b.type];
+    const idle = all.some((v) => v.type === 'firehouse' && watches(v, b));
+    if (!idle && entryOf(b).connected && canAffordWatch() && hasSpot('firehouse', b)) {
+      return say('fire', `Es brennt: ${name}! Baue schnell eine Feuerwache in die Nähe, sie löscht den Brand.`,
+        { tool: 'firehouse', building: b.id });
+    }
+    return say('firebreak', `Es brennt: ${name}! ${idle ? 'Die Feuerwache kann nicht ausrücken.' : 'Für eine Feuerwache fehlen gerade Geld, Platz oder Leute.'} Reiße das Gebäude ab, bevor das Feuer übergreift.`,
+      { tool: 'demolish', building: b.id });
+  }
+
+  /** Feuerwache dort, wo sie die meisten dieser Gebäude neu schützt, aber nur ab `least` Stück. */
+  function watchFor(exposed, least, text) {
+    const { radius } = BUILDINGS.firehouse;
+    const posts = all.filter((b) => b.type === 'firehouse');
+    const open = exposed.filter((b) => entryOf(b).connected && !posts.some((post) => watches(post, b)));
+    const around = (b) => open.filter((v) => Math.abs(v.x - b.x) <= radius && Math.abs(v.y - b.y) <= radius).length;
+    const best = open.map((b) => ({ b, saved: around(b) })).filter(({ saved }) => saved >= least)
+      .sort((a, b) => b.saved - a.saved).find(({ b }) => hasSpot('firehouse', b));
+    return best ? staffed('firehouse', text, best.b) : null;
+  }
+
+  /** Rechtzeitig vor dem ersten Brand; ohne Gefahren ist fireChance überall 0. */
+  function preventFires() {
+    const early = HAZARDS.fire.graceMonths - city.month;
+    if (early > FIRE_WARNING) return null;
+    // Dauert das Sparen zu lange, bringt Wachsen die Feuerwache schneller.
+    if (city.money + SAVE_MONTHS * net < BUILDINGS.firehouse.cost) return null;
+    const exposed = all.filter((b) => entryOf(b)?.fireChance > 0 && !entryOf(b).guarded);
+    return watchFor(exposed, count('firehouse') === 0 ? FIRST_WATCH : NEXT_WATCH,
+      early > 0 ? 'Bald kann es brennen. Eine Feuerwache verhütet Brände in ihrem Umkreis und löscht sie.'
+        : 'Hier schützt noch keine Feuerwache vor Bränden. Baue eine zwischen diese Häuser.');
+  }
 
   // --- Nahrung, Waren, Handel ----------------------------------------------------------
 

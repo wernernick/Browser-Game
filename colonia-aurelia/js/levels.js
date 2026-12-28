@@ -8,7 +8,9 @@
 //   startLevel(state, freeLevel({ size, landscape, seed }))   freies Spiel, Auswahl in FREE
 //
 // goals: population, houses { level, count }, money, trade (Verkaufserlös im nächsten
-// Monat), grain (Getreide im Lager). Alle Ziele müssen gleichzeitig erfüllt sein.
+// Monat), grain (Getreide im Lager), guarded (bewohnte Häuser, die eine tätige Feuerwache
+// erreicht, auch bei Gefahren „aus“). Alle Ziele müssen gleichzeitig erfüllt sein.
+// safe: true hält Gefahren aus dieser Mission heraus (startLevel in state.js).
 //
 // Karten: eine Zeile je Kartenzeile, Zeichen siehe TERRAIN in config.js.
 
@@ -20,7 +22,7 @@ const level = ({ rows, ...def }) => Object.freeze({
 
 export const LEVELS = Object.freeze([
   level({
-    id: 'tiber-furt', name: 'Die ersten Dächer', money: 1200,
+    id: 'tiber-furt', name: 'Die ersten Dächer', money: 1200, safe: true,
     text: 'Ein paar Familien lagern am See. Lege eine Straße an, weise Wohnplätze aus und grabe Brunnen in ihrer Nähe.',
     goals: { population: 80, houses: { level: 1, count: 8 } },
     rows: [
@@ -47,8 +49,8 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'kornfeld', name: 'Brot für die Siedlung', money: 1400,
-    text: 'Am Fluss liegt gutes Ackerland. Ein Hof erntet, ein Speicher lagert, ein Markt verteilt. Ein Forum zieht die Steuern ein.',
+    id: 'kornfeld', name: 'Brot für die Siedlung', money: 1600,
+    text: 'Am Fluss liegt gutes Ackerland. Ein Hof erntet, ein Speicher lagert, ein Markt verteilt. Ein Forum zieht die Steuern ein, eine Feuerwache schützt vor Bränden.',
     goals: { population: 300, houses: { level: 2, count: 16 } },
     rows: [
       '~~.....ffff.........',
@@ -345,6 +347,41 @@ export const LEVELS = Object.freeze([
       '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
     ],
   }),
+  level({
+    id: 'trockenhuegel', name: 'Die trockenen Hügel', money: 2600,
+    text: 'Heißer Wind, viele Töpferöfen: Hier wird aus einem Funken schnell ein Brand. Stelle die Viertel unter den Schutz von Feuerwachen, damit deine Villen stehen bleiben.',
+    goals: { population: 1100, houses: { level: 4, count: 30 }, guarded: 45, money: 4000 },
+    rows: [
+      'rrrrttt....tttt......ttrrrrr',
+      'rrrttt......tt........ttrrrr',
+      'rrttt..................tttrr',
+      'rtt......................ttr',
+      'tt....ffff.........t......tt',
+      't....ffffff.......ttt......t',
+      '....fffffffff......tt.......',
+      '....fffffffff...............',
+      '....ffffffff................',
+      '.....ffffff..........rr.....',
+      '......fff............rrr....',
+      '.....................rr.....',
+      '............................',
+      'tt..........................',
+      'ttt.........................',
+      'tttt........................',
+      'rttt...................ffff.',
+      'rrt...................ffffff',
+      'rr....................ffffff',
+      'r.....rr..............ffffff',
+      '......rrr..............ffff.',
+      '.......rr...............ff..',
+      '...........~~~~.............',
+      't.......~~~~~~~~~~.........t',
+      'tt....~~~~~~~~~~~~~.......tt',
+      'ttt..~~~~~~~~~~~~~~~.....ttt',
+      'rttt.~~~~~~~~~~~~~~~~...tttr',
+      'rrttt~~~~~~~~~~~~~~~~..tttrr',
+    ],
+  }),
 ]);
 
 /** Beschreibt das freie Spiel; die Karte selbst liefert freeLevel(). */
@@ -369,7 +406,7 @@ export function isUnlocked(state, index) {
  * verlangten Stufe aufwärts.
  */
 export function goalStatus(mission, city, info) {
-  const { population, houses, trade, grain, money } = mission.goals;
+  const { population, houses, trade, grain, guarded, money } = mission.goals;
   const list = [];
   const add = (id, label, have, need) => list.push({ id, label, have, need, done: have >= need });
   if (population) add('population', 'Einwohner', info.population, population);
@@ -381,6 +418,11 @@ export function goalStatus(mission, city, info) {
   }
   if (trade) add('trade', 'Verkaufserlös je Monat', info.trade.income, trade);
   if (grain) add('grain', 'Getreide im Speicher', Math.floor(city.stock.grain), grain);
+  if (guarded) {
+    const safe = (city.buildings ?? []).filter((b) => b.type === 'house' && b.residents > 0
+      && info.buildings.get(b.id)?.guarded).length;
+    add('guarded', 'Wohnhäuser im Schutz der Feuerwache', safe, guarded);
+  }
   if (money) add('money', 'Denare in der Kasse', Math.floor(city.money), money);
   return list;
 }
