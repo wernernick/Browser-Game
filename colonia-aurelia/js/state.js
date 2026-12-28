@@ -16,6 +16,7 @@
 //   x, y = linke obere Ecke. level/residents gelten für Häuser. progress:
 //   bei Betrieben Fortschritt 0..1, bei Häusern Monate mit Mangel. Pflegt die Engine,
 //   ebenso seed, nextEvent und events.
+//   city.offerHazards = Stadt von vor den Gefahren, das Angebot zum Einschalten steht noch aus.
 //   burning = Monate, die es schon brennt (0 = kein Brand); beginnt nur mit ignite().
 // parked = die gerade nicht offene Stadt: Mission und freies Spiel haben je einen
 //   Platz, damit eine Mission die freie Stadt nicht löscht (startLevel, switchCity).
@@ -45,7 +46,7 @@ const MIGRATIONS = {
 };
 
 const withoutHazards = (city) => (isObject(city)
-  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off' } } : city);
+  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off' }, offerHazards: true } : city);
 
 function withPresetHazards(settings) {
   if (!isObject(settings)) return settings;
@@ -319,6 +320,7 @@ export function startLevel(state, level, settings = state.prefs.city) {
     stock: Object.fromEntries(Object.keys(GOODS).map((k) => [k, 0])),
     trade: Object.fromEntries(Object.keys(GOODS).map((k) => [k, 'none'])),
     settings: rules,
+    offerHazards: false,
     seed: Math.floor(Math.random() * MAX_SEED),
     nextEvent: 0,
     events: [],
@@ -404,6 +406,7 @@ function sanitizeCity(raw) {
     trade: Object.fromEntries(Object.keys(GOODS)
       .map((k) => [k, TRADE_MODES.includes(trade[k]) ? trade[k] : 'none'])),
     settings: createSettings(raw.settings),
+    offerHazards: raw.offerHazards === true,
     seed: int(raw.seed, 1, 0, MAX_SEED - 1),
     nextEvent: int(raw.nextEvent, 0, 0, month + EVENT_HORIZON),
     events: sanitizeEvents(raw.events, month, buildings),

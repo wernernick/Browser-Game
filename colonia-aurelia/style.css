@@ -155,7 +155,9 @@ button:disabled { opacity: .45; cursor: default; }
   background: rgba(30, 20, 12, .94);
   border: 1px solid var(--line);
   text-align: center;
+  white-space: pre-line;
 }
+.toast.is-link { cursor: pointer; pointer-events: auto; }
 /* Beraterzeile unten auf der Karte; ein offenes Infofeld nimmt ihren Platz ein. */
 .advisor {
   position: absolute;

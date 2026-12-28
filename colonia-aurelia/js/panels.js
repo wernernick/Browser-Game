@@ -17,7 +17,7 @@ import {
   SETTINGS, DIFFICULTIES, FREE, GOODS, TRADE, EVENTS,
 } from './config.js';
 import {
-  changeSetting, difficultyOf, difficultySettings, setTrade,
+  changeSetting, difficultySettings, setTrade,
 } from './state.js';
 import { icon } from './icons.js';
 import { LAYERS, TONES, describeLayer } from './layers.js';
@@ -104,18 +104,21 @@ export function createSettingsForm(settings, { running = false, free = false, sa
   }
 
   const grades = Object.entries(DIFFICULTIES).map(([value, { name }]) => ({ value, label: name }));
+  // Eine laufende Mission ohne Gefahren bleibt es auch bei anderem Schwierigkeitsgrad.
+  const fixed = (id) => running && (id === 'startMoney' || (safe && id === 'hazards'));
   const pickGrade = (grade) => {
     const wanted = difficultySettings(grade);
     for (const id of Object.keys(SETTINGS)) {
-      if (!(running && id === 'startMoney')) changeSetting(settings, id, wanted[id]);
+      if (!fixed(id)) changeSetting(settings, id, wanted[id]);
     }
     refresh();
     onChange();
   };
-  // Das Startkapital ist in einer laufenden Stadt längst ausgezahlt und zählt nicht mit.
-  const grade = () => (running
-    ? Object.keys(DIFFICULTIES).find((id) => difficultyOf({ ...settings, startMoney: difficultySettings(id).startMoney }) === id)
-    : difficultyOf(settings)) ?? null;
+  // Das Startkapital ist in einer laufenden Stadt längst ausgezahlt; was feststeht, zählt nicht mit.
+  const grade = () => Object.keys(DIFFICULTIES).find((name) => {
+    const preset = difficultySettings(name);
+    return Object.keys(SETTINGS).every((id) => fixed(id) || settings[id] === preset[id]);
+  }) ?? null;
   add(el, choice('Schwierigkeitsgrad', grades, pickGrade), (field) => {
     const now = grade();
     field.set(now, now === null ? 'Eigene Mischung' : '');

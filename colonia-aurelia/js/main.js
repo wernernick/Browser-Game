@@ -70,6 +70,7 @@ function openCity() {
   view.setCity(state.city);
   ui.reset();
   game.changed();
+  ui.offerHazards();
 }
 
 function frame(now) {
@@ -98,6 +99,7 @@ ui = createUI(game);
 if (state.city) {
   view.setCity(state.city);
   game.changed();
+  ui.offerHazards();
 } else {
   ui.showMissions();
 }

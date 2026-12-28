@@ -348,6 +348,17 @@ Anschluss von allem, Regler „Gefahren“ im Startfenster und im laufenden Spie
 anbieten, Gefahren einzuschalten. Im Spiel geänderte Regler werden zur Vorgabe für die nächste Stadt;
 das „aus“ einer `safe`-Mission darf dabei nicht in `prefs.city` geraten. Danach `?v=8`.
 
+**Festgelegt in Paket 5** (`?v=8`; entgegen dem Plan oben erscheint die Feuerwehr zuerst allein, die Auswahl danach):
+- `city.offerHazards` merkt das Angebot je Stadt: `true` nur nach dem Anheben von Stand 2 auf 3, `false` nach der Antwort.
+  Offene und abgelegte Stadt werden also je einmal gefragt, beim Öffnen; die erste Mission nie. „Einschalten“ nimmt die
+  Stärke aus `prefs.city`, sonst „normal“. Schließen ohne Antwort gilt als „So lassen“.
+- Der Regler „Gefahren“ wird nur dann Vorgabe für die nächste Stadt, wenn er im Spiel selbst geändert wurde (auch über den
+  Schwierigkeitsgrad). In einer laufenden `safe`-Mission lässt er sich nicht einschalten.
+- Alle Neuigkeiten eines Monats stehen in einer Meldung, Brände zuerst; Klang und Sprung beim Antippen gehören zur ersten.
+- Der Berater antwortet sofort, sobald sich die Zahl der Brände oder Ruinen ändert, sonst nach `ADVICE_DELAY`.
+- Straßen und Ruinen reißt ein Tipp ab `TAP_CELL` ohne Rückfrage ab.
+- Der Knopf zum Einfärben öffnet die zuletzt gewählte Ansicht. Sie bleibt beim Bauen an und endet beim Stadtwechsel.
+
 ### Zur Auswahl (noch nicht beschlossen)
 | Nr. | Idee | So passt sie ins Modell |
 | --- | --- | --- |

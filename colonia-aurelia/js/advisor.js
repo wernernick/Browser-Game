@@ -339,7 +339,7 @@ export function advice(city, info, level) {
   function fireAlarm() {
     const b = all.find((v) => burning(v) && !entryOf(v).guarded);
     if (!b) return null;
-    const { name } = BUILDINGS[b.type];
+    const name = b.type === 'house' ? 'Wohnhaus' : BUILDINGS[b.type].name;
     const idle = all.some((v) => v.type === 'firehouse' && watches(v, b));
     if (!idle && entryOf(b).connected && canAffordWatch() && hasSpot('firehouse', b)) {
       return say('fire', `Es brennt: ${name}! Baue schnell eine Feuerwache in die Nähe, sie löscht den Brand.`,
