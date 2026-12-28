@@ -222,6 +222,32 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 - Ohne „runter“ und ohne Druck gegen eine Wand verlaufen die zwölf alten Level wie bisher.
 - Bestimmen und hier eintragen: Reichweiten der neuen Bewegungen (Tabelle wie oben), Mindestbreite eines Schachts für Wandsprünge.
 
+**Gemessen in der Engine, für Paket 3** (Felder, `node`-Prüfläufe mit genauem Timing; auf dem Hauptweg Luft lassen):
+
+| | Reichweite |
+|---|---|
+| Schacht für Wandsprünge | 1 bis 5 breit geht, ab 6 nicht; bequem 2 bis 4 |
+| einzelne Wand, Boden + Wandsprung | weiter höchstens 3 hoch, 4 geht nicht |
+| Sprungstiefel | breiteste Lücke 10 statt 6 |
+| Kürbis im Stehen geworfen | gut 3 weit, trifft auf Bodenhöhe alles davor |
+| Eis | gut 2,5 Rutschweg aus vollem Lauf |
+| Band | 3 Felder je Sekunde dazu oder ab; gegen das Band läuft Dieter noch mit 4 |
+
+**Festgelegt in Paket 2** (Felder und Regeln am Kopf von `engine.js`):
+- Der Wandsprung zählt auch noch 0,1 s nach dem Loslassen der Wand, und in den 0,16 s, in denen er selbst lenkt, auch ohne Druck. Als Wand gilt nur, was auf Höhe
+  der Körpermitte fest ist. Drückt man mit Stiefeln kurz vor der Landung, wird daraus ein voller Sprung vom Boden.
+- Ein Stampfer, der bis 0,25 Felder neben einer Kiste oder Platte aufkommt, rutscht darauf. Eine Platte gibt nichts, eine Truhe wie sonst ihr Hilfsmittel.
+- Stampfer und Kürbis besiegen alle außer Endgegnern sofort (Laubbläser: nur Kürbis). Endgegner verlieren je Treffer 1. Während des Rauschs schadet auch ein Endgegner nicht.
+- Ein geworfener Kürbis zerplatzt an allem, auch am Boden. Ein abgestellter rutscht aus, folgt Eis und Band, fällt durch fahrende Bretter und zerplatzt nach 15 Sekunden
+  von selbst; so kommt er immer an seinen Platz zurück. Aufheben geht nur am Boden.
+- `drone` hängt an der Oberkante ihres Feldes und sieht Dieter bis 9 Felder tief. `hopper` springt ab 9 Feldern Abstand, vor Teich und Abgrund nur auf der Stelle.
+- Ein Band trägt Gegner auch rückwärts über Kanten; laufende Gegner nur aufs Band setzen, wenn das gewollt ist. `mole` und `wasp` bleiben unberührt.
+- Hahn: `run.valve` gilt nur zusammen mit einem Haltepunkt. `persistRun` in Paket 5b soll daher `hits` mitspeichern, `valve` aber beim Wert vom Halt lassen, sonst
+  passt der Hahn nach dem Wiederkommen nicht zum Ort.
+- Für Paket 4b: `item.active` heißt bei `rush` verbraucht (nicht zeichnen, kommt nach einem Sturz wieder), bei `hatch` „Dieter steht darauf“ (Hinweis auf „runter“); `item.time > 0`
+  am Hahn nach dem Schalten. Fehlende morsche Bretter liefert `tileAt()` als Luft, wackelnde stehen in `game.rotten`. Ob `A` oder `B` fest ist, sagt `game.isSolid(x, y)`.
+  `clod.kind` ist `earth` oder `snow`. Die Luke versetzt Dieter in der Mitte der Blende; die Kamera sollte dort springen, nicht fahren.
+
 ### Paket 3 – Level (`levels.js`)
 - **Zehn neue Level:** je eins als Seitenweg in den vier alten Welten (`garden-4`, `woods-4`, `roofs-4`, `factory-4`), offen nach dem **ersten** Level der Welt, damit
   das Neue sofort zu erleben ist; dazu die Welten `glass` und `frost` mit je drei Leveln nach `factory-3`, am Ende die Frostfräse.
@@ -252,7 +278,7 @@ Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord
 
 ### Paket 5a und 5b – Anschluss
 - 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
-- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve` (ohne `hits` gilt der Lauf nicht als sauber); Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
+- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` (ohne `hits` gilt der Lauf nicht als sauber), `valve` bleibt beim Wert vom Halt; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
   Bewegung gebraucht wird; `?v=5`.
 
 ### Zusätzliche Prüfpunkte für Thread Q
