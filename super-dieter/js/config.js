@@ -23,6 +23,21 @@ export const PHYSICS = freeze({
   edgeNudge: 0.25,           // so weit weicht der Kopf an einer Kante zur Seite aus
 });
 
+/**
+ * Bewegungen aus dem Ausbau. Startwerte für Paket 2; kein Tempo über 30 Felder je Sekunde
+ * (ein Viertelfeld je Rechenschritt), sonst fällt jemand durch Wände.
+ */
+export const MOVES = freeze({
+  wallSlide: 4.5,            // Falltempo, solange man in der Luft gegen eine Wand drückt
+  wallJump: { x: 8, y: 16.5, lock: 0.16 },   // Absprung von der Wand; lock: so lange lenkt er selbst
+  poundHang: 0.12, poundSpeed: 26, poundRest: 0.12,   // Stampfer: Schweben, Falltempo, Pause unten
+  dropThrough: 0.2,          // so lange sind Bretter unter ihm durchlässig
+  carrySpeed: 0.85,          // Faktor aufs Tempo mit Kürbis
+  throwSpeed: { x: 12, y: 6 },
+  iceGrip: 0.18,             // Faktor auf Beschleunigung und Bremsen auf Eis
+  beltSpeed: 3,
+});
+
 /** Pixelgrafik: Bildpunkte je Feld, Mindesthöhe (9 Felder) und Mindestbreite (14 Felder). */
 export const VIEW = freeze({ tile: 16, height: 144, minWidth: 224 });
 
@@ -31,6 +46,8 @@ export const VIEW = freeze({ tile: 16, height: 144, minWidth: 224 });
  * Landschaft, OBJECTS werden beim Start zu Figuren und Dingen auf leerem Feld.
  * solid: fest. oneWay: nur von oben fest. hurts: kostet ein Herz.
  * deadly: kostet ein Herz und setzt zurück zum letzten Halt (wie ein Sturz).
+ * pound: zerbricht nur unter einem Stampfer. crumbles: fällt kurz nach dem Betreten.
+ * belt: Förderband, Richtung. phase: fest nur bei Schalter aus (0) oder an (1).
  */
 export const TILES = freeze({
   '.': { id: 'air' },
@@ -41,6 +58,14 @@ export const TILES = freeze({
   'T': { id: 'chest', solid: true, breakable: true, holds: 'power' },
   '^': { id: 'thorns', hurts: true },
   '~': { id: 'pond', deadly: true },
+  // Aus dem Ausbau
+  'Q': { id: 'slab', solid: true, pound: true },
+  '-': { id: 'rotten', oneWay: true, crumbles: true },
+  'I': { id: 'ice', solid: true, slippery: true },
+  '(': { id: 'belt', solid: true, belt: -1 },
+  ')': { id: 'belt', solid: true, belt: 1 },
+  'A': { id: 'valve-a', phase: 0 },
+  'B': { id: 'valve-b', phase: 1 },
 });
 
 export const OBJECTS = freeze({
@@ -58,7 +83,33 @@ export const OBJECTS = freeze({
   'u': { id: 'mole' },
   'b': { id: 'blower' },
   'X': { id: 'boss' },
+  // Aus dem Ausbau
+  '1': { id: 'hatch', pair: 1 },   // Kellerluken: je Ziffer genau zwei, verbinden zwei Orte
+  '2': { id: 'hatch', pair: 2 },
+  '3': { id: 'hatch', pair: 3 },
+  'H': { id: 'valve' },            // Wasserhahn: schaltet A und B im ganzen Level um
+  'P': { id: 'pumpkin' },          // tragen und werfen
+  'r': { id: 'rush' },             // Düngerrausch
+  'h': { id: 'hopper' },
+  'c': { id: 'drone' },
+  'i': { id: 'hedger' },
+  'Y': { id: 'plough' },
 });
+
+/** Morsche Bretter: Sekunden bis zum Fallen und bis sie wieder da sind. */
+export const ROTTEN = freeze({ hold: 0.5, back: 3 });
+
+/** Düngerrausch: kurz unverwundbar, wer Dieter berührt, ist besiegt (kein Endgegner). Kein Hilfsmittel, nie gespeichert. */
+export const RUSH = freeze({ name: 'Düngerrausch', text: 'Düngerrausch! Jetzt hält Dieter nichts auf.', time: 8 });
+
+/** Kellerluke: Dauer der Blende; in der Mitte wechselt Dieter den Ort. */
+export const HATCH = freeze({ time: 0.5 });
+
+/**
+ * Kürbis: reach Griffweite vor Dieter; back so lange nach dem Zerplatzen wächst er am alten Platz nach;
+ * idle so lange bleibt ein abgestellter liegen, bevor er von selbst zerplatzt.
+ */
+export const PUMPKIN = freeze({ size: 0.7, reach: 0.6, back: 5, idle: 15 });
 
 export const LIFT = freeze({ width: 3, distance: 4, speed: 2 });
 export const LEVEL_LIMITS = freeze({ minWidth: 30, maxWidth: 400, minHeight: 12, maxHeight: 40, gnomes: 3 });
@@ -71,7 +122,12 @@ export const HERO = freeze({ width: 0.7, height: 0.95 });
  * width/height in Feldern. Übrige Werte steuern das Verhalten in engine.js:
  * mole: hidden/up Sekunden unter/über der Erde, range Sichtweite in Feldern.
  * blower: gust/calm Sekunden mit und ohne Wind, range Reichweite, push Windtempo.
+ * bounceTop: Draufspringen prallt ab, ohne dass jemand Schaden nimmt. pound: Stampfer besiegt ihn.
+ * Der geworfene Kürbis trifft alle, ein Stampfer wirkt überall, wo auch Draufspringen wirkt.
+ * hopper: rest Pause am Boden, hop Sprungtempo, range Sichtweite. drone: range Breite und depth Tiefe,
+ * in der sie Dieter bemerkt, dive Sturztempo, stay Sekunden am Boden, rise Steigtempo.
  * boss: range weckt ihn, roll Dauer eines Anlaufs, dizzy Pause danach, hop Sprungtempo.
+ * plough: wie boss, dazu spray Dauer des Schneewerfens.
  */
 export const ENEMIES = freeze({
   mower:  { name: 'Mähroboter', speed: 2, health: 1, stomp: true, splash: true, width: 0.9, height: 0.75, text: 'Fährt stur hin und her.' },
@@ -80,6 +136,10 @@ export const ENEMIES = freeze({
   mole:   { name: 'Maulwurf', speed: 0, health: 1, stomp: true, splash: true, width: 0.8, height: 0.8, hidden: 1.4, up: 2, range: 11, text: 'Taucht auf und wirft Erde.' },
   blower: { name: 'Laubbläser', speed: 1.5, health: 2, stomp: false, splash: true, width: 0.9, height: 0.95, gust: 1.4, calm: 1.4, range: 5, push: 4, text: 'Pustet Dieter weg. Nur Wasser hilft.' },
   boss:   { name: 'Blitzblank 3000', speed: 3.4, health: 6, stomp: true, splash: true, width: 2, height: 1.8, range: 11, roll: 2.4, dizzy: 1.7, hop: 17, text: 'Der Chef aller Gartenroboter.' },
+  hopper: { name: 'Sprunghacke', speed: 3, health: 1, stomp: true, splash: true, width: 0.8, height: 0.9, rest: 0.9, hop: 14, range: 9, text: 'Hüpft Dieter hinterher.' },
+  drone:  { name: 'Saugdrohne', speed: 0, health: 1, stomp: true, splash: true, width: 0.9, height: 0.6, range: 1.6, depth: 9, dive: 12, stay: 0.8, rise: 3, text: 'Lauert oben und stürzt herab.' },
+  hedger: { name: 'Heckenschere', speed: 1.6, health: 1, stomp: false, bounceTop: true, pound: true, splash: false, width: 0.95, height: 0.8, text: 'Oben gepanzert. Nur ein Stampfer oder ein Kürbis hilft.' },
+  plough: { name: 'Frostfräse 9000', speed: 2.6, health: 5, stomp: false, bounceTop: true, pound: true, splash: false, width: 2, height: 2, range: 11, roll: 2.6, dizzy: 2.4, hop: 15, spray: 2.6, text: 'Räumt alles weg, was ihr im Weg steht.' },
 });
 
 /**
@@ -89,6 +149,8 @@ export const POWERS = freeze({
   coffee:   { name: 'Thermoskanne', text: 'Kaffee! Dieter rennt schneller.', runFactor: 1.3 },
   can:      { name: 'Gießkanne', text: 'Aktionsknopf: Wasser spritzen.', shotSpeed: 11, cooldown: 0.4 },
   umbrella: { name: 'Regenschirm', text: 'Springen halten: langsam gleiten.', glideFall: 3 },
+  boots:    { name: 'Sprungstiefel', text: 'In der Luft noch einmal springen.', airJump: 15.5 },
+  magnet:   { name: 'Magnet', text: 'Radieschen fliegen Dieter zu.', range: 4, pull: 14 },
 });
 
 /** Herzen je Schwierigkeit; restart: wo es ohne Herzen weitergeht. */
@@ -110,9 +172,22 @@ export const HATS = freeze({
 /** Größe der Tasten auf dem Bildschirm (Faktor). */
 export const BUTTON_SCALES = freeze([0.85, 1, 1.2]);
 
+/** Laufen mit festen Tasten oder mit einem Pad, das dort entsteht, wo der Daumen aufsetzt. */
+export const STEERINGS = freeze({ keys: { name: 'Tasten' }, slide: { name: 'Wischen' } });
+
+/** Bild: plastisch mit Tiefe und Licht oder die flache Pixelgrafik der ersten Fassung. */
+export const GRAPHICS = freeze({ modern: { name: 'Modern' }, classic: { name: 'Klassisch' } });
+
+/** Medaillen je Level: alle Zwerge, Zielzeit (level.par), ohne Treffer und Sturz. */
+export const MEDALS = freeze({
+  gnomes: { name: 'Alle Zwerge' }, time: { name: 'Zielzeit' }, clean: { name: 'Ohne Kratzer' },
+});
+
 export const WORLDS = freeze([
   { id: 'garden', name: 'Kolonie Morgentau' },
   { id: 'woods', name: 'Moorwald' },
   { id: 'roofs', name: 'Über den Dächern' },
   { id: 'factory', name: 'Werk Blitzblank' },
+  { id: 'glass', name: 'Das große Gewächshaus' },
+  { id: 'frost', name: 'Kühlhaus Nord' },
 ]);
