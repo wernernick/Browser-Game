@@ -252,7 +252,7 @@ Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord
 
 ### Paket 5a und 5b – Anschluss
 - 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
-- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve` (ohne `hits` gilt der Lauf nicht als sauber); Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
+- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` (sonst gilt der Lauf nicht als sauber), aber nicht `valve`: Der Hahn kommt nur mit `progress()` am Halt, weil es dort weitergeht; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
   Bewegung gebraucht wird; `?v=5`.
 
 ### Zusätzliche Prüfpunkte für Thread Q
