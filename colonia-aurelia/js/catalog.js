@@ -27,6 +27,8 @@ const GROUPS = Object.freeze([
   { id: 'decor', name: 'Schmuck', icon: 'beauty', types: ['garden', 'monument'] },
 ]);
 const FALLBACK = 'services';
+/** Kurze Namen für die Knöpfe im Baumenü: Dort passt nur eine Zeile. */
+const SHORT = { monument: 'Säule' };
 
 function create(tag, className, text) {
   const el = document.createElement(tag);
@@ -44,11 +46,12 @@ export function buildGroups(buildings = BUILDINGS) {
 }
 
 export function createBuildMenu(nav, buildings = BUILDINGS) {
-  const tool = (type, name = buildings[type].name) => {
+  const tool = (type, name = SHORT[type] ?? buildings[type].name) => {
     const button = create('button', 'tool');
     button.type = 'button';
     button.dataset.tool = type;
     button.setAttribute('aria-pressed', String(type === 'look'));
+    if (SHORT[type]) button.setAttribute('aria-label', `${buildings[type].name}, ${buildings[type].cost} Denare`);
     const picture = create('canvas');
     picture.dataset.paint = type;
     paintIcon(picture, type);

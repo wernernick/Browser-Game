@@ -302,7 +302,7 @@ button:disabled { opacity: .45; cursor: default; }
   line-height: 1.1;
 }
 .tool canvas { width: 38px !important; height: 38px !important; margin-top: -3px; }
-.tool-name { font-size: 11px; }
+.tool-name { font-size: 11px; letter-spacing: -.02em; }
 .tool-cost { font-size: 10px; color: var(--gold); min-height: 11px; }
 .tool[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
 .tool.is-unaffordable .tool-cost { color: #ff8a70; }
