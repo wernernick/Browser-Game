@@ -324,7 +324,7 @@ export const RAIDS = Object.freeze({
   recruits: 2,               // neue Soldaten je tätiger Kaserne und Monat
   soldierPay: 0.5,           // Denare je Soldat und Monat
   losses: Object.freeze({ won: 0.25, lost: 0.6 }),            // Anteil gefallener Soldaten
-  loot: Object.freeze({ share: 0.12, perStrength: 12 }),      // Anteil der Kasse, höchstens Stärke × Denare
+  loot: Object.freeze({ share: 0.12, perStrength: 12 }),      // Anteil der Kasse, höchstens Angriff × Denare
   perBuilding: 8,            // je so viel Übermacht ein zerstörtes Gebäude
   maxDestroyed: 4,
 });

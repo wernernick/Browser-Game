@@ -379,6 +379,7 @@ tour, tour-path, ui), gilt jetzt `isRoad(type)` aus state.js, denn Tor und Kreuz
 Der bisherige Regler `hazards` heißt jetzt „Brände“ und gilt nur noch dafür; `HAZARDS[id].setting` nennt den zuständigen Regler.
 Start wie beim Brand: Chance `rate` × `HAZARD_PACE` × `guards`, `graceMonths`, `maxStarts` je Gefahr. Beginn nur mit
 `afflict(city, b, id)`. Ein Gebäude hat höchstens einen Schaden; brennende, rissige und kranke Gebäude fangen nichts Neues.
+Auch beim Übergreifen werden nur Gebäude ohne jeden Schaden ausgewählt; `canIgnite()` in engine.js muss dafür `cracked` und `sick` mitprüfen.
 Reihenfolge am Monatsende: Brand, Einsturz, Seuche, Diebstahl, dann Überfall.
 - **Einsturz** (`cracked`): Das Gebäude arbeitet mit Rissen normal weiter. Erreicht eine Bauhütte es, ist es zum nächsten Monatsende
   repariert (0). Sonst steigt `cracked`; über `months` folgt `collapse()`: Schutt, Bewohner fort.
@@ -409,24 +410,34 @@ Eigener Regler, weil nicht jeder kämpfen möchte. `city.raids = { next, coming,
    `coming = { from, arrives: Monat + warnMonths, strength }` gesetzt, sonst neu gelost. Stärke = (`base` + Einwohner × `perResident`)
    × Zufall 1 ± `spread`, gerundet, höchstens `max`. `from` ist ein zufälliger Kartenrand mit begehbarem Feld; gibt es
    keinen, fällt der Überfall aus.
+   **Einfallsort `entry`:** wird nicht gespeichert, sondern immer aus der heutigen Karte bestimmt: das begehbare Randfeld der Seite `from`, das ihrer
+   Mitte am nächsten liegt. Ist die Seite inzwischen zugebaut, das der Mitte nächste Mauer- oder Torfeld dort. Bei Gleichstand gilt das Feld mit der
+   kleineren Koordinate. Begehbar heißt: weder Wasser noch Fels noch `blocks`.
 2. **Soldaten:** Jede tätige Kaserne bildet monatlich `recruits` aus (`residents`, bis `garrison`), jeder kostet `soldierPay`
-   (im Unterhalt enthalten). Ohne Personal oder Anschluss kommt niemand dazu, vorhandene kämpfen trotzdem. Soldaten sind keine Einwohner.
+   (im Unterhalt enthalten, vor dem Runden addiert; der Regler „Unterhalt“ gilt auch dafür). Ohne Personal oder Anschluss kommt niemand dazu, vorhandene kämpfen trotzdem. Soldaten sind keine Einwohner.
    Bei Überfällen „aus“ wird nicht ausgebildet und nicht bezahlt.
 3. **Mauer:** Vom Kartenrand aus sind alle Felder erreichbar außer Wasser, Fels und Gebäuden mit `blocks` (Schritte über Kanten).
    Ein Gebäude ist **ungeschützt**, wenn eines seiner Felder erreichbar ist. Straßen, Mauern, Aquädukte, Kreuzungen, Ruinen und Schutt zählen
-   nicht mit. Angriff = Stärke × (1 − (1 − `wallFactor`) × Anteil geschützter Gebäude). Ein halber Ring nützt also nichts, ein
+   nicht mit. Angriff = Stärke × (1 − (1 − `wallFactor`) × Anteil geschützter Gebäude), auf ganze Zahlen gerundet;
+   Anzeige und Vergleich benutzen dieselbe Zahl. Ohne zählende Gebäude gilt der Anteil als 0. Ein halber Ring nützt also nichts, ein
    geschlossener Kern schon.
 4. **Ankunft** (sobald `city.month` am Monatsende `arrives` erreicht): Verteidigung = alle Soldaten. Reicht sie an den Angriff heran, ist er abgewehrt: `repelled` + 1, Verlust
-   `losses.won` der Soldaten (aufgerundet). Sonst: Verlust `losses.lost`, Beute `loot`, und je `perBuilding` Übermacht (aufgerundet) wird
+   `losses.won` der Soldaten (aufgerundet). Sonst: Verlust `losses.lost` (aufgerundet), Beute `loot.share` der
+   Kasse, höchstens Angriff × `loot.perStrength`, abgerundet und nie bei Schulden, und je `perBuilding` Übermacht (aufgerundet) wird
    ein Gebäude mit `collapse()` zu Schutt, höchstens `maxDestroyed`: die ungeschützten, die dem Einfallsort am nächsten liegen; gibt es keine,
-   Mauerstücke und Tore. Senat und Monument bleiben verschont. Danach `coming = null`, `next` neu.
+   Mauerstücke und Tore. Senat und Monument bleiben verschont.
+   Sind weniger ungeschützte Gebäude da als zu zerstören wären, trifft es nur diese; Mauerstücke nur, wenn gar keines ungeschützt ist. Nähe: kleinste
+   Zahl von Schritten (waagerecht plus senkrecht) vom Einfallsort zum nächsten Feld des Gebäudes, bei Gleichstand die kleinere id.
+   Soldaten fallen einzeln, jeweils aus der Kaserne mit den meisten, bei Gleichstand der kleineren id. Danach `coming = null`, `next` neu.
 5. Beim Ausschalten zieht ein angekündigter Überfall ab.
 
 ### Senat, Ränge, Monument
 - **Ränge** (`RANKS`, `city.rank`): Bei tätigem Senat steigt der Rang am Monatsende um höchstens eins, wenn die Bedingungen des nächsten
   erfüllt sind (gleiche Zählweise wie `goalStatus()`); dazu einmalig `gift`. Er sinkt nie, auch nicht ohne Senat.
 - **Monument** (ab Rang 4, `single`): `level` = fertige Abschnitte, `progress` = Anteil des laufenden aus `MONUMENT_STAGES`. Jeden Monat mit
-  mindestens halber Besetzung kommt 1/`months` dazu und kostet denselben Anteil an Geld und Waren. Fehlt etwas, ruht der Bau
+  mindestens halber Besetzung folgt Schritt k = Runden(`progress` × `months`) + 1. Er kostet je Geld und Ware Runden(Summe × k / `months`) −
+  Runden(Summe × (k − 1) / `months`), danach ist `progress` = k / `months`; bei k = `months` stattdessen `level` + 1 und `progress` 0. So stimmen die
+  Summen genau, und es bleibt kein Rest. Fehlt etwas, ruht der Bau
   (`problem: 'input'`) und nimmt nichts. Fertig ist es bei `level === MONUMENT_STAGES.length`; dann braucht es keine Arbeiter mehr.
   Baumaterial wird nach dem Verbrauch der Häuser genommen, vor dem Handel.
 - Das fertige Monument ist das Endziel im freien Spiel und in der letzten Mission. Danach geht es ohne Ende weiter.

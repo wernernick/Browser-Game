@@ -59,7 +59,9 @@ function withNewSettings(raw, ids, offer) {
     const fits = Object.keys(DIFFICULTIES).map(difficultySettings)
       .find((preset) => Object.keys(SETTINGS).every((id) => !has(chosen, id) || preset[id] === chosen[id]))
       ?? difficultySettings('normal');
-    next.prefs = { ...raw.prefs, city: { ...chosen, ...Object.fromEntries(ids.map((id) => [id, fits[id]])) } };
+    // Wer Brände bewusst abgestellt hat, will auch sonst eine ruhige Stadt.
+    const added = chosen.hazards === 'off' ? off : Object.fromEntries(ids.map((id) => [id, fits[id]]));
+    next.prefs = { ...raw.prefs, city: { ...chosen, ...added } };
   }
   return next;
 }
