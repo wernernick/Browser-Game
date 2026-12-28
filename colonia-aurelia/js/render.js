@@ -332,7 +332,7 @@ export function createRenderer(canvas) {
       const burning = info?.buildings.get(b.id)?.burning > 0;
       const key = burning ? `${look.key}*` : look.key;
       const paint = (g) => {
-        art.building(g, b.type, look.opts);
+        art.building(g, b.type, burning && b.type !== 'house' ? { ...look.opts, empty: true } : look.opts);
         if (burning) art.soot(g, span);
       };
       add({ x: b.x, y: b.y, span, depth: b.x + b.y + span, key, paint }, span);

@@ -339,7 +339,7 @@ der Rest ist gebaut, aber noch nicht angeschlossen). Für Paket 5:
 - Dringender Rat (`fire`, `firebreak`, `ruin`) ohne `ADVICE_DELAY`; bei Ruinen „kostenlos“ statt „0 Denare zurück“.
 
 Neue Gebäude brauchen: Eintrag in `GROUPS` (catalog.js; ohne ihn stehen sie bei „Dienste“), Bild in `BUILD` (sprites.js)
-und `BUILD` (tour-models.js), Höhe in `HEIGHT` (render.js) und, falls brennbar, `ROOF` (tour.js). Neue Dienste erscheinen
+und `BUILD` (tour-models.js), Höhe in `HEIGHT` (render.js) und, falls brennbar, `BLAZE_SPOTS` (tour-models.js). Neue Dienste erscheinen
 von selbst beim Einfärben (Name und Zeichen in `layers.js`), Fakten im Handbuch kommen aus `config.js`.
 `serviceReach()` in `engine.js` ist neu und rein lesend: dieselbe Regel wie in `analyze()`.
 
