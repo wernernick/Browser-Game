@@ -23,7 +23,7 @@ const COLOR = {
 
 export function houseLacks(info, house) {
   const entry = info.buildings.get(house.id);
-  if (!entry) return [];
+  if (!entry || entry.burning > 0) return [];   // im Brand zählt nur der Brand
   const lacks = HOUSE_LEVELS[house.level].needs.filter((need) => !entry.supplies.has(need));
   return entry.connected ? lacks : ['road', ...lacks];
 }
@@ -38,7 +38,7 @@ export function findSigns(city, info) {
     if (kind === 'event') kind = info.events.find((e) => e.target === building.id)?.type ?? 'event';
     if (!kind && building.type === 'house') kind = houseLacks(info, building)[0] ?? null;
     if (kind) {
-      signs.push({ kind, wish: false, event: entry.problem === 'event', building, count: 1 });
+      signs.push({ kind, wish: false, event: entry.problem === 'event' || kind === 'fire', building, count: 1 });
     } else if (building.type === 'house') {
       const { next, missing } = houseStatus(info, building);
       if (next === null || missing.length === 0 || missing.includes('residents')) continue;

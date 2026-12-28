@@ -20,6 +20,7 @@ import {
 } from './texts.js';
 import { createSettingsForm, createTradeForm, renderEvents, setSwitch } from './panels.js';
 import { setIcon } from './icons.js';
+import { createBuildMenu } from './catalog.js';
 
 const TAP_CELL = 44;       // ab dieser Feldgröße trifft der Finger sicher
 const DRAW_CELL = 32;      // Ziehen folgt dem Finger, das verzeiht kleinere Felder
@@ -42,6 +43,7 @@ function create(tag, className, text) {
 export function createUI(game) {
   const { state, view } = game;
   const canvas = $('map');
+  const menu = createBuildMenu($('tools'));
   const tools = [...document.querySelectorAll('[data-tool]')];
   const modals = {
     goals: $('goals-modal'), missions: $('missions-modal'),
@@ -134,7 +136,7 @@ export function createUI(game) {
     const building = state.city.buildings.find((b) => b.id === id) ?? null;
     if (wanted) {
       chooseTool(wanted);
-      tools.find((el) => el.dataset.tool === wanted)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      menu.show(wanted);
     }
     if (!building) return;
     if (wanted === 'demolish') {

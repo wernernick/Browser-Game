@@ -1,13 +1,16 @@
 // Colonia Aurelia – Bausteine für Fenster und Anzeigen: Regler, Handel, Ereignisse.
 // Baut nur DOM; geändert wird allein, was die Rückrufe des Aufrufers tun.
 //
-//   createSettingsForm(settings, { running, free, onChange })
+//   createSettingsForm(settings, { running, free, safe, onChange })
 //       Schwierigkeitsgrad, Ereignisse und alle Regler als { el, refresh(), map }.
 //       settings (city.settings oder eine Kopie von state.prefs.city) wird direkt
 //       geändert, danach folgt onChange(). running: laufende Stadt, ohne Startkapital.
 //       free: zusätzlich Landschaft und Größe; map = { landscape, size } ist die Wahl.
 //   createTradeForm(city, info, onChange)   { el, refresh(info) }, ändert city.trade
+//       safe: Mission ohne Gefahren, der Regler dafür weicht einem Hinweis.
 //   renderEvents(el, events, onPick)        Chips aus eventsRunning() (texts.js)
+//   createLayerBar(el, onPick)              Leiste zum Einfärben der Karte; onPick(Kennung | null)
+//       { set(id | null, city, info) }: zeigt Wahl, Satz und Legende, null blendet sie aus
 //   setSwitch(el, on)                       Schalter .switch
 
 import {
@@ -17,6 +20,7 @@ import {
   changeSetting, difficultyOf, difficultySettings, setTrade,
 } from './state.js';
 import { icon } from './icons.js';
+import { LAYERS, TONES, describeLayer } from './layers.js';
 
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 let nextId = 1;
@@ -76,7 +80,7 @@ function select(id, onPick) {
   return { el, set(value) { input.selectedIndex = options.findIndex((o) => o.value === value); } };
 }
 
-export function createSettingsForm(settings, { running = false, free = false, onChange = () => {} } = {}) {
+export function createSettingsForm(settings, { running = false, free = false, safe = false, onChange = () => {} } = {}) {
   const el = create('div', 'form');
   const map = { landscape: Object.keys(FREE.landscapes)[0], size: FREE.sizes[1].value };
   const updates = [];
@@ -120,12 +124,22 @@ export function createSettingsForm(settings, { running = false, free = false, on
     (field) => field.set(settings.events, settings.events === 'off'
       ? 'Aus: Es passiert nichts Unerwartetes.' : 'Feuer, Dürre, Feste und mehr. Jederzeit umstellbar.'));
 
+  if (safe) {
+    const field = create('div', 'field');
+    field.append(create('span', 'field-title', SETTINGS.hazards.name), create('p', 'field-note', 'In dieser Mission kann nichts abbrennen.'));
+    el.append(field);
+  } else {
+    add(el, choice(SETTINGS.hazards.name, SETTINGS.hazards.options, (value) => change('hazards', value)),
+      (field) => field.set(settings.hazards, settings.hazards === 'off'
+        ? 'Aus: Kein Gebäude brennt ab.' : 'Gebäude können abbrennen. Eine Feuerwache in der Nähe schützt sie.'));
+  }
+
   const details = create('details', 'details');
   details.append(create('summary', '', 'Weitere Regler'));
   const list = create('div', 'form');
   details.append(list);
   for (const id of Object.keys(SETTINGS)) {
-    if (id === 'events' || (running && id === 'startMoney')) continue;
+    if (id === 'events' || id === 'hazards' || (running && id === 'startMoney')) continue;
     add(list, select(id, (value) => change(id, value)), (field) => field.set(settings[id]));
   }
   el.append(details);
@@ -175,17 +189,67 @@ export function createTradeForm(city, info, onChange = () => {}) {
 /** onPick(event) beim Antippen: Text zeigen oder zum Gebäude springen. */
 export function renderEvents(el, events, onPick) {
   // Nur bei Änderung neu bauen, damit ein Tipp nicht ins Leere geht.
-  const key = events.map((e) => `${e.type}${e.months}${e.building?.id ?? ''}`).join();
+  const key = events.map((e) => `${e.type}${e.months}${e.building?.id ?? ''}${e.note ?? ''}`).join();
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.hidden = events.length === 0;
   el.replaceChildren(...events.map((event) => {
     const chip = create('button', `event-chip${event.good ? ' is-good' : ''}`);
     chip.type = 'button';
-    chip.append(create('span', '', event.name), create('span', 'event-months', `noch ${event.months} Mon.`));
+    chip.append(create('span', '', event.name));
+    const note = event.note ?? `noch ${event.months} Mon.`;
+    if (note) chip.append(create('span', 'event-months', note));
     chip.addEventListener('click', () => onPick(event));
     return withIcon(chip, event.type);
   }));
+}
+
+export function createLayerBar(el, onPick) {
+  const row = create('div', 'layer-row');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Karte einfärben nach');
+  const buttons = LAYERS.map(({ id, name, icon: sign }) => {
+    const button = withIcon(create('button', 'btn', name), sign);
+    button.type = 'button';
+    button.addEventListener('click', () => onPick(id));
+    row.append(button);
+    return [id, button];
+  });
+  const text = create('p', 'layer-text');
+  const legend = create('ul', 'legend');
+  const close = create('button', 'btn');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Karte normal zeigen');
+  close.innerHTML = icon('close');
+  close.addEventListener('click', () => onPick(null));
+  const body = create('div', 'layer-body');
+  body.append(text, legend);
+  const foot = create('div', 'layer-foot');
+  foot.append(body, close);
+  el.replaceChildren(row, foot);
+  /** Dieselben Striche wie auf der Karte (render.js). */
+  const swatch = ({ color, glyph }) => {
+    const lines = glyph.map((stroke) => `M${stroke.map(([x, y]) => `${x} ${y}`).join('L')}`).join('');
+    return `<svg viewBox="-16 -16 32 32" aria-hidden="true"><rect x="-15" y="-15" width="30" height="30" rx="6" fill="${color}"/><path d="${lines}" fill="none" stroke="#1d120a" stroke-width="9" stroke-linecap="round"/><path d="${lines}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round"/></svg>`;
+  };
+  let shown = null;
+  return {
+    set(id, city, info) {
+      el.hidden = id === null;
+      if (id === null) { shown = null; return; }
+      for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === id));
+      const now = describeLayer(city, info, id);
+      text.textContent = now.text;
+      legend.replaceChildren(...now.legend.map((tone) => {
+        const li = create('li', '', TONES[tone].name);
+        li.insertAdjacentHTML('afterbegin', swatch(TONES[tone]));
+        return li;
+      }));
+      // Nur bei neuer Wahl hinschieben, sonst rutschte die Reihe jeden Monat unter dem Finger weg.
+      if (shown !== id) buttons.find(([key]) => key === id)?.[1].scrollIntoView({ block: 'nearest', inline: 'center' });
+      shown = id;
+    },
+  };
 }
 
 export const setSwitch = (el, on) => el.setAttribute('aria-checked', String(Boolean(on)));

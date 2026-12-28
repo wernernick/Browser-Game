@@ -619,6 +619,72 @@ const BUILD = {
     line(c, [[x + 3, y - 20], [x + 13, y - 34]], '#e8c45a', 3);
     for (const [u, v] of [[1.8, 0.9], [0.9, 1.8]]) tree(c, u, v, 1, 0.6);
   },
+  firehouse(c) {
+    plot(c, 1, '#c9b78f', 0.02);
+    shade(c, 0.1, 0.12, 0.9, 0.74);
+    // Halle mit zwei Toren, dahinter der Wachturm mit Umgang und Glocke
+    box(c, 0.06, 0.08, 0.38, 0.4, 0, 1.14, '#d9a67c', '#b27c55');
+    opening(c, 'l', 0.17, 0.4, 0.1, 0.78, 0.98, '#4a3020');
+    opening(c, 'r', 0.18, 0.38, 0.1, 0.78, 0.98, '#4a3020');
+    box(c, 0.02, 0.04, 0.42, 0.44, 1.14, 1.2, '#8b6238', '#6b4a2b', '#b98d52');
+    for (const [u, v] of [[0.05, 0.07], [0.39, 0.07], [0.05, 0.41], [0.39, 0.41]]) line(c, [P(u, v, 1.2), P(u, v, 1.62)], '#6b4a2b', 2.6);
+    oval(c, ...P(0.22, 0.24, 1.47), 5, 6, '#e8c45a');
+    oval(c, ...P(0.22, 0.24, 1.39), 6.4, 2.4, '#b8923a');
+    poly(c, [P(0, 0.46, 1.6), P(0.44, 0.46, 1.6), P(0.22, 0.24, 1.86)], TILE[0], TILE[1]);
+    poly(c, [P(0.44, 0.02, 1.6), P(0.44, 0.46, 1.6), P(0.22, 0.24, 1.86)], TILE[2], TILE[1]);
+    box(c, 0.38, 0.1, 0.94, 0.72, 0, 0.5, '#e6c39a', '#bf9468');
+    box(c, 0.38, 0.1, 0.942, 0.722, 0, 0.08, '#a8392a', '#852b20');
+    for (const u of [0.43, 0.69]) {
+      opening(c, 'l', u, 0.72, 0.19, 0, 0.36, '#a8392a');
+      line(c, [P(u + 0.095, 0.722, 0.02), P(u + 0.095, 0.722, 0.35)], '#5f1f16', 1.6);
+    }
+    opening(c, 'r', 0.32, 0.94, 0.16, 0.18, 0.36, '#46607a');
+    gable(c, 0.34, 0.04, 0.99, 0.78, 0.5, 0.3, TILE, '#e6c39a');
+    // Löschwasser, Eimer und Leiter
+    const [x, y] = P(0.2, 0.74);
+    oval(c, x + 4, y + 1, 15, 7, 'rgba(45,30,10,.25)');
+    poly(c, [[x - 13, y - 17], [x + 13, y - 17], [x + 12, y + 1], [x, y + 6], [x - 12, y + 1]], '#8b6238', '#5a3d20');
+    line(c, [[x - 13, y - 9], [x, y - 4], [x + 13, y - 9]], '#4a3a2c', 2);
+    oval(c, x, y - 17, 13, 6.5, '#b98d52');
+    oval(c, x, y - 17, 10, 4.8, '#4aa8c6');
+    oval(c, x - 3, y - 18.5, 3, 1.3, '#c8edf7');
+    for (const [u, v] of [[0.46, 0.88], [0.6, 0.9]]) {
+      const [a, b] = P(u, v);
+      poly(c, [[a - 5, b - 9], [a + 5, b - 9], [a + 3.6, b], [a - 3.6, b]], '#a97c4a', '#5a3d20');
+      oval(c, a, b - 9, 5, 2.2, '#62b0cc');
+    }
+    for (const d of [0, 0.09]) line(c, [P(0.8 + d, 0.94, 0), P(0.8 + d, 0.76, 0.56)], '#d9b26c', 2.4);
+    for (let i = 1; i < 6; i++) line(c, [P(0.8, 0.94 - i * 0.03, i * 0.093), P(0.89, 0.94 - i * 0.03, i * 0.093)], '#d9b26c', 1.6);
+  },
+  ruin(c, { seed = 0 }) {
+    plot(c, 1, '#6d6152', 0.03);
+    for (let i = 0; i < 9; i++) {
+      oval(c, ...P(0.16 + noise(seed, i, 1) * 0.68, 0.16 + noise(seed, i, 2) * 0.68), 9, 4.5, i % 2 ? 'rgba(30,24,20,.55)' : 'rgba(150,140,126,.5)');
+    }
+    // Abgebrochene Mauern: hinten hoch, vorn nur noch Reste
+    const wall = (u0, v0, u1, v1, heights, face) => {
+      const n = heights.length - 1;
+      const at = (i) => [u0 + ((u1 - u0) * i) / n, v0 + ((v1 - v0) * i) / n];
+      const top = heights.map((h, i) => P(...at(i), h));
+      poly(c, [P(u0, v0), ...top, P(u1, v1)], face, 'rgba(25,15,8,.6)');
+      line(c, top, '#2c231d', 3);
+    };
+    const jag = (k) => 0.12 + noise(seed, k, 4) * 0.16;
+    wall(0.12, 0.14, 0.88, 0.14, [0.62, 0.5, 0.56, jag(1), 0.3, 0.2], '#a08a70');
+    wall(0.12, 0.14, 0.12, 0.86, [0.62, 0.44, 0.5, jag(2), 0.16], '#7d6a55');
+    flat(c, 0.2, 0.22, 0.8, 0.8, '#3a3029');
+    for (const [a, b, d, e, h] of [[0.18, 0.7, 0.62, 0.22, 0.5], [0.28, 0.26, 0.78, 0.66, 0.36], [0.5, 0.84, 0.84, 0.4, 0.22]]) {
+      const shift = noise(seed, a, 6) * 0.08;
+      line(c, [P(a + shift, b), P(d, e - shift, h)], '#1f1813', 5);
+      line(c, [P(a + shift, b, 0.02), P(d, e - shift, h + 0.02)], '#4b3a2d', 1.6);
+    }
+    wall(0.88, 0.5, 0.88, 0.88, [0.1, 0.24, 0.12], '#8d7861');
+    wall(0.4, 0.88, 0.88, 0.88, [0.05, 0.16, 0.08, 0.2, 0.12], '#ab947a');
+    for (let i = 0; i < 7; i++) {
+      const [x, y] = P(0.22 + noise(seed, i, 7) * 0.6, 0.3 + noise(seed, i, 8) * 0.58);
+      poly(c, [[x - 6, y], [x - 2, y - 6], [x + 4, y - 5], [x + 6, y + 1], [x, y + 3]], i % 3 ? '#8f8170' : '#b0553a', 'rgba(25,15,8,.4)');
+    }
+  },
   garden(c) {
     plot(c, 1, '#7fa24c', 0.03);
     flat(c, 0.42, 0.06, 0.58, 0.94, '#e0d0a2');
@@ -642,7 +708,69 @@ const BUILD = {
 export function building(c, type, { level = 0, empty = false, stage = 2, seed = 0, links = 10 } = {}) {
   if (type === 'road') road(c, links);
   else if (type === 'house') house(c, level, empty, seed);
-  else BUILD[type]?.(c, { stage });
+  else BUILD[type]?.(c, { stage, seed });
+}
+
+/** Ruß auf allem, was schon gemalt ist: für brennende Gebäude. */
+export function soot(c, span) {
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  const dark = c.createLinearGradient(0, -100, 0, span * 50);
+  dark.addColorStop(0, 'rgba(20,10,5,.72)');
+  dark.addColorStop(1, 'rgba(40,20,8,.3)');
+  c.fillStyle = dark;
+  c.fillRect(-span * 50 - 20, -120, span * 100 + 40, span * 50 + 140);
+  c.restore();
+}
+
+/** Fläche, in der blaze() zeichnet; high = Höhe des Gebäudes in Feldern. */
+export const blazeBox = (span, high) => [-span * 46 - 6, -high * 50 - 112, span * 46 + 44, span * 50 + 6];
+
+/**
+ * Brennendes Gebäude, Ursprung an seiner Ecke. stage 1 bis 3: so lange brennt es schon.
+ * Flammen schlagen aus dem Dach und lecken unten an den beiden sichtbaren Wänden.
+ */
+export function blaze(c, span, high, stage, t) {
+  const flame = (x, y, size, i) => {
+    const h = size * (1 + Math.sin(t * 9 + i * 2.3) * 0.18 + Math.sin(t * 14 + i) * 0.1);
+    const lean = Math.sin(t * 5 + i * 1.7) * size * 0.12 + size * 0.1;
+    for (const [k, color] of [[1, 'rgba(214,66,24,.88)'], [0.72, 'rgba(244,138,40,.95)'], [0.42, '#ffe27a']]) {
+      const [w, tall] = [size * 0.34 * k, h * k];
+      c.beginPath();
+      c.moveTo(x - w, y - w * 0.4);
+      c.quadraticCurveTo(x - w * 1.1, y - tall * 0.5, x + lean * k, y - tall);
+      c.quadraticCurveTo(x + w * 1.3, y - tall * 0.45, x + w, y - w * 0.4);
+      c.quadraticCurveTo(x, y + w * 0.7, x - w, y - w * 0.4);
+      c.fillStyle = color;
+      c.fill();
+    }
+  };
+  const [mx, my] = P(span / 2, span / 2, high * 0.75);
+  const glow = c.createRadialGradient(mx, my, 4, mx, my, 50 * span + 20);
+  glow.addColorStop(0, `rgba(255,170,60,${0.4 + Math.sin(t * 8) * 0.06})`);
+  glow.addColorStop(1, 'rgba(255,120,30,0)');
+  c.fillStyle = glow;
+  c.fillRect(mx - 50 * span - 20, my - 50 * span - 20, 100 * span + 40, 100 * span + 40);
+  for (let i = 0; i < 5 + stage; i++) {
+    const rise = (t * 0.22 + i / (5 + stage)) % 1;
+    const wide = 7 + rise * 13;
+    oval(c, mx + rise * 26 + Math.sin(t * 0.9 + i * 2) * 5, my - 16 - rise * 78, wide, wide * 0.8, `rgba(52,42,38,${0.62 * (1 - rise)})`);
+  }
+  const n = (2 + stage) * span;
+  for (let i = 0; i < n; i++) {
+    const u = 0.16 + ((i + 0.5) / n) * (span - 0.32);
+    const v = span * (0.3 + noise(i, 3) * 0.4);
+    flame(...P(u, v, high * 0.82), 22 + noise(i, 4) * 12 + stage * 3, i);
+  }
+  for (let i = 0; i < stage * span; i++) {
+    const a = 0.2 + ((i + 0.5) / (stage * span)) * (span - 0.4);
+    if (i % 2) flame(...P(a, span - 0.12), 17 + noise(i, 5) * 8, i + 20);
+    else flame(...P(span - 0.12, a), 17 + noise(i, 6) * 8, i + 30);
+  }
+  for (let i = 0; i < 6; i++) {
+    const rise = (t * 0.6 + noise(i, 9)) % 1;
+    oval(c, mx + (noise(i, 8) - 0.4) * 60 * span + rise * 14, my - rise * 70, 1.5, 1.5, `rgba(255,200,90,${1 - rise})`);
+  }
 }
 
 /** Fläche [x0, y0, x1, y1] in Einheiten ab der Gebäudeecke, in der lively() zeichnet. */
@@ -744,6 +872,7 @@ const TUNICS = ['#d9d2bd', '#b8472f', '#4f7d8c', '#c99a3a', '#7d8f4a'];
 const DRESS = {
   carrier: '#9c6b3f', vendor: '#4f7d8c', collector: '#7a2f55', priest: '#f4f0e4',
   bearer: '#5f86a8', farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a',
+  fireman: '#b3301f',
 };
 
 /** Figur mit den Füßen im Ursprung, etwa 26 Einheiten hoch. facing: -1 links, 1 rechts. */
@@ -757,7 +886,16 @@ export function figure(c, w, facing) {
   if (w.kind === 'collector' || w.kind === 'priest') line(c, [[-4, -19], [5, -9]], w.kind === 'priest' ? '#b8472f' : '#e8c45a', 2);
   oval(c, 0, -24, 4, 4.2, '#e0ac82');
   oval(c, -facing * 0.8, -26, 4, 2.6, w.kind === 'priest' ? '#f4f0e4' : '#4a3020');
-  if (w.kind === 'farmer') {
+  if (w.kind === 'fireman') {
+    oval(c, 0, -27.5, 5.2, 3.4, '#d9a93f');
+    line(c, [[0, -32], [-facing * 3, -30]], '#a8392a', 2.6);
+    if (w.still) splash(c, w);
+    else {
+      const x = facing * 6;
+      poly(c, [[x - 3.5, -12], [x + 3.5, -12], [x + 2.5, -5], [x - 2.5, -5]], '#8b6238', '#4a3020');
+      oval(c, x, -12, 3.5, 1.5, '#7cc4dc');
+    }
+  } else if (w.kind === 'farmer') {
     oval(c, 0, -27, 7.5, 2.6, '#e6cd7a');
     line(c, [[facing * 4, -15], [facing * 12, -3]], '#6b4a2b', 2);
   } else if (w.kind === 'bearer' || w.load === 'pots') {
@@ -776,3 +914,23 @@ export function figure(c, w, facing) {
     oval(c, facing * 7, -13, 3, 2, '#d9542f');
   }
 }
+
+/** Eimer in hohem Bogen auf den Brand; w.dx, w.dy zeigen zum Gebäude. */
+function splash(c, w) {
+  const [tx, ty] = [(w.dx - w.dy) * 32, (w.dx + w.dy) * 16 - 26];
+  const throwing = (w.phase * 0.11) % 1;
+  const arm = throwing < 0.5 ? 1 : 0;
+  const [bx, by] = [Math.sign(tx) * (5 + arm * 4), -13 - arm * 7];
+  line(c, [[0, -17], [bx, by]], '#e0ac82', 2.4);
+  poly(c, [[bx - 3.5, by - 3], [bx + 3.5, by - 3], [bx + 2.5, by + 4], [bx - 2.5, by + 4]], '#8b6238', '#4a3020');
+  if (!arm) return;
+  for (let i = 0; i < 14; i++) {
+    const k = throwing * 2.6 - i * 0.045;
+    if (k < 0 || k > 1) continue;
+    const spread = (noise(i, 2) - 0.5) * 9 * k;
+    oval(c, bx + (tx - bx) * k + spread, by + (ty - by) * k - Math.sin(k * Math.PI) * 15 + spread * 0.5,
+      1.4 + noise(i, 4) * 1.3, 1.6 + noise(i, 4) * 1.5, i % 3 ? '#bfe6f5' : '#6fbfe0');
+  }
+}
+/** Platz des Wasserbogens um die Füße. */
+export const SPLASH_BOX = Object.freeze([-40, -66, 40, 12]);

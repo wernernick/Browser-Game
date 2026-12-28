@@ -20,9 +20,11 @@
   {
     "imports": {
       "./js/advisor.js": "./js/advisor.js?v=7",
+      "./js/catalog.js": "./js/catalog.js?v=7",
       "./js/config.js": "./js/config.js?v=7",
       "./js/engine.js": "./js/engine.js?v=7",
       "./js/icons.js": "./js/icons.js?v=7",
+      "./js/layers.js": "./js/layers.js?v=7",
       "./js/levels.js": "./js/levels.js?v=7",
       "./js/panels.js": "./js/panels.js?v=7",
       "./js/render.js": "./js/render.js?v=7",
@@ -62,6 +64,7 @@
       <div class="corner">
         <button type="button" id="undo-button" class="btn" aria-label="Rückgängig" data-icon="undo" disabled></button>
         <button type="button" id="sound-button" class="btn" aria-label="Ton" aria-pressed="true" data-icon="sound-on"></button>
+        <button type="button" id="layer-button" class="btn" aria-label="Karte einfärben" aria-pressed="false" data-icon="layers"></button>
       </div>
 
       <div class="notices">
@@ -74,6 +77,9 @@
         <button type="button" id="advisor-go" class="advisor-go"><span data-icon="advisor"></span><span id="advisor-text"></span></button>
         <button type="button" id="advisor-close" class="btn" aria-label="Berater ausblenden" data-icon="close"></button>
       </div>
+
+      <!-- Karte einfärben: createLayerBar() in js/panels.js -->
+      <section id="layers" class="layers" aria-label="Karte einfärben" hidden></section>
 
       <section id="info" class="info" aria-live="polite" hidden>
         <div class="info-head">
@@ -91,24 +97,8 @@
       </section>
     </main>
 
-    <nav id="tools" class="tools" aria-label="Bauen">
-      <button type="button" class="tool" data-tool="look" aria-pressed="true"><canvas data-paint="look"></canvas><span class="tool-name">Ansehen</span><span class="tool-cost"></span></button>
-      <button type="button" class="tool" data-tool="demolish" aria-pressed="false"><canvas data-paint="demolish"></canvas><span class="tool-name">Abriss</span><span class="tool-cost"></span></button>
-      <button type="button" class="tool" data-tool="road" aria-pressed="false"><canvas data-paint="road"></canvas><span class="tool-name">Straße</span><span class="tool-cost">4</span></button>
-      <button type="button" class="tool" data-tool="house" aria-pressed="false"><canvas data-paint="house"></canvas><span class="tool-name">Wohnplatz</span><span class="tool-cost">15</span></button>
-      <button type="button" class="tool" data-tool="well" aria-pressed="false"><canvas data-paint="well"></canvas><span class="tool-name">Brunnen</span><span class="tool-cost">40</span></button>
-      <button type="button" class="tool" data-tool="farm" aria-pressed="false"><canvas data-paint="farm"></canvas><span class="tool-name">Weizenhof</span><span class="tool-cost">150</span></button>
-      <button type="button" class="tool" data-tool="granary" aria-pressed="false"><canvas data-paint="granary"></canvas><span class="tool-name">Speicher</span><span class="tool-cost">160</span></button>
-      <button type="button" class="tool" data-tool="market" aria-pressed="false"><canvas data-paint="market"></canvas><span class="tool-name">Markt</span><span class="tool-cost">120</span></button>
-      <button type="button" class="tool" data-tool="forum" aria-pressed="false"><canvas data-paint="forum"></canvas><span class="tool-name">Forum</span><span class="tool-cost">200</span></button>
-      <button type="button" class="tool" data-tool="temple" aria-pressed="false"><canvas data-paint="temple"></canvas><span class="tool-name">Tempel</span><span class="tool-cost">300</span></button>
-      <button type="button" class="tool" data-tool="baths" aria-pressed="false"><canvas data-paint="baths"></canvas><span class="tool-name">Therme</span><span class="tool-cost">350</span></button>
-      <button type="button" class="tool" data-tool="theatre" aria-pressed="false"><canvas data-paint="theatre"></canvas><span class="tool-name">Theater</span><span class="tool-cost">450</span></button>
-      <button type="button" class="tool" data-tool="harbour" aria-pressed="false"><canvas data-paint="harbour"></canvas><span class="tool-name">Hafen</span><span class="tool-cost">300</span></button>
-      <button type="button" class="tool" data-tool="claypit" aria-pressed="false"><canvas data-paint="claypit"></canvas><span class="tool-name">Tongrube</span><span class="tool-cost">140</span></button>
-      <button type="button" class="tool" data-tool="pottery" aria-pressed="false"><canvas data-paint="pottery"></canvas><span class="tool-name">Töpferei</span><span class="tool-cost">180</span></button>
-      <button type="button" class="tool" data-tool="garden" aria-pressed="false"><canvas data-paint="garden"></canvas><span class="tool-name">Garten</span><span class="tool-cost">25</span></button>
-    </nav>
+    <!-- Knöpfe und Gruppen: createBuildMenu() in js/catalog.js -->
+    <nav id="tools" class="tools" aria-label="Bauen"></nav>
   </div>
 
   <!-- Ziele, Vorräte, Neustart -->
@@ -130,7 +120,10 @@
       <button type="button" id="settings-button" class="btn"><span data-icon="settings"></span> Einstellungen</button>
       <button type="button" id="trade-button" class="btn"><span data-icon="trade"></span> Handel</button>
     </div>
-    <button type="button" id="tour-button" class="btn"><span data-icon="tour"></span> 3D-Rundgang</button>
+    <div class="btn-row">
+      <button type="button" id="tour-button" class="btn"><span data-icon="tour"></span> 3D-Rundgang</button>
+      <button type="button" id="handbook-button" class="btn"><span data-icon="book"></span> Handbuch</button>
+    </div>
     <button type="button" id="restart-button" class="btn btn-danger"><span data-icon="restart"></span> <span id="restart-label">Mission neu starten</span></button>
     <button type="button" id="missions-button" class="btn"><span data-icon="missions"></span> Missionen</button>
     <a class="btn" href="../"><span data-icon="games"></span> Alle Spiele</a>
@@ -173,6 +166,24 @@
     <form method="dialog" class="modal-foot"><button class="btn btn-primary btn-wide">Fertig</button></form>
   </dialog>
 
+  <!-- Inhalt: createHandbook() in js/catalog.js -->
+  <dialog id="handbook-modal" class="modal" aria-labelledby="handbook-title">
+    <h2 id="handbook-title">Handbuch</h2>
+    <div id="handbook-body"></div>
+    <form method="dialog" class="modal-foot"><button class="btn btn-primary btn-wide">Schließen</button></form>
+  </dialog>
+
+  <!-- Einmaliges Angebot an Städte aus der Zeit vor den Gefahren -->
+  <dialog id="hazards-modal" class="modal" aria-labelledby="hazards-title">
+    <h2 id="hazards-title">Neu: Brände und Feuerwache</h2>
+    <p>Gebäude können jetzt Feuer fangen. Eine Feuerwache in der Nähe verhütet und löscht Brände, sonst bleibt nur eine Ruine. In deiner Stadt ist das noch ausgeschaltet.</p>
+    <p class="field-note">Du kannst es jederzeit unter „Einstellungen“ ändern.</p>
+    <form method="dialog" class="btn-row">
+      <button class="btn" value="off">So lassen</button>
+      <button class="btn btn-primary" value="on">Einschalten</button>
+    </form>
+  </dialog>
+
   <!-- Vollbild; Inhalt und Ablauf: js/tour.js, wird erst beim Öffnen geladen -->
   <dialog id="tour-modal" class="tour" aria-label="Rundgang durch die Stadt">
     <div class="tour-view" data-tour="view"></div>
@@ -210,9 +221,7 @@
 
   <script type="module">
     import { mountIcons } from './js/icons.js';
-    import { paintIcon } from './js/render.js';
     mountIcons(document);
-    for (const el of document.querySelectorAll('[data-paint]')) paintIcon(el, el.dataset.paint);
   </script>
   <script type="module" src="./js/main.js?v=7"></script>
 </body>

@@ -55,6 +55,12 @@ const PATHS = Object.freeze({
   pottery: `<path d="${GLYPHS.goods}"/>`,
   trade: `<path d="${GLYPHS.merchants}"/>`,
   warning: `<path d="${GLYPHS.event}"/>`,
+  layers: '<path d="M12 3 22 8 12 13 2 8ZM2 12.5l10 5 10-5M2 17l10 5 10-5"/>',
+  book: '<path d="M12 6q-4-3-9-2v14q5-1 9 2 4-3 9-2V4q-5-1-9 2ZM12 6v14"/>',
+  home: '<path d="M3 12 12 4l9 8M6 10v10h12V10M10 20v-6h4v6"/>',
+  craft: '<path d="M14 7 5 16a2.1 2.1 0 0 0 3 3l9-9M12 5l3-2 6 6-2 3-3-1-3-3Z"/>',
+  services: `<path d="${GLYPHS.faith}"/>`,
+  shield: '<path d="M12 3l8 3v6q0 6-8 9-8-3-8-9V6Z"/>',
   check: '<path d="m4 12.5 5 5L20 6.5"/>',
   lock: '<path d="M6 11h12v9H6ZM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
 });

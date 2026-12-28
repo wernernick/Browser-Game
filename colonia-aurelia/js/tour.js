@@ -31,12 +31,17 @@ const SUN = normalize([-0.52, 0.6, 0.42]);
 
 /** Durchsichtiges, wird zuletzt gezeichnet. Rauch: [unterer Rand, Höhe] in Feldern. */
 const GLASSY = ['shadow', 'potterySmoke', 'bathsSmoke', 'fireSmoke'];
-const SMOKE = { pottery: [0.4, 0.75], baths: [1.07, 0.74], fire: [0.7, 1.4] };
+const SMOKE = { pottery: [0.4, 0.75], baths: [1.07, 0.74], fire: [0.7, 1.4], blaze: [0.7, 1.4] };
+/** Dachhöhe für Flammen, bei Häusern je Stufe. */
+const ROOF = {
+  house: [0.3, 0.45, 0.65, 0.95, 0.75, 1, 1.05], farm: 0.45, granary: 1, market: 0.35, claypit: 0.05,
+  pottery: 0.5, theatre: 0.6, harbour: 0.8,
+};
 
 const TUNICS = ['#d9d2bd', '#b8472f', '#4f7d8c', '#c99a3a', '#7d8f4a'];
 const DRESS = {
   carrier: '#9c6b3f', vendor: '#4f7d8c', collector: '#7a2f55', priest: '#f4f0e4', bearer: '#5f86a8',
-  farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a',
+  farmer: '#b58a3c', bather: '#e9efe9', actor: '#8e4f8a', fireman: '#b3301f',
 };
 
 function normalize(v) {
@@ -353,7 +358,16 @@ function placeCity(city, info) {
       const [low, rise] = SMOKE[type];
       Object.assign(list.at(-1), { tint: [low, 0, 0], rise });
     };
-    if (burning.has(b.id)) {
+    if (info.buildings.get(b.id)?.burning > 0) {
+      const roof = b.type === 'house' ? ROOF.house[b.level] : ROOF[b.type] ?? 0.7;
+      put('embers', cx, cy);
+      list.at(-1).scale = span;
+      for (let i = 0; i < span * span; i++) {
+        put('blaze', b.x + (i % span) + 0.5, b.y + Math.floor(i / span) + 0.5, dir, roof);
+      }
+      put('fireSmoke', cx, cy, dir, roof - 0.5);
+      Object.assign(list.at(-1), { tint: [SMOKE.blaze[0], 0, 0], rise: SMOKE.blaze[1], scale: 1 + (span - 1) * 0.6 });
+    } else if (burning.has(b.id)) {
       put('fire', cx, cy);
       smoke('fire');
     } else if (SMOKE[b.type] && info.buildings.get(b.id)?.active) smoke(b.type);
@@ -625,21 +639,29 @@ export function openTour(dialog, city, info) {
     const list = [];
     for (const w of crowd.list) {
       const field = w.kind === 'farmer';
-      const x = w.x + (field ? 0 : 0.5 - w.dy * 0.24);
-      const z = w.y + (field ? 0 : 0.5 + w.dx * 0.24);
+      const lane = w.still ? 0 : 0.24;
+      const x = w.x + (field ? 0 : 0.5 - w.dy * lane);
+      const z = w.y + (field ? 0 : 0.5 + w.dx * lane);
       if (Math.hypot(x - eye[0], z - eye[2]) < 0.32) continue;
       const length = Math.hypot(w.dx, w.dy) || 1;
-      const at = { x, z, y: 0.008, cos: w.dy / length, sin: -w.dx / length, phase: w.phase };
+      const at = { x, z, y: 0.008, cos: w.dy / length, sin: -w.dx / length, phase: w.still ? 0 : w.phase };
       list.push({ ...at, model: 'person', tint: rgb(DRESS[w.kind] ?? TUNICS[(w.tone ?? 0) % TUNICS.length]) });
       list.push({ ...at, model: 'shadow' });
       if (w.load) list.push({ ...at, model: 'basket' });
+      if (w.kind === 'fireman') {
+        list.push({ ...at, model: 'helmet' });
+        if (w.still && Math.sin(time * 4 + w.slot * 2) > -0.2) list.push({ ...at, model: 'water' });
+      }
     }
     return list;
   }
 
   function describeBuilding(building) {
     const def = BUILDINGS[building.type];
-    if (building.type === 'house') {
+    const { burning, guarded } = info.buildings.get(building.id) ?? {};
+    if (burning > 0) {
+      say('Es brennt!', guarded ? 'Der Löschtrupp ist schon bei der Arbeit.' : 'Hier fehlt eine Feuerwache in der Nähe.');
+    } else if (building.type === 'house') {
       const { name } = HOUSE_LEVELS[building.level];
       say(name, `Hier wohnen ${Math.floor(building.residents)} Menschen.`);
     } else say(def.name, def.description);

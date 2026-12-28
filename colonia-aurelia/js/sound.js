@@ -1,7 +1,8 @@
 // Colonia Aurelia – kurze, selbst erzeugte Klänge (WebAudio, keine Dateien).
 //
 //   const sound = createSound(state.prefs.sound)
-//   sound.play('build' | 'demolish' | 'undo' | 'upgrade' | 'good' | 'bad' | 'victory')
+//   sound.play('build' | 'demolish' | 'undo' | 'upgrade' | 'good' | 'bad' | 'victory'
+//     | 'alarm' (es brennt) | 'extinguish' (gelöscht) | 'collapse' (abgebrannt))
 //   sound.setEnabled(on)     im Klick auf den Tonknopf aufrufen, dann klingt es sofort
 //
 // Der Audio-Teil des Browsers wird erst bei der ersten Berührung angelegt (iPhone
@@ -18,6 +19,12 @@ const SOUNDS = Object.freeze({
   upgrade: [[0, 0.22, 659, 659, 'sine', 0.4], [0.09, 0.32, 988, 988, 'sine', 0.35]],
   good: [[0, 0.2, 523, 523, 'triangle', 0.45], [0.12, 0.2, 659, 659, 'triangle', 0.45], [0.24, 0.4, 784, 784, 'triangle', 0.45]],
   bad: [[0, 0.3, 233, 220, 'sawtooth', 0.22], [0.26, 0.5, 175, 165, 'sawtooth', 0.22]],
+  // Vier schnelle Schläge einer Feuerglocke: Grundton und zwei unreine Obertöne
+  alarm: [0, 0.17, 0.34, 0.51].flatMap((at) => [
+    [at, 0.34, 740, 735, 'triangle', 0.4], [at, 0.2, 1776, 1770, 'sine', 0.16], [at, 0.1, 3034, 3030, 'sine', 0.09],
+  ]),
+  extinguish: [[0, 0.45, 6500, 500, 'noise', 0.55], [0.12, 0.42, 3200, 300, 'noise', 0.35], [0.34, 0.3, 523, 784, 'sine', 0.28]],
+  collapse: [[0, 0.45, 1300, 90, 'noise', 0.8], [0, 0.4, 95, 38, 'triangle', 0.9], [0.16, 0.4, 700, 80, 'noise', 0.6], [0.24, 0.3, 70, 34, 'triangle', 0.7]],
   victory: [
     [0, 0.18, 392, 392, 'sawtooth', 0.2], [0.18, 0.18, 523, 523, 'sawtooth', 0.2],
     [0.36, 0.18, 659, 659, 'sawtooth', 0.2], [0.54, 0.7, 784, 784, 'sawtooth', 0.22],

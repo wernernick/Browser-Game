@@ -17,6 +17,7 @@
 //       selected  Gebäude {type, x, y} mit Rahmen
 //       ghost     {type, x, y, ok}: Vorschau beim Bauen (ok=false: rot)
 //       coverage  coverageRect(...): eingefärbter Wirkungsbereich
+//       layer     Kennung aus layers.js: Karte nach Brandgefahr oder Dienst einfärben
 //   view.cellAt(clientX, clientY)     Bodenfeld {x, y} oder null
 //   view.pick(clientX, clientY)       wie cellAt, trifft aber auch Dächer und Wände
 //   view.panBy(dx, dy)                Verschieben in CSS-Pixeln
@@ -30,6 +31,7 @@ import { BUILDINGS, TERRAIN } from './config.js';
 import { createIndex } from './engine.js';
 import { createWalkers } from './walkers.js';
 import { findSigns, bundle, drawSign } from './signs.js';
+import { readLayer, TONES } from './layers.js';
 import * as art from './sprites.js';
 
 export const MIN_TILE = 30;          // Kachelbreite in CSS-Pixeln
@@ -54,8 +56,9 @@ const FIGURE_BOX = [-17, -36, 17, 5];   // Platz einer Figur um ihre Füße
 const HEIGHT = {
   road: 0, house: [0.4, 0.55, 0.75, 1.1, 0.85, 1.1, 1.4], well: 0.8, farm: 0.4, granary: 1.2,
   market: 0.45, temple: 1.4, claypit: 0.1, pottery: 0.6, forum: 0.7, garden: 0.2,
-  baths: 1.1, theatre: 0.9, harbour: 0.9,
+  baths: 1.1, theatre: 0.9, harbour: 0.9, firehouse: 0.9, ruin: 0.2,
 };
+const heightOf = (b) => (b.type === 'house' ? HEIGHT.house[b.level] : HEIGHT[b.type] ?? 0.8);
 
 // --- Knopf-Bilder ------------------------------------------------------------
 
@@ -264,6 +267,10 @@ export function createRenderer(canvas) {
       const stage = Math.min(2, Math.floor((b.progress || 0) * 3));
       return { key: `farm${stage}`, opts: { stage } };
     }
+    if (b.type === 'ruin') {
+      const seed = Math.floor(art.noise(b.x, b.y, 3) * 4);
+      return { key: `ruin${seed}`, opts: { seed } };
+    }
     return { key: b.type, opts: {} };
   };
 
@@ -321,8 +328,14 @@ export function createRenderer(canvas) {
     for (const b of city.buildings) {
       if (b.type === 'road' || !BUILDINGS[b.type]) continue;
       const span = BUILDINGS[b.type].size;
-      const { key, opts } = buildingLook(b);
-      add({ x: b.x, y: b.y, span, depth: b.x + b.y + span, key, paint: (g) => art.building(g, b.type, opts) }, span);
+      const look = buildingLook(b);
+      const burning = info?.buildings.get(b.id)?.burning > 0;
+      const key = burning ? `${look.key}*` : look.key;
+      const paint = (g) => {
+        art.building(g, b.type, look.opts);
+        if (burning) art.soot(g, span);
+      };
+      add({ x: b.x, y: b.y, span, depth: b.x + b.y + span, key, paint }, span);
       if (inside(b.x, b.y)) cells[b.y * size + b.x].look += `|${key}`;
     }
     things.sort((a, b) => a.depth - b.depth);
@@ -332,6 +345,15 @@ export function createRenderer(canvas) {
     const burning = new Set((info?.events ?? []).filter((e) => e.type === 'fire').map((e) => e.target));
     for (const b of city.buildings) {
       const span = BUILDINGS[b.type]?.size;
+      const months = info?.buildings.get(b.id)?.burning ?? 0;
+      if (months > 0) {
+        const high = heightOf(b);
+        effects.push({
+          type: 'blaze', x: b.x, y: b.y, depth: b.x + b.y + span + 0.01, seed: b.id,
+          box: art.blazeBox(span, high), paint: (g, t) => art.blaze(g, span, high, Math.min(3, Math.ceil(months)), t),
+        });
+        continue;
+      }
       if (burning.has(b.id)) {
         effects.push({ type: 'fire', x: b.x + span / 2 - 0.5, y: b.y + span / 2 - 0.5, depth: b.x + b.y + span + 0.01, seed: b.id });
       }
@@ -505,23 +527,23 @@ export function createRenderer(canvas) {
     drawn = [];
     const k = cam.tile / 100 * ratio;
     const movers = [];
-    if (cam.tile >= LIVELY_TILE) {
-      for (const { type, x, y, depth, seed } of effects) {
-        const [px, py] = screen(x, y);
-        movers.push({
-          px: px * ratio, py: py * ratio, scale: k, box: art.LIVELY[type], x: Math.floor(x), y: Math.floor(y), depth,
-          paint: (g) => art.lively(g, type, time + seed),
-        });
-      }
+    for (const { type, x, y, depth, seed, box = art.LIVELY[type], paint = (g, t) => art.lively(g, type, t) } of effects) {
+      if (type !== 'blaze' && cam.tile < LIVELY_TILE) continue;     // Brände sieht man immer
+      const [px, py] = screen(x, y);
+      movers.push({
+        px: px * ratio, py: py * ratio, scale: k, box, x: Math.floor(x), y: Math.floor(y), depth,
+        paint: (g) => paint(g, time + seed),
+      });
     }
     for (const w of crowd.list) {
       // Auf der Straße rechts gehen, damit Gegenverkehr aneinander vorbeikommt.
       const onField = w.kind === 'farmer';
-      const x = w.x + (onField ? 0 : 0.5 - w.dy * 0.17);
-      const y = w.y + (onField ? 0 : 0.5 + w.dx * 0.17);
+      const lane = w.still ? 0 : 0.17;
+      const x = w.x + (onField ? 0 : 0.5 - w.dy * lane);
+      const y = w.y + (onField ? 0 : 0.5 + w.dx * lane);
       const [px, py] = screen(x, y);
       movers.push({
-        px: px * ratio, py: py * ratio, scale: k * 1.15, box: FIGURE_BOX, x: Math.floor(x), y: Math.floor(y),
+        px: px * ratio, py: py * ratio, scale: k * 1.15, box: w.still ? art.SPLASH_BOX : FIGURE_BOX, x: Math.floor(x), y: Math.floor(y),
         // Auf einem Feld eines großen Gebäudes (Acker) vor diesem zeichnen.
         depth: onField ? Math.floor(w.x) + Math.floor(w.y) + 2.5 : x + y,
         paint: (g) => art.figure(g, w, w.dx - w.dy >= 0 ? 1 : -1),
@@ -533,16 +555,47 @@ export function createRenderer(canvas) {
 
   // --- Zeichen und Markierungen -------------------------------------------------------
 
-  const heightOf = (b) => (b.type === 'house' ? HEIGHT.house[b.level] : HEIGHT[b.type]);
+  /** Dunkelt die Karte ab und färbt Reichweite und Gebäude; jede Farbe hat auch eine eigene Form. */
+  function drawLayer({ cells: covered, marks: list, sources }) {
+    top.fillStyle = 'rgba(24,16,10,.42)';
+    top.fillRect(0, 0, marks.width, marks.height);
+    for (const cell of covered) {
+      place(top, cell % mapSize, Math.floor(cell / mapSize));
+      diamond(top, 1.01, 1.01, 'rgba(120,205,225,.3)');
+    }
+    for (const { building: b, tone } of list) {
+      const { size } = BUILDINGS[b.type];
+      const { color, glyph } = TONES[tone];
+      place(top, b.x + 0.05, b.y + 0.05);
+      diamond(top, size - 0.1, size - 0.1, `${color}b8`, color, 3);
+      if (cam.tile < 44) continue;
+      const [x, y] = [art.sx(size / 2, size / 2), art.sy(size / 2, size / 2)];
+      top.lineCap = 'round';
+      top.lineJoin = 'round';
+      for (const [style, w] of [['#1d120a', 11], ['#fff', 5]]) {
+        top.strokeStyle = style;
+        top.lineWidth = w;
+        top.beginPath();
+        for (const stroke of glyph) stroke.forEach(([a, c], i) => top[i ? 'lineTo' : 'moveTo'](x + a, y + c));
+        top.stroke();
+      }
+    }
+    for (const b of sources) {
+      const { size } = BUILDINGS[b.type];
+      place(top, b.x, b.y);
+      diamond(top, size, size, null, '#ffffff', 5);
+    }
+  }
 
-  function drawMarks({ selected, ghost, coverage }) {
-    const key = [infoCount, cam.x, cam.y, cam.tile, selected && [selected.id, selected.x, selected.y],
+  function drawMarks({ selected, ghost, coverage, layer }) {
+    const key = [infoCount, layer, cam.x, cam.y, cam.tile, selected && [selected.id, selected.x, selected.y],
       ghost && Object.values(ghost), coverage && Object.values(coverage)].join('|');
     if (key === marksKey) return;
     marksKey = key;
     top.setTransform(1, 0, 0, 1, 0, 0);
     top.clearRect(0, 0, marks.width, marks.height);
 
+    if (layer && known) drawLayer(readLayer(shown, known, layer));
     if (coverage) {
       const x0 = Math.max(0, coverage.x0);
       const y0 = Math.max(0, coverage.y0);
@@ -575,7 +628,7 @@ export function createRenderer(canvas) {
       return [px, py - heightOf(b) * cam.tile / 2 - 4];
     };
     const far = cam.tile < BUNDLE_TILE;
-    const list = bundle(far ? signs.filter((s) => !s.wish) : signs, position, far ? BUNDLE_DISTANCE : cam.tile * 0.8, far);
+    const list = bundle(signs.filter((s) => (layer ? s.kind === 'fire' : !(far && s.wish))), position, far ? BUNDLE_DISTANCE : cam.tile * 0.8, far);
     const scale = Math.max(0.8, Math.min(1.1, cam.tile / 88)) * ratio;
     for (const sign of list) {
       if (sign.x < -30 || sign.x > width + 30 || sign.y < -10 || sign.y > height + 50) continue;
@@ -585,7 +638,7 @@ export function createRenderer(canvas) {
     top.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  function draw(city, { info = null, selected = null, ghost = null, coverage = null } = {}) {
+  function draw(city, { info = null, selected = null, ghost = null, coverage = null, layer = null } = {}) {
     let changed = [];
     if (city !== shown || info === null || info !== known) {
       mapSize = city.map.size;
@@ -598,7 +651,7 @@ export function createRenderer(canvas) {
     crowd.sync(city, info);
     drawScene(changed);
     drawMoving();
-    drawMarks({ selected, ghost, coverage });
+    drawMarks({ selected, ghost, coverage, layer });
   }
 
   function cellAt(clientX, clientY) {
@@ -633,7 +686,7 @@ export function createRenderer(canvas) {
       for (const b of shown.buildings) {
         const def = BUILDINGS[b.type];
         if (!def || b.type === 'road') continue;
-        const h = b.type === 'house' ? HEIGHT.house[b.level] : HEIGHT[b.type];
+        const h = heightOf(b);
         const depth = b.x + b.y + def.size;
         if (best && depth <= best.depth) continue;
         for (let lift = 0; lift <= h + 0.001; lift += 0.1) {

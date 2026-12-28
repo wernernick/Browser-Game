@@ -188,7 +188,36 @@ button:disabled { opacity: .45; cursor: default; }
 .advisor-go:disabled { opacity: 1; }
 .advisor .btn { border: 0; background: none; color: var(--muted); padding: 0; }
 .map-wrap > .info { z-index: 2; }
-.advisor:has(~ .info:not([hidden])) { display: none; }
+.advisor:has(~ .info:not([hidden])), .advisor:has(~ .layers:not([hidden])), .layers:has(~ .info:not([hidden])) { display: none; }
+/* Karte einfärben: Auswahl und Legende am Platz des Beraters */
+.layers {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(58, 44, 32, .95);
+  box-shadow: 0 4px 14px rgba(20, 10, 2, .4);
+  font-size: 13px;
+}
+.layer-row { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
+.layer-row .btn { flex: none; padding: 0 10px 0 8px; background: var(--bg); font-size: 13px; }
+.layer-row .btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #33240f; font-weight: 700; }
+.layer-foot { display: flex; align-items: center; gap: 8px; }
+.layer-body { flex: 1; min-width: 0; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.legend:empty { display: none; }
+.legend li { display: flex; align-items: center; gap: 4px; }
+.legend svg { width: 15px; height: 15px; }
+#layer-button[aria-pressed="false"] { color: var(--text); }
+#layer-button[aria-pressed="true"] { background: var(--gold); color: #33240f; }
 .info {
   position: absolute;
   left: 8px;
@@ -217,21 +246,41 @@ button:disabled { opacity: .45; cursor: default; }
 .problems { list-style: none; display: flex; flex-direction: column; gap: 4px; color: #ffbfa8; }
 .problems:empty { display: none; }
 
-/* ---------- Bauleiste: zwei Reihen, seitlich schiebbar ---------- */
+/* ---------- Bauleiste: oben die Gruppen, darunter feste Werkzeuge und die offene Gruppe ---------- */
 
 .tools {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, 66px);
-  grid-auto-columns: 68px;
-  gap: 4px;
-  padding: 6px;
-  overflow-x: auto;
-  overscroll-behavior: contain;
+  grid-template: "tabs tabs" auto "fixed list" 64px / auto minmax(0, 1fr);
+  gap: 5px 0;
+  padding: 5px 6px 6px;
   background: var(--panel);
   border-top: 2px solid var(--line);
-  scrollbar-width: none;
 }
+.tabs { grid-area: tabs; display: flex; gap: 3px; }
+.tab {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: var(--tap);
+  height: 46px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+}
+.tab .icon { flex: none; }
+.tab[aria-pressed="true"] { border-color: var(--line); background: var(--bg); color: var(--gold); }
+.tools-fixed { grid-area: fixed; display: grid; grid-auto-flow: column; grid-auto-columns: 50px; gap: 3px; padding-right: 6px; margin-right: 6px; border-right: 1px solid var(--line); }
+.tools-fixed .tool-name { font-size: 10px; }
+.tools-list { grid-area: list; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; }
+.tools-list.has-more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.tools-group { display: grid; grid-auto-flow: column; grid-auto-columns: 66px; justify-content: start; gap: 4px; height: 100%; }
 .tool {
   display: flex;
   flex-direction: column;
@@ -243,7 +292,7 @@ button:disabled { opacity: .45; cursor: default; }
   background: var(--bg);
   line-height: 1.1;
 }
-.tool canvas { width: 40px !important; height: 40px !important; margin-top: -3px; }
+.tool canvas { width: 38px !important; height: 38px !important; margin-top: -3px; }
 .tool-name { font-size: 11px; }
 .tool-cost { font-size: 10px; color: var(--gold); min-height: 11px; }
 .tool[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
@@ -332,6 +381,21 @@ button:disabled { opacity: .45; cursor: default; }
 .mission-free { border-color: var(--gold); }
 .mission strong { display: flex; align-items: center; gap: 6px; }
 .mission strong span { color: var(--gold); }
+/* ---------- Handbuch ---------- */
+.handbook { display: flex; flex-direction: column; gap: 6px; }
+.handbook h3 { margin-top: 8px; }
+.entry { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.entry summary { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; list-style: none; cursor: pointer; }
+.entry summary::-webkit-details-marker { display: none; }
+.entry summary::after { content: "+"; margin-left: auto; font-size: 20px; color: var(--gold); }
+.entry[open] summary::after { content: "−"; }
+.entry canvas { flex: none; }
+.entry-text strong { display: block; }
+.entry > :not(summary) { margin: 0 12px 10px; }
+.entry .rows { font-size: 13px; }
+.entry .rows dd { max-width: 190px; }
+.levels { padding-left: 18px; font-size: 13px; }
+.levels li + li { margin-top: 6px; }
 .noscript { position: fixed; inset: 0; display: grid; place-content: center; background: var(--bg); }
 
 /* ---------- 3D-Rundgang: ganzer Bildschirm ---------- */
@@ -407,10 +471,6 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .tour-modes[hidden], .tour-stick[hidden] { display: none; }
 
-/* ---------- Kleine Telefone: nur eine Reihe ---------- */
-@media (max-height: 700px) {
-  .tools { grid-template-rows: 62px; }
-}
 /* ---------- Desktop ---------- */
 @media (min-width: 900px) {
   .app { max-width: 1200px; margin: 0 auto; }
@@ -420,15 +480,25 @@ button:disabled { opacity: .45; cursor: default; }
 @media (orientation: landscape) and (max-height: 500px) {
   .app { position: relative; flex-direction: row; }
   .map-wrap { flex: 1; min-width: 0; }
+  /* Ganz rechts die Gruppen, daneben oben die festen Werkzeuge und darunter die offene Gruppe. */
   .tools {
-    grid-auto-flow: row;
-    grid-template-rows: none;
-    grid-template-columns: 70px;
-    grid-auto-rows: 62px;
-    overflow: hidden auto;
+    grid-template: "fixed tabs" auto "list tabs" minmax(0, 1fr) / 64px 54px;
+    gap: 0 4px;
+    padding: 4px;
     border-top: 0;
     border-left: 2px solid var(--line);
   }
+  .tabs { flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none; }
+  .tab { flex: 1 0 var(--tap); height: auto; max-height: 60px; font-size: 9px; }
+  .tab .icon { width: 18px; height: 18px; }
+  .tools-fixed { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: var(--tap); gap: 3px; padding: 0 0 4px; margin: 0 0 4px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .tools-fixed .tool { flex-direction: row; gap: 0; }
+  .tools-fixed .tool canvas { width: 28px !important; height: 28px !important; margin: 0; }
+  .tools-fixed .tool-name, .tools-fixed .tool-cost { display: none; }
+  .tools-list { overflow: hidden auto; }
+  .tools-list.has-more { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+  .tools-group { grid-auto-flow: row; grid-template-columns: 1fr; grid-auto-rows: 62px; justify-content: stretch; height: auto; }
+  .layers { max-width: 400px; margin: 0; right: auto; }
   .hud {
     position: absolute;
     z-index: 3;
@@ -443,15 +513,22 @@ button:disabled { opacity: .45; cursor: default; }
   }
   .hud .btn { border-width: 0 0 0 1px; border-radius: 0 9px 9px 0; }
   .corner { top: 60px; }
-  .notices { top: 60px; left: 108px; }
+  .notices { top: 60px; left: 156px; }
   .advisor { max-width: 400px; margin: 0; right: auto; }
   .info { right: auto; width: min(340px, 100% - 16px); max-height: calc(100% - 68px); margin: 0; }
   .modal { width: min(560px, 100% - 20px); }
+}
+/* Schmal: Neben Zahlen und Tempoknöpfen bleibt kein Platz für das Wort „Ziele“. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 639px) {
+  #goals-label { position: absolute; clip-path: inset(50%); }
+  .hud { gap: 8px; }
 }
 /* Sehr niedrig: Das offene Infofeld braucht den Platz der Ereignisse. */
 @media (orientation: landscape) and (max-height: 360px) {
   .notices:has(~ .info:not([hidden])) .events { display: none; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) {
-  .tools { grid-template-columns: repeat(2, 70px); }
+  .tools { grid-template-columns: 140px 54px; }
+  .tools-fixed { grid-template-columns: repeat(3, 1fr); }
+  .tools-group { grid-template-columns: 1fr 1fr; }
 }
