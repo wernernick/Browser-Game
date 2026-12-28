@@ -467,6 +467,24 @@ Regeln wie oben, `isRoad()` in engine.js. `analyze()` liefert zusätzlich:
 Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbed` (`{ id, money }`), `raidWarning`,
 `raid` (`{ from, entry, attack, defence, won, soldiersLost, loot, destroyed: [{ id, type, x, y }] }`), `promoted` (Rang), `stageDone`.
 
+**Festgelegt in Paket 2** (genaue Felder am Kopf von `analyze()` und `stepMonth()`):
+- Reihenfolge im Monat: Verbrauch, Baumaterial, Handel, Gebäude (Häuser, Betriebe, Monument, Ausbildung), Monat + 1, Ereignisse, Gefahren, Überfall,
+  Rang. Alles rechnet mit dem angezeigten Stand vor dem Monatsschritt. Ausnahme ist der Kampf: Er zählt die Soldaten und Mauern bei der Ankunft, also
+  auch die eben ausgebildeten. `defence` in `analyze()` ist der heutige Stand.
+- `chances` gilt wie `fireChance` schon in der Schonzeit und ist 0 bei jedem Gebäude mit einem Schaden. Beschädigte Gebäude werden auch nicht bestohlen.
+- Brandschutz durch Brunnen und Brunnenhaus braucht nur den Umkreis, alle anderen Dienste auch dasselbe Straßennetz. `reachedBy` enthält nur Dienste
+  nach der Regel „erreicht“; `serviceReach()` liest dieses Feld.
+- Kranke Häuser behalten `supplies` und verbrauchen, sind aber nicht `taxed`; brennende Häuser haben beides nicht. Ein geheiltes Haus kann sich
+  im selben Monat bei einem kranken Nachbarn neu anstecken und steht dann in `healed` und `sickened`.
+- Ein trockenes Brunnenhaus behält seine Arbeiter. Fehlt dem Monument Geld, meldet es ebenfalls `'input'`; geprüft wird die Kasse nach
+  Steuern und Unterhalt, vor dem Handel. `construction` in `analyze()` und im Bericht nennt den Bauschritt, `null` = es wird nicht gebaut.
+- `raid` ist `null`, wenn die Seite keinen Einfallsort mehr hat; ein solcher Überfall entfällt bei der Ankunft ohne Meldung.
+- Sind nur Senat oder Monument ungeschützt, wird nichts zerstört. Mauerstücke schließen `gate` und `wallduct` ein.
+- Rang: `promoted` ist der neue Index, das Geschenk ist dann schon in der Kasse. `stageDone` ist die Zahl fertiger Abschnitte.
+- Für Paket 3: Eine Stadt ohne Soldaten verliert je Überfall bis zu vier Gebäude und 12 % der Kasse. Eine Kaserne ist nach acht Monaten voll (16 Soldaten);
+  die Warnung kommt nur vier Monate vorher, wer erst dann baut, hat höchstens acht. Berater und Handbuch sollten das sagen.
+- Für Paket 4 und 5: `analyze()` kostet bei 40 × 40 und 870 Gebäuden am PC etwa 3 ms (vorher 1,3); nur nach Änderungen und Monatswechseln aufrufen.
+
 ### Paket 3 – Inhalt und Balancing (`levels.js`, `advisor.js`, Werte)
 - Neue Missionen, die je eine Neuerung einführen: Schutz (Präfektur, Bauhütte, Arzt), Öl und Wein, Aquädukt, Kaserne und Mauer; zuletzt eine große
   Mission mit dem Monument als Ziel. Neue Zielarten `rank`, `monument`, `repelled` (abgewehrte Überfälle, `city.raids.repelled`).
