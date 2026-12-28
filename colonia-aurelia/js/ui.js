@@ -1,13 +1,13 @@
 // Colonia Aurelia – Bedienung: Anzeige, Dialoge und Gesten auf der Karte.
 //
-// Ein Finger verschiebt (mit dem Werkzeug Straße: zeichnet), zwei Finger zoomen
-// und verschieben. „Ansehen“ und „Abriss“ treffen auch Dächer (view.pick),
-// gebaut wird auf dem Bodenfeld (view.cellAt). Ab 44 px je Feld bauen Straße und Wohnplatz sofort; sonst
-// zeigt ein Tipp erst eine Vorschau mit „Bauen“ / „Abbrechen“.
+// Ein Finger verschiebt (mit Straße, Aquädukt und Mauer: zeichnet), zwei Finger zoomen
+// und verschieben. „Ansehen“ und „Abriss“ treffen auch Dächer (view.pick), gebaut wird
+// auf dem Bodenfeld (view.cellAt). Ab 44 px je Feld baut ein Tipp aus QUICK_BUILD
+// sofort; sonst zeigt er erst eine Vorschau mit „Bauen“ / „Abbrechen“.
 //
 // Jedes Fenster gehört in `modals`: Solange eines offen ist, steht die Stadt still.
 
-import { BUILDINGS, FREE_LEVEL_ID, TRADE } from './config.js';
+import { BUILDINGS, COMBINED, FREE_LEVEL_ID, MONUMENT_STAGES, SETTINGS, TRADE } from './config.js';
 import {
   buildProblem, placeBuilding, demolish, buildingAt, terrainAt, refundValue,
   undo, undoInfo, cityOf, isFree, changeSetting,
@@ -23,12 +23,20 @@ import {
 } from './panels.js';
 import { setIcon } from './icons.js';
 import { createBuildMenu, createHandbook } from './catalog.js';
+import { createFeast } from './feast.js';
 
 const TAP_CELL = 44;       // ab dieser Feldgröße trifft der Finger sicher
 const DRAW_CELL = 32;      // Ziehen folgt dem Finger, das verzeiht kleinere Felder
 const DRAG_START = 8;      // Pixel, ab denen ein Tipp zum Ziehen wird
 const MIN_PINCH = 12;      // Fingerabstand, unter dem nicht gezoomt wird
-const QUICK_BUILD = ['road', 'house'];
+const QUICK_BUILD = ['road', 'house', 'aqueduct', 'wall'];
+/** Was man über die Karte zieht, mit dem Hinweis beim Wählen. */
+const DRAG_BUILD = {
+  road: 'Ziehen baut Straßen. Zwei Finger verschieben die Karte.',
+  aqueduct: 'Ziehen baut Aquädukte, auch über Straßen, Wasser und Fels.',
+  wall: 'Ziehen baut Mauern, über einer Straße entsteht ein Tor. Erst ein geschlossener Ring schützt.',
+};
+const QUICK_DEMOLISH = ['road', 'aqueduct', 'wall', 'ruin', 'rubble'];
 const ADVICE_DELAY = 150;  // ms Ruhe nach einem Umbau, bis der Berater neu nachdenkt
 const TOP_BAR = 56;        // Platz der Knöpfe oben auf der Karte
 
@@ -53,6 +61,7 @@ export function createUI(game) {
     victory: $('victory-modal'), confirm: $('confirm-modal'),
     start: $('start-modal'), settings: $('settings-modal'), trade: $('trade-modal'),
     tour: $('tour-modal'), handbook: $('handbook-modal'), hazards: $('hazards-modal'),
+    dangers: $('dangers-modal'),
   };
 
   let tool = 'look';
@@ -64,7 +73,7 @@ export function createUI(game) {
   let toastTimer = 0;
   let adviceTimer = 0;
   let currentAdvice = null;
-  let damage = '0 0';        // Brände und Ruinen beim letzten Umbau oder Monat
+  let damage = '';           // Schäden und Überfall beim letzten Umbau oder Monat
   let confirmAction = null;
   let tourLoading = false;
   let startAction = null;    // was „Starten“ im Startfenster auslöst
@@ -141,8 +150,10 @@ export function createUI(game) {
   /** In großen Städten rechnet der Berater einige ms: nicht bei jedem Feld eines Straßenzugs. */
   function planAdvice() {
     clearTimeout(adviceTimer);
-    // Ein neuer Brand oder eine Ruine duldet keinen Aufschub.
-    const now = `${game.info.fires} ${state.city.buildings.filter((b) => b.type === 'ruin').length}`;
+    // Ein neuer Schaden oder ein angekündigter Überfall duldet keinen Aufschub.
+    const now = [game.info.raid?.arrives, ...state.city.buildings
+      .filter((b) => b.burning > 0 || b.cracked > 0 || b.sick > 0 || b.type === 'ruin' || b.type === 'rubble')
+      .map((b) => b.id)].join(' ');
     if (now !== damage) {
       damage = now;
       renderAdvice();
@@ -252,9 +263,11 @@ export function createUI(game) {
       const clearCost = terrainAt(city, x, y).clearCost;
       if (type) {
         const refund = refundValue(buildingAt(city, x, y));
+        const left = COMBINED[type] ? ` Stehen bleibt: ${BUILDINGS[COMBINED[type].leaves].name}.` : '';
         showPanel({
           title: `${BUILDINGS[type].name} abreißen?`,
-          text: type === 'ruin' || type === 'rubble' ? 'Der Abriss ist kostenlos.' : refund > 0 ? `Du bekommst ${refund} Denare zurück.` : 'Dafür gibt es nichts zurück.',
+          text: (type === 'ruin' || type === 'rubble' ? 'Der Abriss ist kostenlos.'
+            : refund > 0 ? `Du bekommst ${refund} Denare zurück.` : 'Dafür gibt es nichts zurück.') + left,
         }, 'Abreißen');
       } else {
         const poor = city.money < clearCost;
@@ -277,18 +290,23 @@ export function createUI(game) {
   /** Monatsberichte: Brände und Ereignisse melden, Aufstiege hören lassen. */
   function report(reports) {
     const news = [];
+    let finished = false;
     for (const month of reports) {
       if (month.upgraded.length > 0) game.sound.play('upgrade');
-      news.push(...cityNews(month, state.city, game.info));
+      // Das fertige Wahrzeichen bekommt statt der Meldung ein Fest.
+      const done = month.stageDone === MONUMENT_STAGES.length;
+      finished ||= done;
+      news.push(...cityNews(done ? { ...month, stageDone: null } : month, state.city, game.info));
       for (const event of month.started) {
         const { title, text, good } = eventMessage(event, state.city);
         news.push({ title, text, sound: good ? 'good' : 'bad', building: null });
       }
     }
+    if (finished) showFeast();
     if (news.length === 0) return;
     // Eine Meldung für alles; Klang und Sprung gehören zum Dringendsten, das vorne steht.
     toast(news.map(({ title, text }) => `${title}. ${text}`).join('\n'), 6000, news[0].building, news[0].cell ?? null);
-    game.sound.play(news[0].sound);
+    if (!finished) game.sound.play(news[0].sound);
   }
 
   // --- Karte einfärben ----------------------------------------------------------
@@ -394,7 +412,7 @@ export function createUI(game) {
         toast('Hier gibt es nichts abzureißen.');
         return;
       }
-      if (close && ['road', 'ruin', 'rubble'].includes(building?.type)) {
+      if (close && QUICK_DEMOLISH.includes(building?.type)) {
         closePanel();
         demolish(city, x, y);
         game.sound.play('demolish');
@@ -441,7 +459,7 @@ export function createUI(game) {
     tool = name;
     closePanel();
     renderTools();
-    if (name === 'road') toast('Ziehen baut Straßen. Zwei Finger verschieben die Karte.');
+    if (DRAG_BUILD[name]) toast(DRAG_BUILD[name], name === 'wall' ? 5000 : undefined);
   }
 
   $('undo-button').addEventListener('click', () => {
@@ -463,22 +481,22 @@ export function createUI(game) {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
   };
 
-  /** Straße auf dem Feld, falls möglich. false = Geld reicht nicht (mehr). */
+  /** Straße, Aquädukt oder Mauer auf dem Feld, falls möglich. false = Geld reicht nicht (mehr). */
   function paveCell({ x, y }) {
-    const problem = buildProblem(state.city, 'road', x, y);
+    const problem = buildProblem(state.city, tool, x, y);
     if (problem === 'money') {
-      toast(buildProblemText(problem, 'road'));
+      toast(buildProblemText(problem, tool));
       return false;
     }
     if (!problem) {
-      placeBuilding(state.city, 'road', x, y, gesture);
+      placeBuilding(state.city, tool, x, y, gesture);
       game.sound.play('build');
       game.changed();
     }
     return true;
   }
 
-  /** Legt Straße bis zum Zielfeld, Schritt für Schritt ohne diagonale Lücken. */
+  /** Baut bis zum Zielfeld, Schritt für Schritt ohne diagonale Lücken. */
   function paveTo(target) {
     const at = { ...gesture.cell };
     while (at.x !== target.x || at.y !== target.y) {
@@ -528,15 +546,15 @@ export function createUI(game) {
     if (!gesture.moved) {
       if (Math.hypot(next.x - gesture.startX, next.y - gesture.startY) < DRAG_START) return;
       gesture.moved = true;
-      const draws = tool === 'road' && !gesture.multi && gesture.button === 0
+      const draws = Object.hasOwn(DRAG_BUILD, tool) && !gesture.multi && gesture.button === 0
         && gesture.cell && view.cellSize >= DRAW_CELL;
-      gesture.mode = draws ? 'road' : 'pan';
+      gesture.mode = draws ? 'draw' : 'pan';
       if (draws) {
         closePanel();
         if (!paveCell(gesture.cell)) gesture.mode = 'done';
       }
     }
-    if (gesture.mode === 'road' && !gesture.multi) {
+    if (gesture.mode === 'draw' && !gesture.multi) {
       const cell = view.cellAt(next.x, next.y);
       if (cell) paveTo(cell);
     } else if (gesture.mode === 'pan' || gesture.multi) {
@@ -603,7 +621,15 @@ export function createUI(game) {
       return li;
     }));
     const settings = { ...state.prefs.city };
-    const form = createSettingsForm(settings, { free, safe: level?.safe === true, peaceful: level?.peaceful === true });
+    const showNote = () => {
+      const note = free ? null : goalsNote(level, { settings });
+      $('start-note').hidden = note === null;
+      setText($('start-note'), note ?? '');
+    };
+    const form = createSettingsForm(settings, {
+      free, safe: level?.safe === true, peaceful: level?.peaceful === true, onChange: showNote,
+    });
+    showNote();
     $('start-form').replaceChildren(form.el);
     startAction = () => {
       const start = () => {
@@ -662,14 +688,36 @@ export function createUI(game) {
     modals.goals.scrollTop = 0;    // der vorgewählte Knopf steht ganz unten
   }
 
+  const feast = createFeast($('feast'));
+
   function showVictory() {
+    $('feast').hidden = true;
+    setText($('victory-title'), 'Ziel erreicht!');
     setText($('victory-text'), `„${game.level.name}“ in ${state.city.month} Monaten geschafft.`);
+    openVictory();
+  }
+
+  function openVictory() {
     for (const modal of [modals.goals, modals.settings, modals.trade]) modal.close();
     game.sound.play('victory');
     modals.victory.returnValue = '';
     if (!modals.victory.open) modals.victory.showModal();
   }
+
+  /** Fest zum fertigen Wahrzeichen. Gewinnt die Stadt im selben Monat die Mission, teilen sich beide das Fenster. */
+  function showFeast() {
+    const won = modals.victory.open;
+    setText($('victory-title'), 'Die Säule der Aurelia steht!');
+    setText($('victory-text'), `${won ? `${$('victory-text').textContent} ` : ''}Die ganze Stadt feiert ihr Wahrzeichen, vollendet in Monat ${number.format(state.city.month)}. ${
+      won ? 'Du kannst hier ohne Ende weiterbauen.' : 'Weiterbauen kannst du ohne Ende.'}`);
+    $('feast').hidden = false;
+    if (!won) openVictory();
+    feast.start();
+    const monument = state.city.buildings.find((b) => b.type === 'monument');
+    if (monument) showCell(monument);
+  }
   modals.victory.addEventListener('close', () => {
+    feast.stop();
     if (modals.victory.returnValue === 'missions') showMissions();
   });
 
@@ -728,23 +776,44 @@ export function createUI(game) {
     modals.handbook.scrollTop = 0;
   });
 
-  /** Einmaliges Angebot an Städte aus der Zeit vor den Gefahren. */
-  function offerHazards() {
+  /** Einmaliges Angebot an ältere Städte: Brände, weitere Gefahren und Überfälle, in einem Fenster. */
+  let offered = [];          // Regler, um die es im offenen Fenster geht
+  function offerRisks() {
     const { city } = state;
-    if (!city?.offerHazards || game.level.safe || city.settings.hazards !== 'off' || blocked()) return;
-    modals.hazards.returnValue = '';
-    modals.hazards.showModal();
+    if (!city || game.level.safe || blocked()) return;
+    const off = (id) => city.settings[id] === 'off';
+    const fires = city.offerHazards && off('hazards');
+    const more = city.offerDangers && off('dangers') && off('raids');
+    const raids = more && !game.level.peaceful;
+    offered = [fires && 'hazards', more && 'dangers', raids && 'raids'].filter(Boolean);
+    if (offered.length === 0) return;
+    const modal = more ? modals.dangers : modals.hazards;
+    if (more) {
+      $('dangers-fires').hidden = !fires;
+      $('dangers-raids').hidden = !raids;
+      $('dangers-only').hidden = !raids;
+      setText($('dangers-title'), raids ? 'Neu: Gefahren und Überfälle' : 'Neu: Gefahren und Schutz');
+      setText($('dangers-all'), raids ? 'Alles einschalten' : 'Einschalten');
+    }
+    modal.returnValue = '';
+    modal.showModal();
   }
-  modals.hazards.addEventListener('close', () => {
+  function answerOffer(answer) {
     const { city, prefs } = state;
     city.offerHazards = false;
-    if (modals.hazards.returnValue === 'on') {
-      changeSetting(city.settings, 'hazards', prefs.city.hazards === 'off' ? 'normal' : prefs.city.hazards);
+    city.offerDangers = false;
+    const wanted = offered.filter((id) => answer === 'all' || (answer === 'dangers' && id !== 'raids'));
+    offered = [];
+    for (const id of wanted) changeSetting(city.settings, id, prefs.city[id] === 'off' ? 'normal' : prefs.city[id]);
+    if (wanted.length > 0) {
       menu.show('firehouse');
-      toast('Gefahren sind eingeschaltet. Die Feuerwache findest du unter „Sicherheit“.', 5000);
+      toast(`Eingeschaltet: ${wanted.map((id) => SETTINGS[id].name).join(', ')}. Was davor schützt, findest du unter „Sicherheit“.`, 5000);
     }
     game.changed();
-  });
+  }
+  for (const modal of [modals.hazards, modals.dangers]) {
+    modal.addEventListener('close', () => answerOffer(modal.returnValue));
+  }
 
   /** Der Rundgang ist groß und wird erst jetzt geladen; bis dahin steht die Stadt schon still. */
   $('tour-button').addEventListener('click', async () => {
@@ -818,7 +887,7 @@ export function createUI(game) {
   renderSwitches();
   resized();
   return {
-    toast, refresh, progress, report, overlay, blocked, resized, showMissions, showVictory, offerHazards,
+    toast, refresh, progress, report, overlay, blocked, resized, showMissions, showVictory, offerRisks,
     /** Nach dem Wechsel der Stadt. */
     reset() {
       chooseTool('look');

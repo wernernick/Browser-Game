@@ -553,6 +553,20 @@ Aquädukt und Mauer ziehen wie Straßen, alle drei Regler im Startfenster und im
 Vorhandenen Städten einmal anbieten, Gefahren und Überfälle einzuschalten: `city.offerDangers` ist nach der
 Migration 3 → 4 true und wird nach der Antwort false, wie `city.offerHazards` bei den Bränden. Sind beide true, ein gemeinsames Fenster zeigen.
 
+**Festgelegt in Paket 5 (Teil B):**
+- `DRAG_BUILD` in `ui.js` nennt, was man zieht (Straße, Aquädukt, Mauer), `QUICK_BUILD` und `QUICK_DEMOLISH`, was bei großer Ansicht ein Tipp sofort
+  baut oder abreißt. Kreuzung, Tor und Aquädukt durch die Mauer fragen nach und sagen, was stehen bleibt. Ein Zug ist ein Rückgängig-Schritt.
+- `offerRisks()` ersetzt `offerHazards()`: ein Fenster für alles, was der Stadt noch angeboten werden muss. `#dangers-modal` passt seinen Text an: mit Bränden,
+  wenn beide Merker true sind, ohne Überfälle in `peaceful`-Missionen. Jede Antwort, auch Escape, löscht beide Merker. Eingeschaltet wird mit der
+  Stärke aus `prefs.city`, bei „aus“ mit „normal“. In `safe`-Missionen erscheint nichts.
+- Der Berater antwortet sofort, sobald sich die Liste beschädigter Gebäude, Ruinen, Schutt oder der angekündigte Überfall ändert.
+- Fest zum fertigen Monument: `js/feast.js` (Feuerwerk, höchstens 24 s, bei „Bewegung reduzieren“ ein stehendes Bild) im Siegesfenster `#victory-modal`.
+  Gewinnt derselbe Monat die Mission, steht beides in einem Fenster. Die übliche Meldung zum Bauabschnitt entfällt dafür.
+- Das Startfenster sagt, wenn mit „Überfälle: aus“ ein Ziel entfällt (`goalsNote`).
+- Geprüft in Chromium: Spielstand 2 und 3 samt Angeboten, Ziehen und Rückgängig, Seuche und Überfall, Fest in Mission und freiem Spiel, alle 16
+  Startfenster, vier Größen mit Zufallstippen, 3D-Rundgang. Städte aus v=8 verlaufen 240 Monate Monat für Monat gleich (18 Fälle, auch mit Palästen).
+  Nicht geprüft: iPhone, Safari, Klang nach Gehör, eine von Hand gespielte Partie.
+
 ### Zusätzliche Prüfpunkte für Thread Q
 - Städte aus v=7 und v=8 verlaufen ohne Zutun gleich, auch mit eingeschalteten Bränden und auch wenn dort Paläste stehen.
 - Kein Geld durch Kreuzungen, Rückgängig, Abriss beschädigter Gebäude, wiederholte Ränge oder das Monument.

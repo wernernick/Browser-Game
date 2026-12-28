@@ -15,33 +15,34 @@
   <!-- Version: Bei jeder Veröffentlichung ALLE ?v=… in dieser Datei auf dieselbe neue
        Zahl setzen und neue Module in die Import-Map eintragen. Sonst mischt der
        Browser-Cache alte und neue Dateien. -->
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
   <script type="importmap">
   {
     "imports": {
-      "./js/advisor.js": "./js/advisor.js?v=8",
-      "./js/catalog.js": "./js/catalog.js?v=8",
-      "./js/config.js": "./js/config.js?v=8",
-      "./js/engine.js": "./js/engine.js?v=8",
-      "./js/icons.js": "./js/icons.js?v=8",
-      "./js/iso.js": "./js/iso.js?v=8",
-      "./js/layers.js": "./js/layers.js?v=8",
-      "./js/levels.js": "./js/levels.js?v=8",
-      "./js/panels.js": "./js/panels.js?v=8",
-      "./js/render.js": "./js/render.js?v=8",
-      "./js/signs.js": "./js/signs.js?v=8",
-      "./js/sound.js": "./js/sound.js?v=8",
-      "./js/sprites.js": "./js/sprites.js?v=8",
-      "./js/sprites-city.js": "./js/sprites-city.js?v=8",
-      "./js/state.js": "./js/state.js?v=8",
-      "./js/texts.js": "./js/texts.js?v=8",
-      "./js/tour-mesh.js": "./js/tour-mesh.js?v=8",
-      "./js/tour-models.js": "./js/tour-models.js?v=8",
-      "./js/tour-models-city.js": "./js/tour-models-city.js?v=8",
-      "./js/tour-path.js": "./js/tour-path.js?v=8",
-      "./js/tour.js": "./js/tour.js?v=8",
-      "./js/ui.js": "./js/ui.js?v=8",
-      "./js/walkers.js": "./js/walkers.js?v=8"
+      "./js/advisor.js": "./js/advisor.js?v=9",
+      "./js/catalog.js": "./js/catalog.js?v=9",
+      "./js/config.js": "./js/config.js?v=9",
+      "./js/engine.js": "./js/engine.js?v=9",
+      "./js/feast.js": "./js/feast.js?v=9",
+      "./js/icons.js": "./js/icons.js?v=9",
+      "./js/iso.js": "./js/iso.js?v=9",
+      "./js/layers.js": "./js/layers.js?v=9",
+      "./js/levels.js": "./js/levels.js?v=9",
+      "./js/panels.js": "./js/panels.js?v=9",
+      "./js/render.js": "./js/render.js?v=9",
+      "./js/signs.js": "./js/signs.js?v=9",
+      "./js/sound.js": "./js/sound.js?v=9",
+      "./js/sprites.js": "./js/sprites.js?v=9",
+      "./js/sprites-city.js": "./js/sprites-city.js?v=9",
+      "./js/state.js": "./js/state.js?v=9",
+      "./js/texts.js": "./js/texts.js?v=9",
+      "./js/tour-mesh.js": "./js/tour-mesh.js?v=9",
+      "./js/tour-models.js": "./js/tour-models.js?v=9",
+      "./js/tour-models-city.js": "./js/tour-models-city.js?v=9",
+      "./js/tour-path.js": "./js/tour-path.js?v=9",
+      "./js/tour.js": "./js/tour.js?v=9",
+      "./js/ui.js": "./js/ui.js?v=9",
+      "./js/walkers.js": "./js/walkers.js?v=9"
     }
   }
   </script>
@@ -152,6 +153,7 @@
     <h2 id="start-title"></h2>
     <p id="start-text"></p>
     <ul id="start-goals" class="goals"></ul>
+    <p id="start-note" class="field-note" hidden></p>
     <div id="start-form"></div>
     <div class="btn-row modal-foot">
       <button type="button" id="start-cancel" class="btn">Zurück</button>
@@ -189,19 +191,21 @@
     <p class="field-note">Du kannst es jederzeit unter „Einstellungen“ ändern.</p>
     <form method="dialog" class="btn-row">
       <button class="btn" value="off">So lassen</button>
-      <button class="btn btn-primary" value="on">Einschalten</button>
+      <button class="btn btn-primary" value="all">Einschalten</button>
     </form>
   </dialog>
 
   <!-- Dasselbe für Städte aus der Zeit vor Einsturz, Seuche, Diebstahl und Überfällen -->
   <dialog id="dangers-modal" class="modal" aria-labelledby="dangers-title">
     <h2 id="dangers-title">Neu: Gefahren und Überfälle</h2>
-    <p>Gebäude können Risse bekommen, Häuser erkranken und Diebe in die Kasse greifen. Bauhütte, Arzt und Präfektur schützen davor. Räuber greifen mit Vorwarnung an, Kasernen und Mauern halten sie auf.</p>
-    <p>In deiner Stadt ist beides noch ausgeschaltet.</p>
+    <p id="dangers-fires">Gebäude können Feuer fangen. Eine Feuerwache in der Nähe verhütet und löscht Brände.</p>
+    <p>Gebäude können Risse bekommen, Häuser erkranken und Diebe in die Kasse greifen. Bauhütte, Arzt und Präfektur schützen davor.</p>
+    <p id="dangers-raids">Räuber greifen mit Vorwarnung an, Kasernen und Mauern halten sie auf.</p>
+    <p>In deiner Stadt ist das noch ausgeschaltet.</p>
     <p class="field-note">Du kannst es jederzeit unter „Einstellungen“ ändern.</p>
-    <form method="dialog" class="btn-stack">
-      <button class="btn btn-primary" value="all">Beides einschalten</button>
-      <button class="btn" value="dangers">Nur Gefahren, keine Überfälle</button>
+    <form method="dialog" class="btn-stack modal-foot">
+      <button id="dangers-all" class="btn btn-primary" value="all">Alles einschalten</button>
+      <button id="dangers-only" class="btn" value="dangers">Nur Gefahren, keine Überfälle</button>
       <button class="btn" value="off">So lassen</button>
     </form>
   </dialog>
@@ -222,6 +226,8 @@
   </dialog>
 
   <dialog id="victory-modal" class="modal" aria-labelledby="victory-title">
+    <!-- Fest zum fertigen Wahrzeichen: js/feast.js -->
+    <canvas id="feast" class="feast" role="img" aria-label="Feuerwerk über der Säule der Aurelia" hidden></canvas>
     <h2 id="victory-title">Ziel erreicht!</h2>
     <p id="victory-text"></p>
     <form method="dialog" class="btn-row">
@@ -245,6 +251,6 @@
     import { mountIcons } from './js/icons.js';
     mountIcons(document);
   </script>
-  <script type="module" src="./js/main.js?v=8"></script>
+  <script type="module" src="./js/main.js?v=9"></script>
 </body>
 </html>
