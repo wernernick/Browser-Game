@@ -265,10 +265,14 @@ bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk we
      darunter die Einträge mit Name und Preis, Haken oder „Montiert“, die Farben direkt beim Teil. Das Auto bleibt beim Auswählen sichtbar,
      auch bei 568 × 320; die Kamera zeigt das gewählte Teil (Heck beim Spoiler und Auspuff, Seite bei Felgen).
    - Schnittstelle: `look` in `stage.startRace` und `stage.showCar`, `fillGarage(state, carId, tab, { part, tried })`.
+   - Hat ein Auto ein Teil fast schon ab Werk (Bussard vier Rohre, Kiebitz Doppelstreifen), muss das gekaufte dort sichtbar anders aussehen.
+   - `colorOf()` in render.js rechnet mal 0,45, das gilt nur für Lack. Felgen (0,62) und Streifen (0,72) stehen im Shader ohne diesen Faktor:
+     Silber und Creme müssen genau das heutige Aussehen ergeben.
+   - Die Streifenfarbe gilt auch für Streifen ab Werk. Hat das Auto keine Streifen oder kein Unterbodenlicht, entfällt die Farbwahl dazu.
    - Offen aus der letzten Prüfung: `warmUp()` stellt `scenery.light` in `finally` zurück; `pace()` sperrt ein Handy, das nur auf Stufe 0
      oder 1 schnell genug ist, nicht auf Stufe 4.
 5. **Zusammenbau:** `garage.tried = { part, option }` in main.js, neue Aktionen, Klänge, `look` an `startRace` und an den Geist im
-   Arbeitsspeicher (`trialLap`), Speichern nach jedem Kauf, `?v=7`.
+   Arbeitsspeicher (`trialLap`, dort als Kopie mit `createLook(look)`, sonst wechselt der Geist beim Umbauen mit), Speichern nach jedem Kauf, `?v=7`.
 
 **Prüfpunkte für Thread Q:** alte Stände behalten Geld, Autos, Lacke, Tuning, Pokale, Bestzeiten und Geister; ohne Zutun sieht jedes Auto aus wie vorher (außer
 Glas) und jedes Rennen verläuft gleich; kein Teil ohne Kauf montiert, nichts doppelt bezahlt; jede Kombination an jedem Auto ohne Fehler; flüssig wie v=6.
