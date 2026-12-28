@@ -12,12 +12,11 @@
 //     settings: { patience, … },         // Regler, siehe SETTINGS
 //     seed, nextEvent,                   // Zufall und Monat des nächsten Ereignisses (0 = offen)
 //     events: [{ type, until, target }], // laufend bis vor Monat `until`; target: Gebäude-id | null
-//     buildings: [{ id, type, x, y, level, residents, progress, risk, burning }] }
+//     buildings: [{ id, type, x, y, level, residents, progress, burning }] }
 //   x, y = linke obere Ecke. level/residents gelten für Häuser. progress:
 //   bei Betrieben Fortschritt 0..1, bei Häusern Monate mit Mangel. Pflegt die Engine,
 //   ebenso seed, nextEvent und events.
-//   risk = { Gefahr: 0..1 } nach HAZARDS, fehlend = 0. burning = Monate, die es schon
-//   brennt (0 = kein Brand). Beides pflegt die Engine.
+//   burning = Monate, die es schon brennt (0 = kein Brand); beginnt nur mit ignite().
 // parked = die gerade nicht offene Stadt: Mission und freies Spiel haben je einen
 //   Platz, damit eine Mission die freie Stadt nicht löscht (startLevel, switchCity).
 
@@ -169,7 +168,7 @@ export function buildProblem(city, type, x, y) {
 }
 
 const newBuilding = (city, type, x, y) => ({
-  id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0, risk: {}, burning: 0,
+  id: city.nextId++, type, x, y, level: 0, residents: 0, progress: 0, burning: 0,
 });
 
 /**
@@ -213,9 +212,23 @@ export function demolish(city, x, y, stroke = null) {
   return true;
 }
 
+const canBurn = (type) => has(HAZARDS.fire.rates, type);
+
+/**
+ * Setzt ein Gebäude in Brand, auch beim Übergreifen. Danach gibt es nichts mehr rückgängig
+ * zu machen, sonst brächte undo() für das brennende Gebäude den vollen Kaufpreis zurück.
+ */
+export function ignite(city, building) {
+  if (!canBurn(building.type) || building.burning > 0) return false;
+  if (building.type === 'house' && !(building.residents > 0)) return false;
+  building.burning = 1;
+  histories.delete(city);
+  return true;
+}
+
 /**
  * Ein Gebäude ist abgebrannt: Auf jedem seiner Felder bleibt eine Ruine, Bewohner sind fort.
- * Danach gibt es nichts mehr rückgängig zu machen, sonst brächte undo() den Kaufpreis zurück.
+ * Auch danach ist nichts mehr rückgängig zu machen (seit ignite() kann gebaut worden sein).
  */
 export function burnDown(city, building) {
   const index = city.buildings.indexOf(building);
@@ -327,15 +340,6 @@ export function recordVictory(state) {
 // ---------------------------------------------------------------------------
 // Prüfen beim Laden
 
-const canBurn = (type) => has(HAZARDS.fire.rates, type);
-
-function sanitizeRisk(raw, type) {
-  if (!isObject(raw)) return {};
-  return Object.fromEntries(Object.entries(HAZARDS)
-    .filter(([id, { rates }]) => has(raw, id) && has(rates, type))
-    .map(([id]) => [id, num(raw[id], 0, 0, 1)]));
-}
-
 function sanitizeBuildings(raw, size) {
   const list = [];
   if (!Array.isArray(raw)) return list;
@@ -361,7 +365,6 @@ function sanitizeBuildings(raw, size) {
       id, type: b.type, x: b.x, y: b.y, level,
       residents: b.type === 'house' ? int(b.residents, 0, 0, HOUSE_LEVELS[level].capacity) : 0,
       progress: num(b.progress, 0),
-      risk: sanitizeRisk(b.risk, b.type),
       burning: canBurn(b.type) ? int(b.burning, 0, 0, HAZARDS.fire.burnMonths) : 0,
     });
   }

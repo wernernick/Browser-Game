@@ -242,29 +242,38 @@ Auf `main` kommt alles gemeinsam nach Paket 5 (`?v=8`), weil neue Gebäude vorhe
 
 ### Brände: Regeln
 Sie gelten nur, wenn `city.settings.hazards` nicht `'off'` ist. Zahlen in `HAZARDS.fire`.
-1. Am Monatsende, nach den Ereignissen, wächst `risk.fire` je Gebäude um `rate` × `HAZARD_PACE` ×
-   Schutzfaktoren (`guards`, sie multiplizieren sich) × Zufall 0,5 bis 1,5. Der Zufall hängt wie bei Ereignissen
-   nur von `city.seed`, Monat und Gebäude-id ab. Vor `graceMonths` geschieht nichts, leere Wohnplätze brennen nicht.
-2. Ab 1 bricht ein Brand aus: `burning = 1`, `risk.fire = 0`. Höchstens `maxStarts` je Monat; die
-   übrigen bleiben bei 1 und folgen später. Ein brennendes Gebäude steht still wie bei
-   `problem: 'event'` (neues `problem: 'fire'`); seine Bewohner zahlen und verbrauchen nichts.
-3. In jedem Folgemonat, in dieser Reihenfolge: Erreicht eine besetzte Feuerwache das Gebäude im
-   Umkreis und über dasselbe Straßennetz, ist der Brand gelöscht (`burning = 0`), ohne Schaden. Sonst greift
-   er mit `spread` auf höchstens ein angrenzendes brennbares Gebäude über und `burning` steigt.
-   Über `burnMonths` wird es mit `burnDown()` zur Ruine.
-   So bleiben etwa 30 Sekunden, um noch eine Feuerwache zu bauen oder eine Schneise zu reißen.
-4. Ruinen reißt man kostenlos ab. Ein brennendes Gebäude bringt beim Abriss nichts zurück.
-5. Das Ereignis `fire` fällt aus, solange Gefahren an sind. Sind sie aus, schützt
+Eine Feuerwache **erreicht** ein Gebäude, wenn sie tätig ist, es in ihrem Umkreis liegt und beide am selben
+Straßennetz hängen. Das gilt gleich fürs Verhüten, Löschen und für `guarded`; ein Gebäude ohne Straße ist also
+ungeschützt. Beim Brunnen genügt der Umkreis. **Angrenzend** heißt: gemeinsame Kante, nicht über Eck.
+Am Monatsende, nach den Ereignissen, in dieser Reihenfolge:
+1. **Laufende Brände** (nur die, die schon zu Monatsbeginn brannten): Erreicht eine Feuerwache das Gebäude, ist der
+   Brand gelöscht (`burning = 0`), ohne Schaden. Sonst greift er mit der Chance `spread` auf ein zufälliges
+   angrenzendes brennbares Gebäude über und `burning` steigt um 1; über `burnMonths` wird es
+   mit `burnDown()` zur Ruine. Ob eine Wache es erreicht, zählt nach dem Stand am Monatsbeginn (`analyze()`).
+2. **Neue Brände:** Jedes Gebäude hat die Chance `rate` × `HAZARD_PACE` × Schutzfaktoren (`guards`, sie multiplizieren
+   sich). Höchstens `maxStarts` je Monat, bei mehreren Treffern entscheidet der Zufall. Vor `graceMonths`
+   geschieht nichts.
+3. Jeder Brand beginnt mit `ignite()` (state.js), auch beim Übergreifen; es lehnt leere Wohnplätze und
+   schon brennende Gebäude ab und löscht den Rückgängig-Verlauf. Neue und übergegriffene Brände zählen erst ab dem Folgemonat.
+
+Ein brennendes Gebäude steht still wie bei `problem: 'event'` (neues `problem: 'fire'`). **Brennende Häuser:** Die
+Bewohner zählen weiter als Einwohner, auch für Missionsziele, arbeiten aber nicht, zahlen keine Steuern und
+verbrauchen nichts. Zuzug, Wegzug, Stufe und `progress` ruhen. Erst mit der Ruine sind sie fort.
+Aller Zufall hängt wie bei Ereignissen nur von `city.seed`, Monat und Gebäude-id ab.
+So bleiben etwa 30 Sekunden, um noch eine Feuerwache zu bauen oder eine Schneise zu reißen.
+
+- Ruinen reißt man kostenlos ab. Ein brennendes Gebäude bringt beim Abriss nichts zurück.
+- Das Ereignis `fire` fällt aus, solange Gefahren an sind. Sind sie aus, schützt
    neben dem Brunnen auch die Feuerwache davor. Beim Ausschalten gehen laufende Brände aus.
 
 ### Paket 1 – Daten und Speichern
 Fertig: `HAZARDS`, `HAZARD_PACE`, Regler `hazards`, Gebäude `firehouse` und `ruin` (`placeable: false`),
-Felder `risk` und `burning`, `burnDown()`, `safe` in `startLevel()`, Speicherstand 3.
+Feld `burning`, `ignite()`, `burnDown()`, `safe` in `startLevel()`, Speicherstand 3.
 `refundValue()` erwartet jetzt das Gebäude statt des Typs.
 
 ### Paket 2 – Simulation (`engine.js`)
 Brände nach den Regeln oben. `analyze()` liefert zusätzlich `fires` (Zahl der Brände) und je Gebäude
-`burning` und `guarded` (eine tätige Feuerwache erreicht es). Berichte melden `ignited`, `extinguished`
+`burning`, `guarded` (eine Feuerwache erreicht es) und `fireChance` (Chance je Monat, für Karte und Berater). Berichte melden `ignited`, `extinguished`
 und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr gibt. Mit
 `hazards: 'off'` muss jeder alte Stand genau denselben Verlauf nehmen.
 

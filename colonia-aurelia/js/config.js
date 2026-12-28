@@ -183,16 +183,16 @@ export const EVENTS = Object.freeze({
 export const HAZARD_PACE = Object.freeze({ off: 0, low: 0.5, normal: 1, high: 1.6 });
 
 /**
- * Gefahren, die in einzelnen Gebäuden wachsen (building.risk[id], 0..1). Bei 1 tritt der
- * Schaden ein. rates: Zuwachs je Monat, bei Häusern je Stufe; andere Typen sind sicher.
- * guards: Dienst im Umkreis -> Faktor auf den Zuwachs. Startwerte, Paket 3 stimmt ab.
+ * Gefahren für einzelne Gebäude. rates: Chance je Monat, bei Häusern je Stufe; andere
+ * Typen sind sicher. guards: schützender Dienst -> Faktor auf die Chance.
+ * Startwerte, Paket 3 stimmt ab.
  */
 export const HAZARDS = Object.freeze({
   fire: Object.freeze({
     name: 'Brand',
     rates: Object.freeze({
-      house: Object.freeze([0.012, 0.012, 0.01, 0.008, 0.006, 0.005, 0.004]),
-      farm: 0.008, granary: 0.012, market: 0.012, claypit: 0.004, pottery: 0.018, theatre: 0.008, harbour: 0.008,
+      house: Object.freeze([0.0012, 0.0012, 0.001, 0.0008, 0.0006, 0.0005, 0.0004]),
+      farm: 0.0008, granary: 0.0012, market: 0.0012, claypit: 0.0004, pottery: 0.0018, theatre: 0.0008, harbour: 0.0008,
     }),
     guards: Object.freeze({ fire: 0.1, water: 0.6 }),
     graceMonths: 12,         // so lange bleibt eine neue Stadt verschont
