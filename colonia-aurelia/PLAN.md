@@ -323,6 +323,26 @@ und `burned` mit id, Typ und Feld, weil es das Gebäude nach `burned` nicht mehr
 - **Karte einfärben:** Brandgefahr und Reichweite eines Dienstes, ein- und ausschaltbar.
 - **Handbuch:** alle Gebäude mit Zweck, Kosten, Bedarf und Reichweite, aus `config.js` erzeugt.
 
+**Festgelegt in Paket 4** (neue Module `catalog.js`, `layers.js`; Bilder, Baumenü und Brand-Chips laufen schon,
+der Rest ist gebaut, aber noch nicht angeschlossen). Für Paket 5:
+- `catalog.js`: `createBuildMenu()` füllt `#tools` und ist in `ui.js` schon angeschlossen; `menu.show(tool)` öffnet die
+  Gruppe eines Werkzeugs. `#handbook-button` (im Fenster Stadt/Ziele) öffnet `#handbook-modal`; `createHandbook()`
+  bei jedem Öffnen neu in `#handbook-body` setzen.
+- Karte einfärben: `createLayerBar($('layers'), onPick)` (panels.js), `#layer-button` in der Ecke mit `aria-pressed`.
+  Gewählte Kennung als `layer` in jedem Zweig von `overlay()` an `view.draw()` geben und die Leiste nach jeder Änderung
+  mit `set(id, city, game.info)` auffrischen. Beim Öffnen das Infofeld schließen, beim Stadtwechsel `set(null)`.
+- Brände: `eventsRunning()` enthält sie schon, ein Tipp auf den Chip springt hin. Neu ist `fireNews(report, city, info)`:
+  Meldungen mit Klang (`alarm`, `extinguish`, `collapse`) und Gebäude; `info` ist der Stand nach dem Monat.
+- `createSettingsForm(…, { safe })`: im Startfenster `level.safe` übergeben. Der Regler „Gefahren“ steht jetzt neben
+  den Ereignissen. `#hazards-modal` ist das einmalige Angebot an alte Städte (`returnValue` `'on'` oder `'off'`).
+- `#handbook-modal` und `#hazards-modal` gehören in `modals`. Import-Map enthält die neuen Module, `?v=` steht noch auf 7.
+- Dringender Rat (`fire`, `firebreak`, `ruin`) ohne `ADVICE_DELAY`; bei Ruinen „kostenlos“ statt „0 Denare zurück“.
+
+Neue Gebäude brauchen: Eintrag in `GROUPS` (catalog.js; ohne ihn stehen sie bei „Dienste“), Bild in `BUILD` (sprites.js)
+und `BUILD` (tour-models.js), Höhe in `HEIGHT` (render.js) und, falls brennbar, `ROOF` (tour.js). Neue Dienste erscheinen
+von selbst beim Einfärben (Name und Zeichen in `layers.js`), Fakten im Handbuch kommen aus `config.js`.
+`serviceReach()` in `engine.js` ist neu und rein lesend: dieselbe Regel wie in `analyze()`.
+
 ### Paket 5 – Zusammenbau
 Anschluss von allem, Regler „Gefahren“ im Startfenster und im laufenden Spiel. Bei alten Städten einmal
 anbieten, Gefahren einzuschalten. Im Spiel geänderte Regler werden zur Vorgabe für die nächste Stadt;

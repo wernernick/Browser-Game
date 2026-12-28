@@ -6,14 +6,19 @@
 //   moneyWarning(city, info)                Satz oder null
 //   buildProblemText(problem, type)         zu buildProblem() aus state.js
 //   eventMessage(started, city)             { title, text, good } zu report.started
-//   eventsRunning(city, info)               [{ type, name, text, good, months, building }]
+//   eventsRunning(city, info)               [{ type, name, text, good, months, building, note }], Brände
+//                                           zuerst; note ersetzt „noch n Mon.“
+//   fireNews(report, city, info)            [{ title, text, good, sound, building }] zu ignited,
+//                                           extinguished, burned; info nach dem Monat
+//   buildingFacts(type)                     [[Begriff, Wert]] für das Handbuch, aus config.js
 //   undoText(info)                          zu undo(): „3 Schritte zurückgenommen, +12 Denare“
 
 import {
-  BUILDINGS, HOUSE_LEVELS, GOODS, PRODUCTION, RULES, SETTINGS, EVENTS,
+  BUILDINGS, HOUSE_LEVELS, GOODS, PRODUCTION, RULES, SETTINGS, EVENTS, HAZARDS, TERRAIN,
 } from './config.js';
 import { houseStatus } from './engine.js';
 import { houseLacks } from './signs.js';
+import { fireTone } from './layers.js';
 
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 const settingOf = (city, id) => city.settings?.[id] ?? SETTINGS[id].default;
@@ -62,21 +67,45 @@ function problemText(type, problem) {
   }
 }
 
+/** Monate, bis ein ungelöschter Brand das Gebäude zur Ruine macht. */
+const monthsLeft = (burning) => Math.max(1, HAZARDS.fire.burnMonths + 1 - Math.floor(burning));
+/** Name fürs Lesen: bei Häusern die Stufe. */
+const nameOf = (b) => (b.type === 'house' && b.level !== undefined ? HOUSE_LEVELS[b.level].name : BUILDINGS[b.type].name);
+
+function fireText({ burning, guarded, connected }) {
+  if (guarded) return 'Es brennt! Der Löschtrupp ist da und löscht bis zum Monatsende.';
+  const left = monthsLeft(burning);
+  const time = left === 1 ? 'Zum Monatsende bleibt nur eine Ruine' : `In ${left} Monaten bleibt nur eine Ruine`;
+  return `Es brennt! ${time}. ${connected ? 'Eine Feuerwache in der Nähe löscht den Brand.'
+    : 'Ohne Straße kommt kein Löschtrupp hin.'}`;
+}
+const FIRE_RISK = { guarded: 'gering, Feuerwache in Reichweite', low: 'gering', mid: 'mittel', high: 'hoch' };
+
 export function describeBuilding(city, info, building) {
   const def = BUILDINGS[building.type];
   const entry = info.buildings.get(building.id);
   const result = { title: def.name, text: def.description, rows: [], problems: [] };
 
+  const tone = fireTone(entry);
   if (building.type === 'house') {
     const level = HOUSE_LEVELS[building.level];
     result.title = level.name;
     result.rows.push(['Bewohner', `${Math.floor(building.residents)} / ${level.capacity}`]);
+  }
+  if (entry?.burning > 0) {
+    // Alles andere steht still, solange es brennt.
+    result.problems.push(fireText(entry));
+    return result;
+  }
+  if (building.type === 'house') {
+    const level = HOUSE_LEVELS[building.level];
     result.rows.push(['Im Forum-Bereich', entry?.taxed ? 'ja, zahlt Steuern' : 'nein, keine Steuern']);
     const used = [];
     const appetite = settingOf(city, 'appetite') * Math.floor(building.residents);
     if (entry?.supplies.has('food')) used.push(`${decimal.format(appetite * RULES.grainPerResident)} Getreide`);
     if (entry?.supplies.has('goods')) used.push(`${decimal.format(appetite * RULES.potteryPerResident)} Geschirr`);
     if (used.length) result.rows.push(['Verbrauch je Monat', used.join(', ')]);
+    if (tone) result.rows.push(['Brandgefahr', FIRE_RISK[tone]]);
     const names = (list) => list.map((need) => NEED_NAMES[need] ?? need).join(', ');
     // Zelte haben nichts zu verlieren, ohne Straße ziehen die Bewohner aber weg.
     const lacks = houseLacks(info, building);
@@ -115,6 +144,7 @@ export function describeBuilding(city, info, building) {
       result.problems.push('Der Handel ruht. Lege fest, was gekauft und verkauft wird.');
     }
   }
+  if (tone) result.rows.push(['Brandgefahr', FIRE_RISK[tone]]);
   const problem = entry?.problem === 'event' ? eventProblem(city, info, building)
     : problemText(building.type, entry?.problem);
   if (problem) result.problems.push(problem);
@@ -156,11 +186,85 @@ export function eventMessage({ type, target, money }, city) {
   };
 }
 
-/** Laufende Ereignisse zum Anzeigen; building ist das getroffene Gebäude oder null. */
-export const eventsRunning = (city, info) => info.events.map(({ type, until, target }) => {
+/** Brände zum Antippen, ungeschützte zuerst; höchstens zwei Chips, damit die Karte frei bleibt. */
+function firesRunning(city, info) {
+  const fires = city.buildings.map((building) => ({ building, entry: info.buildings.get(building.id) }))
+    .filter(({ entry }) => entry?.burning > 0)
+    .sort((a, b) => a.entry.guarded - b.entry.guarded || b.entry.burning - a.entry.burning)
+    .map(({ building, entry }) => {
+      const months = monthsLeft(entry.burning);
+      return {
+        type: 'fire', name: `Brand: ${nameOf(building)}`, text: fireText(entry), good: false, months, building,
+        note: entry.guarded ? 'wird gelöscht' : `noch ${months} Mon.`,
+      };
+    });
+  if (fires.length <= 2) return fires;
+  return [fires[0], { ...fires[1], name: `${fires.length - 1} weitere Brände`, note: '' }];
+}
+
+/** Laufende Brände und Ereignisse zum Anzeigen; building ist das getroffene Gebäude oder null. */
+export const eventsRunning = (city, info) => [...firesRunning(city, info), ...info.events.map(({ type, until, target }) => {
   const { name, text, good } = EVENTS[type];
   return { type, name, text, good, months: Math.max(1, until - city.month), building: buildingOf(city, target) };
-});
+})];
+
+/** Was in diesem Monat brannte. building: wohin ein Tipp springt, oder null. */
+export function fireNews({ ignited, extinguished, burned }, city, info) {
+  const news = [];
+  const names = (list) => {
+    const [first, ...others] = list;
+    return `${BUILDINGS[first.type].name}${others.length ? ` und ${others.length} weitere` : ''}`;
+  };
+  if (burned.length) {
+    const { x, y } = burned[0];
+    news.push({
+      title: `Abgebrannt: ${names(burned)}`, text: 'Die Ruine lässt sich kostenlos abreißen.', good: false, sound: 'collapse',
+      building: city.buildings.find((b) => b.type === 'ruin' && b.x === x && b.y === y) ?? null,
+    });
+  }
+  if (ignited.length) {
+    // Ein ungeschützter Brand geht vor, denn nur dort kann man etwas tun.
+    const entryOf = ({ id }) => info.buildings.get(id);
+    const list = [...ignited].sort((a, b) => Boolean(entryOf(a)?.guarded) - Boolean(entryOf(b)?.guarded));
+    news.push({
+      title: `Es brennt: ${names(list)}`,
+      text: entryOf(list[0])?.guarded ? 'Der Löschtrupp ist unterwegs.' : 'Keine Feuerwache erreicht den Brand!',
+      good: false, sound: 'alarm', building: buildingOf(city, list[0].id),
+    });
+  }
+  if (extinguished.length) {
+    news.push({
+      title: `Gelöscht: ${names(extinguished)}`, text: 'Der Brand ist aus, nichts ging verloren.', good: true, sound: 'extinguish',
+      building: buildingOf(city, extinguished[0].id),
+    });
+  }
+  return news;
+}
+
+/** Steckbrief eines Gebäudes, allein aus config.js: Neue Gebäude brauchen hier nichts. */
+export function buildingFacts(type) {
+  const def = BUILDINGS[type];
+  const rows = [['Kosten', plural(def.cost, 'Denar', 'Denare')]];
+  if (def.upkeep) rows.push(['Unterhalt', `${plural(def.upkeep, 'Denar', 'Denare')} je Monat`]);
+  if (def.workers) rows.push(['Arbeiter', String(def.workers)]);
+  rows.push(['Größe', `${def.size} × ${def.size}`]);
+  if (def.radius) rows.push(['Reichweite', `${def.radius} Felder`]);
+  const recipe = PRODUCTION[type];
+  if (recipe) {
+    if (recipe.input) rows.push(['Verbraucht', `${recipe.inputAmount} ${GOODS[recipe.input].name}`]);
+    rows.push(['Erzeugt', `${recipe.amount} ${GOODS[recipe.output].name} in ${plural(recipe.months, 'Monat', 'Monaten')}`]);
+  }
+  if (type === 'granary') rows.push(['Fasst', `${RULES.granaryCapacity} Getreide`]);
+  const place = [];
+  const ground = Object.values(TERRAIN).filter((t) => t.buildable);
+  if (def.on.length < ground.length) place.push(`nur auf ${ground.filter((t) => def.on.includes(t.id)).map((t) => t.name).join(', ')}`);
+  if (def.nextTo) place.push(`direkt am ${Object.values(TERRAIN).find((t) => t.id === def.nextTo).name}`);
+  if (def.road) place.push('an einer Straße');
+  if (place.length) rows.push(['Standort', place.join(', ')]);
+  const rate = HAZARDS.fire.rates[type];
+  if (rate !== undefined) rows.push(['Kann brennen', 'ja']);
+  return rows;
+}
 
 export function undoText({ count, money }) {
   const change = money === 0 ? '' : `, ${money > 0 ? '+' : '−'}${plural(Math.abs(money), 'Denar', 'Denare')}`;

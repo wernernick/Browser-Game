@@ -16,10 +16,10 @@ import { createIndex } from './engine.js';
 
 const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** Sehenswertes, das Wichtigste zuerst; je Art einmal. */
-const SIGHTS = ['forum', 'temple', 'theatre', 'baths', 'harbour', 'market', 'house', 'garden', 'granary', 'pottery', 'farm', 'well', 'claypit'];
+const SIGHTS = ['forum', 'temple', 'theatre', 'baths', 'harbour', 'firehouse', 'market', 'house', 'garden', 'granary', 'pottery', 'farm', 'well', 'claypit'];
 const MAX_CELLS = 170;           // etwa drei Minuten
-const LOW = new Set(['road', 'garden', 'farm', 'claypit']);
-const HEIGHT = { forum: 0.7, temple: 1.2, theatre: 0.8, baths: 1, harbour: 0.7, granary: 1, market: 0.4, garden: 0.2, farm: 0.3 };
+const LOW = new Set(['road', 'garden', 'farm', 'claypit', 'ruin']);
+const HEIGHT = { firehouse: 1.1, ruin: 0.3, forum: 0.7, temple: 1.2, theatre: 0.8, baths: 1, harbour: 0.7, granary: 1, market: 0.4, garden: 0.2, farm: 0.3 };
 
 const SPEED = 1.15;              // Felder je Sekunde
 const PAUSE = 3.4;               // Sekunden je Halt

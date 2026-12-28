@@ -5,6 +5,7 @@
 //   const info = analyze(city)           nach jedem Umbau und jedem Bericht neu abrufen
 //   houseStatus(info, house)             { next, missing } für die Anzeige
 //   coverageRect(type, x, y)             Wirkungsbereich, z. B. beim Platzieren
+//   serviceReach(city, info, service)    ids der Gebäude, die ein Dienst erreicht
 //   createIndex(city)                    Feld -> Gebäude, statt buildingAt() je Feld
 //
 // Regeln
@@ -119,6 +120,28 @@ const sharesNetwork = (a, b) => {
   for (const n of a) if (b.has(n)) return true;
   return false;
 };
+
+/**
+ * Welche Gebäude ein tätiger Dienst erreicht, für die eingefärbte Karte: Set der ids.
+ * Gleiche Regel wie in analyze(): Umkreis und, falls der Dienst eine Straße braucht,
+ * dasselbe Straßennetz. info = analyze(city).
+ */
+export function serviceReach(city, info, service) {
+  const { size } = city.map;
+  const networks = findNetworks(createIndex(city), size);
+  const list = city.buildings.filter((b) => isKnown(b) && b.type !== 'road');
+  const near = new Map(list.map((b) => [b.id, networksAt(b, networks, size)]));
+  const reached = new Set();
+  for (const b of list) {
+    const def = BUILDINGS[b.type];
+    if (def.service !== service || !info.buildings.get(b.id)?.active) continue;
+    const rect = coverageRect(b.type, b.x, b.y);
+    for (const other of list) {
+      if (overlaps(rect, other) && (!def.road || sharesNetwork(near.get(b.id), near.get(other.id)))) reached.add(other.id);
+    }
+  }
+  return reached;
+}
 
 /** Chance auf einen Brand je Monat, ohne Regler und Schutz. */
 const fireRate = (b) => {

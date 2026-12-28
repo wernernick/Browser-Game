@@ -549,6 +549,70 @@ const BUILD = {
       m.round(0.5 + Math.cos(a) * 0.28, 0.5 + Math.sin(a) * 0.28, 0.3, 0.75 + noise(i) * 0.3, 0.12, 0, i % 2 ? '#ff7a24' : '#ffc64a', X.glow, 6);
     }
   }],
+  // Brand auf einem Dach; steht in Dachhöhe, je Feld eines großen Gebäudes einmal.
+  blaze: [1, (m) => {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const r = 0.1 + noise(i, 2) * 0.26;
+      const [u, v, h] = [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.3 + noise(i) * 0.34];
+      m.round(u, v, -0.1, 0.02, 0.05, 0.11, '#e2521c', X.glow, 7);
+      m.round(u, v, 0.02, h, 0.11, 0, i % 3 ? '#f07a22' : '#e2521c', X.glow, 7);
+      m.round(u + 0.03, v + 0.03, 0, h * 0.66, 0.075, 0, '#ffcf52', X.glow, 6);
+    }
+  }],
+  // Flammen, die unten aus den Wänden schlagen
+  embers: [1, (m) => {
+    for (const [i, [u, v]] of [[0.02, 0.3], [0.02, 0.72], [0.98, 0.25], [0.98, 0.66], [0.3, 0.98], [0.7, 0.98], [0.34, 0.02], [0.75, 0.02]].entries()) {
+      // Drei Zungen nebeneinander, bauchig und verschieden hoch; die helle steht vorn.
+      const [du, dv] = [Math.sign(u - 0.5) * (Math.abs(u - 0.5) > 0.4), Math.sign(v - 0.5) * (Math.abs(v - 0.5) > 0.4)];
+      for (const [k, side, front, r, color] of [[1, 0, 0, 0.045, '#e2521c'], [0.62, 0.05, 0.01, 0.034, '#f07a22'], [0.5, -0.03, 0.03, 0.026, '#ffcf52']]) {
+        const h = (0.14 + noise(i, 7) * 0.14) * k;
+        const [a, b] = [u + side * Math.abs(dv) + front * du, v + side * Math.abs(du) + front * dv];
+        m.round(a, b, 0, h * 0.3, r * 0.5, r, color, X.glow, 7);
+        m.round(a, b, h * 0.3, h, r, 0, color, X.glow, 7);
+      }
+    }
+  }],
+  firehouse: [1, (m) => {
+    m.flat(0, 0, 1, 1, 0.008, '#c9b78f', X.stone);
+    m.box(0.36, 0.1, 0.95, 0.7, 0, 0.5, '#e6c39a');
+    m.box(0.35, 0.09, 0.96, 0.71, 0, 0.09, '#a8392a', X.stone);
+    for (const u of [0.42, 0.69]) m.opening('front', u, 0.2, 0.01, 0.36, 0.71, '#a8392a');
+    m.windows(0.36, 0.1, 0.95, 0.7, 0.24, 0.38, 2, ['right', 'back']);
+    m.gable(0.36, 0.1, 0.95, 0.7, 0.5, 0.24, { wall: '#e6c39a' });
+    // Wachturm mit Umgang und Glocke
+    m.box(0.06, 0.08, 0.36, 0.38, 0, 1.12, '#d9a67c');
+    m.windows(0.06, 0.08, 0.36, 0.38, 0.78, 0.96, 3, ['front', 'back', 'left', 'right'], 0.08);
+    m.box(0.01, 0.03, 0.41, 0.43, 1.12, 1.18, WOOD, X.wood);
+    for (const [u, v] of [[0.04, 0.06], [0.38, 0.06], [0.04, 0.4], [0.38, 0.4]]) m.box(u - 0.014, v - 0.014, u + 0.014, v + 0.014, 1.18, 1.48, WOOD, X.wood);
+    for (const [a, b, c, d] of [[0.03, 0.39, 0.39, 0.41], [0.03, 0.05, 0.39, 0.07], [0.03, 0.05, 0.05, 0.41], [0.37, 0.05, 0.39, 0.41]]) m.box(a, b, c, d, 1.27, 1.29, WOOD, X.wood);
+    m.round(0.21, 0.23, 1.28, 1.4, 0.055, 0.02, GOLD, X.plain, 10);
+    m.gable(0.02, 0.04, 0.4, 0.42, 1.48, 0.2);
+    // Löschwasser und Eimer
+    m.round(0.19, 0.72, 0, 0.26, 0.12, 0.13, WOOD, X.wood, 12);
+    m.round(0.19, 0.72, 0.26, 0.262, 0.11, 0.11, POOL, X.water, 12);
+    for (const [u, v] of [[0.42, 0.86], [0.55, 0.9], [0.36, 0.95]]) m.round(u, v, 0, 0.09, 0.03, 0.045, '#a97c4a', X.wood, 8);
+  }],
+  ruin: [1, (m) => {
+    m.flat(0.03, 0.03, 0.97, 0.97, 0.008, '#4a4038', X.soil);
+    const wall = (along, fixed, heights, color) => heights.forEach((h, i) => {
+      const [a, b] = [0.12 + (i * 0.76) / heights.length, 0.12 + ((i + 1) * 0.76) / heights.length];
+      if (h <= 0) return;
+      if (along === 'u') m.box(a, fixed, b, fixed + 0.07, 0, h, color);
+      else m.box(fixed, a, fixed + 0.07, b, 0, h, color);
+    });
+    wall('u', 0.12, [0.62, 0.5, 0.56, 0.24, 0.34, 0.14], '#8d7a66');
+    wall('v', 0.12, [0.6, 0.42, 0.5, 0.18, 0.1, 0.22], '#7a6856');
+    wall('v', 0.81, [0.1, 0, 0.24, 0.3, 0.12, 0.08], '#857260');
+    wall('u', 0.81, [0.2, 0.1, 0, 0, 0.16, 0.24], '#927e69');
+    // Verkohlte Balken, schräg auf dem Schutt
+    for (const [u, v, d, h] of [[0.3, 0.3, 0.42, 0.42], [0.5, 0.24, 0.36, 0.3], [0.36, 0.56, 0.4, 0.2]]) {
+      m.face([[u, v, h], [u + 0.06, v, h], [u + 0.06, v + d, 0.02], [u, v + d, 0.02]], [0, 0.5, 1], '#221a15', X.wood);
+      m.face([[u, v, h - 0.05], [u, v, h], [u, v + d, 0.02], [u, v + d, 0]], [-1, 0, 0], '#1a1410', X.wood);
+      m.face([[u + 0.06, v, h - 0.05], [u + 0.06, v, h], [u + 0.06, v + d, 0.02], [u + 0.06, v + d, 0]], [1, 0, 0], '#1a1410', X.wood);
+    }
+    for (let i = 0; i < 8; i++) m.ball(0.2 + noise(i, 4) * 0.6, 0.2 + noise(i, 5) * 0.6, 0.01, 0.05 + noise(i, 6) * 0.07, i % 3 ? '#6f6357' : '#97503a', { sides: 6, rings: 4, material: X.soil });
+  }],
   // Rauch und Dampf sind durchsichtig und werden deshalb nach allem anderen gezeichnet.
   potterySmoke: [1, (m) => m.round(0.79, 0.42, 0.4, 1.15, 0.03, 0.15, '#e8e4da', X.steam, 12)],
   bathsSmoke: [2, (m) => {
@@ -563,6 +627,17 @@ const BUILD = {
     for (const u of [-0.045, 0.045]) m.round(u, 0.004, 0.13, 0.225, 0.01, 0.013, '#c98f66', u < 0 ? X.legRight : X.legLeft, 6);
     m.ball(0, 0, 0.272, 0.03, '#d9a27a', { sides: 9, rings: 7, k: 1.12 });
     m.ball(0, -0.006, 0.28, 0.0315, '#4a3020', { half: true, sides: 9, rings: 4 });
+  }],
+  helmet: [0, (m) => {
+    m.ball(0, -0.002, 0.283, 0.036, '#d9a93f', { half: true, sides: 9, rings: 4 });
+    m.box(-0.004, -0.034, 0.004, 0.03, 0.312, 0.335, '#a8392a', X.plain);
+  }],
+  // Wasserbogen eines Löschenden, nach vorn (+v)
+  water: [0, (m) => {
+    for (let i = 0; i < 15; i++) {
+      const k = i / 14;
+      m.ball(Math.sin(i * 5) * 0.015, 0.08 + k * 0.44, 0.2 + Math.sin(k * Math.PI * 0.72) * 0.34, 0.017 - k * 0.006, i % 2 ? '#8fd2ea' : '#dff5fc', { sides: 6, rings: 4, material: X.glow });
+    }
   }],
   shadow: [0, (m) => m.round(0, 0, 0, 0.012, 0.07, 0.07, '#000000', X.blob, 10)],
   basket: [0, (m) => m.round(0, 0.05, 0.2, 0.27, 0.03, 0.045, '#b98a4c', X.plain, 8)],
