@@ -148,7 +148,16 @@ export function advice(city, info, level) {
     if (canStaff(type)) return build(type, text, building);
     return moreHouses('Für neue Betriebe fehlen Arbeiter.');
   };
+  // fillGap() baut über build(), und build() kann wieder nach Häusern fragen: nur einmal je Rat.
+  let askingForHouses = false;
   const moreHouses = (reason) => {
+    if (askingForHouses) return null;
+    askingForHouses = true;
+    const next = findHouses(reason);
+    askingForHouses = false;
+    return next;
+  };
+  const findHouses = (reason) => {
     if (famine()) return null;
     // Auf den letzten Plätzen geht vor, was den Nachbarn fehlt. Sonst füllt ein neues Haus
     // die Lücke, die makeRoom() gerade geschaffen hat.
@@ -336,7 +345,9 @@ export function advice(city, info, level) {
       return say('fire', `Es brennt: ${name}! Baue schnell eine Feuerwache in die Nähe, sie löscht den Brand.`,
         { tool: 'firehouse', building: b.id });
     }
-    return say('firebreak', `Es brennt: ${name}! ${idle ? 'Die Feuerwache kann nicht ausrücken.' : 'Für eine Feuerwache fehlen gerade Geld, Platz oder Leute.'} Reiße das Gebäude ab, bevor das Feuer übergreift.`,
+    const why = !entryOf(b).connected ? 'Ohne Straße kommt keine Feuerwache hin.'
+      : idle ? 'Die Feuerwache kann nicht ausrücken.' : 'Für eine Feuerwache fehlen gerade Geld, Platz oder Leute.';
+    return say('firebreak', `Es brennt: ${name}! ${why} Reiße das Gebäude ab, bevor das Feuer übergreift.`,
       { tool: 'demolish', building: b.id });
   }
 
