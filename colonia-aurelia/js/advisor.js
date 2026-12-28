@@ -369,6 +369,10 @@ export function advice(city, info, level) {
       : farmYield() <= info.consumption.grain * 1.1 ? moreGrain('Für den Vorrat muss mehr Getreide her.') : null;
     if (next) return next;
   }
+  // Vor dem Hunger: Sonst spräche er bei vollen Kassen nur vom Getreide, obwohl allein das Wasser zum Ziel fehlt.
+  if (open('houses') && lacking('running') && houses.some((b) => b.level === FIRST_RUNNING - 1)) {
+    return say('full', 'Es fehlt fließendes Wasser, und für Quellhaus, Brunnenhaus oder Leitung ist kein Platz. Reiße dort Entbehrliches ab.');
+  }
   if (lacking('food')) {
     const room = famine() ? null : makeRoom();
     if (room) return room;
@@ -384,9 +388,6 @@ export function advice(city, info, level) {
   }
   const crowded = 'Es ist kein Platz mehr. Rode Wald oder reiße Entbehrliches ab.';
   if (waiting && !hasSpot('house')) return say('full', crowded);
-  if (waiting?.id === 'houses' && lacking('running') && houses.some((b) => b.level === FIRST_RUNNING - 1)) {
-    return say('full', 'Es fehlt fließendes Wasser, und für Quellhaus, Brunnenhaus oder Leitung ist kein Platz. Reiße dort Entbehrliches ab.');
-  }
   if (waiting) return say('wait', `Alles läuft. Lass die Zeit laufen, bis das Ziel erreicht ist: ${waiting.label}.`);
   if (free) return moreHouses('Deine Stadt ist gut versorgt und kann wachsen.') ?? makeRoom() ?? say('full', crowded);
   return say('done', 'Alle Ziele sind erreicht. Baue weiter oder wähle die nächste Mission.');
