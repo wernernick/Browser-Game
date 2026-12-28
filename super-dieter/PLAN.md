@@ -259,6 +259,26 @@ offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer�
 - Beweisen wie bisher: Jedes Level ist auf „Knackig“ ohne Hilfsmittel und ohne Treffer zu schaffen, niemand sitzt fest, auch in keiner Stellung des Hahns und in keinem Kellerraum; alle Zwerge sind
   erreichbar; Wandsprung und Stampfer brechen keines der alten Level auf (Tor nicht zu umgehen, nichts zum Festsitzen).
 
+**Festgelegt in Paket 3** (Karten und Reihenfolge in `levels.js`, Werte der Frostfräse in `config.js`):
+- `LEVELS` steht in der Reihenfolge der Auswahl: je Welt die Hauptstrecke, dahinter der Seitenweg. Neu sind `MAIN_LEVELS` (18 Level ohne Seitenwege), `levelLabel(level)`
+  („1“ bis „18“ oder „Extra“) und die Felder `par`, `side`, `after`. Für die Hauptstrecke immer `MAIN_LEVELS` nehmen, nie den Platz in `LEVELS`.
+- `nextLevel` nach einem Seitenweg führt zum zweiten Level der Welt zurück, auch wenn das schon geschafft ist. Wer die zwölf alten Level geschafft hat, findet sofort
+  `glass-1` und alle vier Seitenwege offen.
+- `par` = 1,25 × Zeit eines sauberen Laufs mit allen drei Zwergen, Gegnern und Tempo von „Knackig“, dazu 10 s für Blitzblank 3000 und 13 s für die Frostfräse. Es zählt für
+  jede Schwierigkeit. Die Läufe sind Rechnerläufe: Finden Menschen die Zielzeiten zu streng, zuerst den Faktor anheben.
+- Frostfräse: Leben 8 → 5, Tempo 3 → 2,6, benommen 1,6 → 2,4 s, Schnee 1,4 → 2,6 s, Breite 2,4 → 2. Vorher gewann ein ungenauer Spieler (0,2 s verzögert, jede vierte
+  Entscheidung verpasst) 2 von 12 Kämpfen auf „Gemütlich“ und keinen auf „Normal“. Jetzt 11 von 24 und 10 von 24, mit Sprungstiefeln 24 und 17 von 24, „Knackig“ 4 und 8 von 24. Bei
+  Blitzblank 3000 gewinnt derselbe Spieler 12 von 12 (Gemütlich, Normal) und 6 von 12 (Knackig). Zu schwer oder zu leicht: zuerst `health`, dann `dizzy` ändern.
+- Die Truhe mit den Sprungstiefeln steht in `frost-3` hinter der letzten Regentonne. So liegt sie nach jedem verlorenen Kampf wieder bereit. Die Arena hat keine Wände
+  und keine Stufen, zwei Kürbisse liegen an den Rändern.
+- `woods-4`: Die Wand aus `Q` auf dem Hauptweg öffnet nur ein geworfener Kürbis; er kommt immer an seinen Platz zurück.
+- Geprüft, nur mit Programmen: alle 22 Level auf „Knackig“ ohne Hilfsmittel und ohne Treffer mit allen Zwergen, beide Endkämpfe ebenso; kein Ort zum Festsitzen, in jeder Stellung
+  des Hahns, mit heilen, einzeln und ganz zerbrochenen Kisten und Platten; das Tor ist in keinem alten Level zu umgehen. Sprungstiefel gibt es nur in vier neuen Leveln, dort extra geprüft.
+- Ungenauer Spieler auf „Normal“ (bis 0,06 s verzögert, jede zehnte Eingabe falsch, ohne Endgegner), je drei bis fünf Läufe: Alle zehn Level geschafft. Danach leichter gebaut: der Anfang von
+  `frost-2` (Band und Eis erst über festem Boden) und `roofs-4` (erste morsche Bretter mit Boden darunter, breitere Bretter vor dem Ziel); es liegt jetzt unter dem alten `roofs-2`.
+- Bis Paket 4b fehlen `glass` und `frost` in `LOOKS` und die neuen Zeichen in den Kacheln. Die Levelauswahl nimmt so lange die Farbe von `garden`; das `?? LOOKS.garden` in
+  `screens.js` kann danach weg.
+
 ### Paket 4a – Moderner Look
 Der Kern: **dieselben Pixelbilder, aber als Körper im Raum.** WebGL 2, neues Modul `js/render3d.js` (gern mit `js/shaders.js`), mit denselben Aufrufen wie `render.js`.
 - **Kacheln** werden Quader mit Tiefe: vorn das Pixelbild, oben und an den Seiten passende Pixelflächen. Eine leichte Perspektive zeigt Oberseiten und Tiefe, Kanten werfen Schatten.

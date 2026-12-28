@@ -139,7 +139,7 @@ export const ENEMIES = freeze({
   hopper: { name: 'Sprunghacke', speed: 3, health: 1, stomp: true, splash: true, width: 0.8, height: 0.9, rest: 0.9, hop: 14, range: 9, text: 'Hüpft Dieter hinterher.' },
   drone:  { name: 'Saugdrohne', speed: 0, health: 1, stomp: true, splash: true, width: 0.9, height: 0.6, range: 1.6, depth: 9, dive: 12, stay: 0.8, rise: 3, text: 'Lauert oben und stürzt herab.' },
   hedger: { name: 'Heckenschere', speed: 1.6, health: 1, stomp: false, bounceTop: true, pound: true, splash: false, width: 0.95, height: 0.8, text: 'Oben gepanzert. Nur ein Stampfer oder ein Kürbis hilft.' },
-  plough: { name: 'Frostfräse 9000', speed: 3, health: 8, stomp: false, bounceTop: true, pound: true, splash: false, width: 2.4, height: 2, range: 11, roll: 2.6, dizzy: 1.6, hop: 15, spray: 1.4, text: 'Räumt alles weg, was ihr im Weg steht.' },
+  plough: { name: 'Frostfräse 9000', speed: 2.6, health: 5, stomp: false, bounceTop: true, pound: true, splash: false, width: 2, height: 2, range: 11, roll: 2.6, dizzy: 2.4, hop: 15, spray: 2.6, text: 'Räumt alles weg, was ihr im Weg steht.' },
 });
 
 /**

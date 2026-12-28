@@ -15,7 +15,7 @@
 //   formatTime(sekunden)          '1:23,4'
 
 import { WORLDS, HATS, DIFFICULTIES, BUTTON_SCALES, LEVEL_LIMITS } from './config.js';
-import { LEVELS, levelById, levelsOf, nextLevel, isUnlocked } from './levels.js';
+import { LEVELS, MAIN_LEVELS, levelById, levelLabel, levelsOf, nextLevel, isUnlocked } from './levels.js';
 import { isDone, gnomeCount, runFor } from './state.js';
 import { LOOKS } from './sprites.js';
 import { fillIcons, setIcon } from './icons.js';
@@ -57,9 +57,9 @@ export function showScreen(name) {
   document.querySelector(`[data-screen="${name}"] .body`)?.scrollTo(0, 0);
 }
 
-/** Das erste offene, noch nicht geschaffte Level; am Ende das letzte. */
+/** Das erste offene, noch nicht geschaffte Level der Hauptstrecke; am Ende das letzte. */
 export const upcomingLevel = (state) =>
-  LEVELS.find((l) => !isDone(state, l.id) && isUnlocked(state, l.id)) ?? LEVELS[LEVELS.length - 1];
+  MAIN_LEVELS.find((l) => !isDone(state, l.id) && isUnlocked(state, l.id)) ?? MAIN_LEVELS[MAIN_LEVELS.length - 1];
 
 export function fillTitle(state) {
   const level = levelById(state.run?.levelId);
@@ -88,14 +88,14 @@ export function fillLevels(state) {
       const button = make('button', {
         type: 'button', disabled: !open, data: { action: 'level', id: level.id },
         className: `btn level${done ? ' is-done' : ''}${open && !done && level === next ? ' is-next' : ''}`,
-      }, make('span', {}, `${LEVELS.indexOf(level) + 1} ${level.name}`), foot);
+      }, make('span', {}, `${levelLabel(level)} ${level.name}`), foot);
       const found = best?.gnomes.filter(Boolean).length ?? 0;
-      button.setAttribute('aria-label', `Level ${LEVELS.indexOf(level) + 1}, ${level.name}, ${
+      button.setAttribute('aria-label', `${level.side ? 'Extra' : `Level ${levelLabel(level)}`}, ${level.name}, ${
         !open ? 'gesperrt' : best ? `Bestzeit ${formatTime(best.time)}, ${found} von ${LEVEL_LIMITS.gnomes} Zwergen` : 'neu'}`);
       return button;
     });
     const section = make('section', { className: 'world' }, make('h3', {}, world.name), make('div', { className: 'levels' }, ...levels));
-    section.style.setProperty('--tone', LOOKS[world.id].tiles['#'][1].a);
+    section.style.setProperty('--tone', (LOOKS[world.id] ?? LOOKS.garden).tiles['#'][1].a);
     return section;
   }));
 }
