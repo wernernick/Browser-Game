@@ -151,6 +151,113 @@ Canvas 2D, `localStorage`, GitHub Pages. Hoch- und Querformat.
   Schwierigkeit wurde geändert; „Level neu starten“ steht in der Pause.
 - Prototyp und neue Oberfläche haben getrennte Dateien; ab `?v=2` gibt es nur noch `index.html`.
 
+## Ausbau 2: Mehr Spiel, gleiche Tasten, moderner Pixel-Look
+Gewünscht: mehr Funktionen, wie man sie aus ähnlichen Spielen kennt; die Tasten dürfen nicht überladen, sollen eher besser angeordnet
+werden; der Pixel-Look bleibt, bekommt aber eine moderne Anmutung mit 3D. Alles Eigene bleibt eigen: Figuren, Level, Bilder, Musik.
+
+### Reihenfolge und Veröffentlichung
+Jedes Paket geht durch Thread Q. Zwei Teile, die sich nicht in die Quere kommen:
+- **Look:** Paket 4a (Bild), dann 5a (Anschluss). Erscheint für sich als `?v=4` mit den zwölf bekannten Leveln, damit Nick früh sieht, ob er gefällt.
+- **Spiel:** Paket 2 → 3 → 4b → 5b. Erscheint gemeinsam als `?v=5`.
+Beide bauen auf Paket 1. Wer später fertig wird, führt vorher `main` zusammen.
+
+### Steuerung: links laufen, rechts springen, sonst fast nichts
+Es bleibt bei **einem Daumen links, einem rechts**. Neu ist nur „runter“ (`down`); alles andere ergibt sich aus der Lage.
+
+| Eingabe | am Boden | in der Luft |
+|---|---|---|
+| links / rechts | laufen | lenken; an einer Wand langsam rutschen |
+| Springen | springen | an der Wand: Wandsprung; mit Sprungstiefeln: zweiter Sprung; mit Schirm gehalten: gleiten |
+| runter | auf Brettern: durchfallen; auf einer Luke: hinein | Stampfer |
+| Aktion | Kürbis aufheben oder werfen, sonst Wasser spritzen | werfen oder spritzen |
+
+- **Nie mehr als drei Tasten im linken Feld und zwei im rechten.** „Aktion“ ist nur zu sehen, wenn sie etwas bewirkt (Kanne, Kürbis in Reichweite
+  oder in der Hand) und trägt das passende Zeichen. Ihr Platz ist immer reserviert, damit nichts springt. Reihenfolge: werfen, aufheben, spritzen.
+- **Linkes Feld neu angeordnet:** links und rechts wie bisher nebeneinander, „runter“ liegt unten in der Mitte darunter und wird durch Abrollen des
+  Daumens erreicht, ohne ihn abzusetzen. Beim Rutschen von links nach rechts darf „runter“ nie auslösen. Im niedrigen Querformat
+  (ab 568 × 320) zählt der Platz: dort darf die Taste flacher sein, mindestens 56 × 44 px, und Dieter bleibt über den Tasten sichtbar.
+- **Wahl in den Optionen** (`settings.steering`): `keys` (Vorgabe) oder `slide`: Das Pad entsteht, wo der linke Daumen aufsetzt; seitlich ziehen läuft,
+  kräftig nach unten ziehen ist „runter“. Der Mittelpunkt wandert mit, damit der Daumen nie den Rand sucht. Größe und Seitentausch gelten für beide.
+- Tastatur: Pfeil runter oder S.
+
+### Neue Bewegungen (Werte: `MOVES`)
+- **Wandrutschen und Wandsprung:** In der Luft gegen eine senkrechte Wand drücken bremst den Fall. Springen stößt ihn schräg weg, `lock` Sekunden lang lenkt er
+  selbst. An derselben Wandseite geht der nächste Wandsprung erst nach Boden, Gegner, Trampolin oder der gegenüberliegenden Wand: Schächte kann man
+  hinaufklettern, eine einzelne Wand nicht. Nicht am Kartenrand und nicht mit Kürbis. Sprung vom Boden hat Vorrang vor Wandsprung vor Luftsprung.
+- **Stampfer:** kurzes Schweben, dann senkrecht mit `poundSpeed` nach unten. Zerbricht Kisten, Truhen und Platten `Q` unter ihm (durch alle in einer Säule, bis fester
+  Boden kommt) und besiegt, was Draufspringen oder `pound` erlaubt; danach Abprall wie sonst. Während des Schwebens bricht ein Wandsprung ihn ab, sonst nichts.
+  Auf dem Trampolin gibt er denselben Sprung wie sonst.
+- **Durchfallen:** auf `=`, `-` und fahrenden Brettern; „runter“ muss dafür neu gedrückt werden, damit ein Stampfer nicht gleich weiterfällt.
+
+### Neues in den Karten (Zeichen: `TILES`, `OBJECTS`)
+- `Q` Platte: bricht nur unter einem Stampfer oder Kürbis, kommt in `taken`. `-` morsches Brett: fällt `ROTTEN.hold` nach dem Betreten, kommt nach `back` wieder, aber nie in Dieter hinein.
+- `I` Eis, `(` `)` Förderbänder nach links und rechts, beide auch für Gegner und Kürbisse.
+- `H` Wasserhahn schaltet beim Anspringen von unten, durch Stampfer, Wasser oder Kürbis `A` und `B` um. Er ist fest wie Stein. Wird ein Feld fest, in dem jemand
+  steckt, wartet genau dieses Feld, bis es frei ist. Der Zustand (`valve`) steht im Haltepunkt.
+- `1` `2` `3` Kellerluken, je Ziffer genau zwei auf der Karte: „runter“ auf der einen führt zur anderen (kurze Blende, nicht verletzbar, Uhr läuft). Beide stehen auf festem
+  Boden. So entstehen geheime Räume in derselben Karte.
+- `P` Kürbis: tragen, werfen, abstellen („runter“ und Aktion). Er trifft Gegner, Kisten, Platten und Hähne und zerplatzt dabei. Nach 5 Sekunden wächst er am
+  alten Platz nach, also kann sich niemand den Weg verbauen. Ein Treffer lässt ihn fallen. Nie im Spielstand.
+- `r` Düngerrausch (`RUSH`): acht Sekunden unverwundbar, Berührung besiegt Gegner außer Endgegnern. Teich, Abgrund bleiben gefährlich. Kommt nach einem Neustart am Halt wieder.
+- **Hilfsmittel** wie bisher eines zur Zeit: `boots` (ein zweiter Sprung je Flug) und `magnet` (Radieschen im Umkreis fliegen zu, auch durch Wände).
+- **Gegner:** `hopper` springt in Dieters Richtung, sobald er in Sicht ist. `drone` hängt oben, stürzt herab, wenn Dieter darunter ist, und steigt wieder auf; am Boden ist sie
+  leicht zu treffen. `hedger` läuft, oben gepanzert: Draufspringen prallt nur ab. `plough` ist der zweite Endgegner: rollt, wirft Schnee und stampft; nur Stampfer im benommenen Zustand oder Kürbisse schaden ihr.
+  `goal` bleibt zu, solange irgendein Endgegner lebt.
+
+### Medaillen
+Je Level drei: alle Zwerge, Zielzeit (`level.par`, legt Paket 3 fest), ohne Treffer und Sturz. `medalsOf(state, level)` liefert sie. Jeder Treffer, auch einer, der nur ein
+Hilfsmittel kostet, und jeder Sturz zählt in `game.hits`. Medaillen schalten nichts frei, sie sind Ansporn zum Wiederspielen.
+
+### Paket 1 – Daten und Spielstand
+`config.js`, `state.js`, Spielstand 2: `settings.steering` und `settings.graphics`, `levels[id].clean`, `run.hits`, `run.valve`. Geschaffte Level, Radieschen, Mützen und
+offene Läufe bleiben; ein offener alter Lauf zählt nicht als „ohne Kratzer“. In screens.js eine Zeile: Welten ohne Level erscheinen nicht.
+
+### Paket 2 – Mechanik (`engine.js`)
+- Eingabe `{ left, right, down, jump, action }`. Neu zum Zeichnen und für die Tasten: `hero.wall` (−1, 0, 1), `hero.pound`, `hero.carry`, `game.rush` (Restzeit), `game.valve`,
+  `game.hits`, `game.pumpkins`, `game.canAct` (`'throw' | 'lift' | 'water' | null`).
+- Ereignisse neu: `wallJump`, `airJump`, `pound`, `poundLand`, `slab`, `rotten`, `valve`, `hatch` (`{ from, to }`), `lift`, `toss`, `splat`, `rush`, `rushEnd`, `clank` (Abprall an Panzer). `boss` und `defeat` nennen den Gegner.
+- `progress()` und `result()` liefern zusätzlich `hits`, `progress()` auch `valve`. Der Zusammenstoß beachtet `phase`.
+- Ohne „runter“ und ohne Druck gegen eine Wand verlaufen die zwölf alten Level wie bisher.
+- Bestimmen und hier eintragen: Reichweiten der neuen Bewegungen (Tabelle wie oben), Mindestbreite eines Schachts für Wandsprünge.
+
+### Paket 3 – Level (`levels.js`)
+- **Zehn neue Level:** je eins als Seitenweg in den vier alten Welten (`garden-4`, `woods-4`, `roofs-4`, `factory-4`), offen nach dem **ersten** Level der Welt, damit
+  das Neue sofort zu erleben ist; dazu die Welten `glass` und `frost` mit je drei Leveln nach `factory-3`, am Ende die Frostfräse.
+- Seitenwege: `side: true` und `after: 'garden-1'`. `nextLevel` und die Freischaltung der Hauptstrecke übergehen sie, `upcomingLevel` auch; sie heißen „Extra“ statt eine
+  Nummer zu tragen. Die zwölf alten Karten, ihre ids und `rev` bleiben unverändert: So gelten Bestzeiten und offene Läufe weiter.
+- Jedes neue Element wird erst gefahrlos gezeigt, dann geprüft, dann kombiniert: `garden-4` Stampfer und Luke, `woods-4` Wandsprung und Kürbis, `roofs-4` morsche Bretter und Sprungstiefel,
+  `factory-4` Förderband und Hahn; `glass` verbindet Hähne, Luken und Heckenscheren; `frost` bringt Eis und Drohnen.
+- `par` für alle 22 Level: etwa das 1,25-Fache dessen, was ein sauberer Testlauf braucht.
+- Beweisen wie bisher: Jedes Level ist auf „Knackig“ ohne Hilfsmittel und ohne Treffer zu schaffen, niemand sitzt fest, auch in keiner Stellung des Hahns und in keinem Kellerraum; alle Zwerge sind
+  erreichbar; Wandsprung und Stampfer brechen keines der alten Level auf (Tor nicht zu umgehen, nichts zum Festsitzen).
+
+### Paket 4a – Moderner Look
+Der Kern: **dieselben Pixelbilder, aber als Körper im Raum.** WebGL 2, neues Modul `js/render3d.js` (gern mit `js/shaders.js`), mit denselben Aufrufen wie `render.js`.
+- **Kacheln** werden Quader mit Tiefe: vorn das Pixelbild, oben und an den Seiten passende Pixelflächen. Eine leichte Perspektive zeigt Oberseiten und Tiefe, Kanten werfen Schatten.
+- **Figuren und Dinge** bekommen Dicke: jedes Pixel ein kleiner Würfel, aus denselben Daten in `sprites.js`. Drehen beim Umkehren in wenigen Bildern statt hartem Spiegeln.
+- **Licht je Welt:** Sonne mit weichen Schatten im Garten, Dunst im Moor, Abend über den Dächern, warme Lampen und Glut im Werk. Leuchtendes strahlt (Radieschen, Kaffee, Lampen).
+  Hintergrund in echten Ebenen mit Unschärfe in der Ferne; vorn ab und zu unscharfe Halme, nie vor Dieter oder Gefahren.
+- **Wasser** mit Spiegelung, Teilchen für Staub, Splitter, Tropfen, Blätter.
+- **Spielbarkeit geht vor:** Was fest ist, sieht genau dort fest aus, wo es fest ist: Die Vorderseiten liegen in der Spielebene, die Kamera neigt sich höchstens so weit, dass keine Oberseite wie begehbarer Boden
+  an falscher Stelle wirkt. Sichtbar ist derselbe Ausschnitt wie bisher, Dieter hebt sich überall ab, Dornen und Teiche sind sofort zu erkennen. Texturen ohne Glättung, Pixel gleich groß.
+- **Flüssig vor schön:** 60 Bilder je Sekunde auf dem iPhone sind das Ziel. Nur Sichtbares zeichnen, feste Netze je Kartenabschnitt, höchstens eine Schattenkarte, Auflösung und Unschärfe sinken von selbst, wenn es stockt.
+- **Rückfall:** `settings.graphics: 'classic'` und Geräte ohne WebGL 2 zeigen weiter `render.js`. Wechsel in den Optionen ohne Neuladen; dazu bekommt jede Darstellung ihre eigene Leinwand.
+- Bei „weniger Bewegung“ keine Kamerafahrten und kein Wackeln. Bildschirmfotos aller vier Welten in beiden Formaten für Q ablegen.
+
+### Paket 4b – Bilder, Tasten, Klänge für das Neue
+Bilder für beide Darstellungen: Bewegungen (Wand, Stampfer, Tragen), Kacheln, Gegner, Hilfsmittel, zwei Welten, Medaillen. Tastenfeld wie oben, Zeichen der Aktionstaste, Levelauswahl mit „Extra“ und Medaillen,
+Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord“ und „Gewächshaus“ brauchen eigene Farben, in denen die gelbe Jacke auffällt.
+
+### Paket 5a und 5b – Anschluss
+- 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
+- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve`; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
+  Bewegung gebraucht wird; `?v=5`.
+
+### Zusätzliche Prüfpunkte für Thread Q
+- Alte Stände: nichts verloren, `new Game` mit alten Läufen startet am Halt; keine Medaille „ohne Kratzer“ durch Neustart, Neuladen oder Weitermachen am Halt.
+- „runter“ löst beim normalen Laufen und Springen nie versehentlich aus; mit zwei Daumen ist alles spielbar, ohne umzugreifen.
+- Modern und Klassisch zeigen dieselben Gefahren an derselben Stelle.
+
 ## Prüfpunkte für Thread Q
 - Läuft ohne Build-Step; alle Importe relativ mit `.js`.
 - Nur eigene Grafiken, Klänge und Level; nichts erinnert an eine bestehende Figur.

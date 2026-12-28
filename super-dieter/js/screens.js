@@ -76,7 +76,7 @@ function gnomeRow(found) {
 export function fillLevels(state) {
   const next = upcomingLevel(state);
   setText($('levels-gnomes'), `${gnomeCount(state)}/${LEVELS.length * LEVEL_LIMITS.gnomes}`);
-  $('level-list').replaceChildren(...WORLDS.map((world) => {
+  $('level-list').replaceChildren(...WORLDS.filter(({ id }) => levelsOf(id).length > 0).map((world) => {
     const levels = levelsOf(world.id).map((level) => {
       const done = isDone(state, level.id);
       const open = isUnlocked(state, level.id);
