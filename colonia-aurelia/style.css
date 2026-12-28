@@ -527,7 +527,7 @@ button:disabled { opacity: .45; cursor: default; }
 }
 /* Sehr niedrig: Das offene Infofeld braucht den Platz der Ereignisse. */
 @media (orientation: landscape) and (max-height: 360px) {
-  .notices:has(~ .info:not([hidden])) .events { display: none; }
+  .notices:has(~ .info:not([hidden])) .events, .notices:has(~ .layers:not([hidden])) .events { display: none; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) {
   .tools { grid-template-columns: 140px 54px; }

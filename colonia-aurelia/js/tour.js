@@ -15,7 +15,7 @@ import { BUILDINGS, HOUSE_LEVELS, TERRAIN } from './config.js';
 import { createIndex } from './engine.js';
 import { setIcon } from './icons.js';
 import { planTour, createWalk, createRoam, facing } from './tour-path.js';
-import { buildModels, groundMesh, WATER_LEVEL } from './tour-models.js';
+import { blazeSpots, buildModels, groundMesh, WATER_LEVEL } from './tour-models.js';
 import { createWalkers } from './walkers.js';
 
 const EYE = 0.3;                 // Augenhöhe in Feldern
@@ -31,12 +31,7 @@ const SUN = normalize([-0.52, 0.6, 0.42]);
 
 /** Durchsichtiges, wird zuletzt gezeichnet. Rauch: [unterer Rand, Höhe] in Feldern. */
 const GLASSY = ['shadow', 'potterySmoke', 'bathsSmoke', 'fireSmoke'];
-const SMOKE = { pottery: [0.4, 0.75], baths: [1.07, 0.74], fire: [0.7, 1.4], blaze: [0.7, 1.4] };
-/** Dachhöhe für Flammen, bei Häusern je Stufe. */
-const ROOF = {
-  house: [0.3, 0.45, 0.65, 0.95, 0.75, 1, 1.05], farm: 0.45, granary: 1, market: 0.35, claypit: 0.05,
-  pottery: 0.5, theatre: 0.6, harbour: 0.8,
-};
+const SMOKE = { pottery: [0.4, 0.75], baths: [1.07, 0.74], fire: [0.7, 1.4] };
 
 const TUNICS = ['#d9d2bd', '#b8472f', '#4f7d8c', '#c99a3a', '#7d8f4a'];
 const DRESS = {
@@ -352,6 +347,7 @@ function placeCity(city, info) {
     let model = b.type;
     if (b.type === 'house') model = b.level === 0 && b.residents <= 0 ? 'plot' : `house${b.level}`;
     if (b.type === 'farm') model = `farm${Math.min(2, Math.floor((b.progress || 0) * 3))}`;
+    if (b.type === 'theatre' && info.buildings.get(b.id)?.burning > 0) model = 'theatreEmpty';
     put(model, cx, cy, dir);
     const smoke = (type) => {
       put(`${type}Smoke`, cx, cy, dir);
@@ -359,14 +355,17 @@ function placeCity(city, info) {
       Object.assign(list.at(-1), { tint: [low, 0, 0], rise });
     };
     if (info.buildings.get(b.id)?.burning > 0) {
-      const roof = b.type === 'house' ? ROOF.house[b.level] : ROOF[b.type] ?? 0.7;
-      put('embers', cx, cy);
-      list.at(-1).scale = span;
-      for (let i = 0; i < span * span; i++) {
-        put('blaze', b.x + (i % span) + 0.5, b.y + Math.floor(i / span) + 0.5, dir, roof);
+      const [dx, dz] = dir;
+      const spots = blazeSpots(b.type === 'house' ? `house${b.level}` : b.type, span);
+      for (const { u, v, z, scale } of spots) {
+        put('blaze', cx + u * dz + v * dx, cy - u * dx + v * dz, dir, z);
+        list.at(-1).scale = scale;
       }
-      put('fireSmoke', cx, cy, dir, roof - 0.5);
-      Object.assign(list.at(-1), { tint: [SMOKE.blaze[0], 0, 0], rise: SMOKE.blaze[1], scale: 1 + (span - 1) * 0.6 });
+      put('embers', cx, cy, dir);
+      list.at(-1).scale = span;
+      const { u, v, z } = spots[0];
+      put('fireSmoke', cx + u * dz + v * dx, cy - u * dx + v * dz, dir, z - 0.5);
+      Object.assign(list.at(-1), { tint: [SMOKE.fire[0], 0, 0], rise: SMOKE.fire[1] });
     } else if (burning.has(b.id)) {
       put('fire', cx, cy);
       smoke('fire');
