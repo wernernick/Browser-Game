@@ -317,6 +317,26 @@ Geprüft nur mit Software-WebGL in Chromium: alle zwölf Level auf allen Stufen 
 Bilder für beide Darstellungen: Bewegungen (Wand, Stampfer, Tragen), Kacheln, Gegner, Hilfsmittel, zwei Welten, Medaillen. Tastenfeld wie oben, Zeichen der Aktionstaste, Levelauswahl mit „Extra“ und Medaillen,
 Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord“ und „Gewächshaus“ brauchen eigene Farben, in denen die gelbe Jacke auffällt.
 
+#### Festgelegt in Paket 4b
+- **Kacheln:** `tileOf()` in scene.js liefert beiden Darstellungen das Zeichen für `LOOKS`: `a`, `b` sind leere Hahn-Blöcke (gestrichelter Umriss mit Tropfen), `q` ist eine Platte in
+  einer Wand (mit Kürbisbild, anders als Kisten). Was die neuen Regeln trägt, sieht in allen Welten gleich aus (`COMMON` in sprites.js). Eis, Band und Platte liegen wie ein
+  Deckel auf dem Boden, darunter geht die Erde weiter.
+- **Modern:** Hahn-Blöcke und morsche Bretter stehen nicht in den Kartenabschnitten, sondern einzeln (`addSwitching`): Umschalten baut nichts neu. Das Förderband läuft im Shader.
+  Dornen im Garten haben nur hier rötliche Spitzen.
+- **Alte Level:** Im klassischen Bild ist nur die Haltung beim Wandrutschen neu, sonst jeder Bildpunkt gleich (364 Bilder verglichen).
+- **Tasten:** `#controls` hat neu `[data-key="down"]` und `#slide`. `.has-act` und das Zeichen der Aktionstaste setzt `fillHud()` aus `game.canAct` (ersetzt `.has-can`). Im Querformat bis
+  420 px Höhe sind links und rechts 66 px groß, „runter“ 66 × 44; `layout()` rechnet die Höhe des Feldes mit, Dieter bleibt darüber.
+- **Wischen:** `applyControls()` setzt `.is-slide`, dann sind die festen Lauftasten weg (`display: none`, für `keyAt()` wichtig) und das Pad liegt blass im linken Feld.
+- **Medaillen:** in Levelauswahl und Siegbild aus `medalsOf()`. Seitenlevel heißen „Extra“ und haben einen gestrichelten Rand.
+- **Klänge** für alle neuen Ereignisse, Lieder `glass` und `frost`.
+
+**Anschluss für 5b:** `input.read()` um `down` ergänzen (Pfeil runter, S; die Taste liegt im selben `.pad` wie links und rechts). Beim Rutschen von links nach rechts darf sie nicht
+auslösen: am besten erst, wenn der Finger unter der Unterkante der Lauftasten ist. Beim Wischen `movePad({ x, y, dx, dy })` aus screens.js aufrufen, x und y in CSS-Pixeln ab `#controls`,
+beim Loslassen `movePad(null)`. Musik des Endgegners auch bei der Frostfräse: `BOSSES` aus scene.js statt `'boss'`. Den Kameraschnitt in Luken macht `cam.follow()` selbst.
+Hilfe und Optionen beschreiben schon die fertige Steuerung.
+
+Geprüft nur in Chromium mit Software-WebGL: alle 22 Level auf allen Stufen, Zufallseingaben in den zehn neuen Leveln, acht Bildschirmgrößen von 320 bis 1280 px. Offen: iPhone, Safari, Klang nach Gehör.
+
 ### Paket 5a und 5b – Anschluss
 - 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
 - 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` (sonst gilt der Lauf nicht als sauber), aber nicht `valve`: Der Hahn kommt nur mit `progress()` am Halt, weil es dort weitergeht; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue

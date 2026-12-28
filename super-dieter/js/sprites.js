@@ -4,7 +4,8 @@
 //   ART[name]          { colors, frames: [[Zeile, …], …] }
 //   HAT_ART[hatId]     dasselbe, seine Oberkante liegt HAT_LIFT Pixel über der von Dieter
 //   TILE_ART[name]     Kacheln; ihre Farben kommen je Welt aus LOOKS
-//   LOOKS[worldId]     Farben und Kacheln einer Welt
+//   LOOKS[worldId]     Farben und Kacheln einer Welt: [Bild, Farben, Bild für tiefer liegende Felder]. Zeichen wie
+//                      in TILES, dazu a, b (Hahn-Blöcke, gerade leer) und q (Platte in einer Wand), siehe tileOf() in scene.js
 //   paint(rows, colors)        → Canvas (nur im Browser)
 //   pixelSvg(rows, colors)     → SVG-Text mit scharfen Kanten, für die Oberfläche
 
@@ -27,6 +28,22 @@ const HEAD = lines(`
   ....kpppppppk...
 `);
 const hero = (torso, head = HEAD) => [...empty(1), ...head, ...lines(torso)];
+
+/** Beide Arme oben, dazu die Beine. */
+const holding = (legs) => hero(`
+  .kyykyyyyykyyk..
+  ..kyyyyyyyyyk...
+  ...kyyyyyyyk....
+  ...kyyyyyyyk....
+  ...kyyyyyyyk....
+  ...kyyyyyyyk....
+  ....kkkkkkk.....${legs}`, lines(`
+  .kk.kkkkkkk.kk..
+  kppkpppppppkppk.
+  kppkpppppppkppk.
+  .kpkppkpkppkpk..
+  .kkkppkpkpppkk..
+  .kpkpppppppkpk..`));
 
 const HERO_FRAMES = {
   idle: hero(`
@@ -121,6 +138,36 @@ const HERO_FRAMES = {
     .kpkppkpkppkpk..
     .kkkppkpkpppkk..
     .kpkpkkkkppkpk..`)),
+  // Aus dem Ausbau: an der Wand, Stampfer, mit Kürbis über dem Kopf
+  wall: hero(`
+    ....kkkkkkk.....
+    ...kyyyyyyykkkk.
+    ...kyyyyyyyyyypk
+    ...kyyyyyykkkkk.
+    ...kyyyyyyyk....
+    ...kyyyyyyyykk..
+    ...kkkkkkkkkkkk.
+    ....kkk...kkkk..
+    ....kkkk...kk...`),
+  pound: hero(`
+    .kk.kkkkkkk.kk..
+    .kpkyyyyyyykpk..
+    ..kkyyyyyyykk...
+    ...kyyyyyyyk....
+    ...kyyyyyyykkk..
+    ...kkkkkkkkkkkk.
+    ...kkkkkkk.kkkk.
+    ................
+    ................`),
+  carry: holding(`
+    ....kkk..kkk....
+    ....kkkk.kkkk...`),
+  carry1: holding(`
+    ..kkk.....kkkk..
+    ..kkkk.....kk...`),
+  carry2: holding(`
+    .....kkkkk......
+    .....kkkkkk.....`),
 };
 
 export const HAT_ART = {
@@ -237,6 +284,23 @@ const blower = (face, wheels) => lines(`
   .kwkkwkkwkkwkkk.
   ..kkkkkkkkkkkk..`);
 
+/** Oben Panzer mit Dornen: Draufspringen hilft hier sichtbar nicht. */
+const hedger = (...rows) => lines(`
+  ...k...k...k....
+  ..kwk.kwk.kwk...
+  .kwwwkwwwkwwwk..
+  kwwwwwwwwwwwwwk.
+  kkkkkkkkkkkkkkk.
+  .kooookkkkkkk...
+  .kooookwwkwwk...
+  .kooookwkkwkkkkk
+  ${rows[2]}
+  .koooookkkkkkkkk
+  .kkkkkkkkkkkkk..
+  ${rows[0]}
+  ${rows[1]}
+  ..kk...kk...kk..`);
+
 /** Endgegner, 32 × 29: ein Haufen aus Mähdach, Kessel und Rollen. */
 const boss = (eyes, mouth, wheels) => [
   ...both(lines(`
@@ -269,6 +333,66 @@ const boss = (eyes, mouth, wheels) => [
   `)),
   ...lines(wheels),
 ];
+/** Zweiter Endgegner, 32 × 32: Kabine mit Lampe, davor Schild und Walze. */
+const plough = (eyes, drum, tracks) => [
+  ...both(lines(`
+    .............kkk
+    ............kwww
+    ............kwww
+    .............kkk
+    .....kkkkkkkkkkk
+    ....kmmmmmmmmmmm
+    ...kmmmmmmmmmmmm
+    ..kmmkkkkkkkkkkk
+    ..kmkkkkkkkkkkkk`)),
+  ...lines(eyes),
+  ...both(lines(`
+    ..kmkkkkkkkkkkkk
+    ..kmmkkkkkkkkkkk
+    ..kmmmmmmmmmmmmm
+    .kkkkkkkkkkkkkkk
+    kwwwwwwwwwwwwwww
+    kwwwwwwwwwwwwwww
+    kkkkkkkkkkkkkkkk`)),
+  ...lines(drum),
+  ...both(lines(`
+    kkkkkkkkkkkkkkkk
+    kwwwwwwwwwwwwwww
+    kkkkkkkkkkkkkkkk
+    ..kmmmmmmmmmmmmm
+    .kkkkkkkkkkkkkkk`)),
+  ...lines(tracks),
+];
+const DRUM = [`
+  kwwkkkwwkkkwwkkkwwkkkwwkkkwwkkkk
+  kkwwkkkwwkkkwwkkkwwkkkwwkkkwwkkk
+  kkkwwkkkwwkkkwwkkkwwkkkwwkkkwwkk`, `
+  kkkwwkkkwwkkkwwkkkwwkkkwwkkkwwkk
+  kkwwkkkwwkkkwwkkkwwkkkwwkkkwwkkk
+  kwwkkkwwkkkwwkkkwwkkkwwkkkwwkkkk`];
+const TRACKS = [`
+  .kwwkkwwkkwwkkwwkkwwkkwwkkwwkkk.
+  .kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
+  .kkwkkwkkwkkwkkwkkwkkwkkwkkwkkk.
+  ..kkkkkkkkkkkkkkkkkkkkkkkkkkkk..`, `
+  .kkwwkkwwkkwwkkwwkkwwkkwwkkwwkk.
+  .kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
+  .kwkkwkkwkkwkkwkkwkkwkkwkkwkkkk.
+  ..kkkkkkkkkkkkkkkkkkkkkkkkkkkk..`];
+const EYES = {
+  roll: `
+    ..kmkkwwwwwkkkkkkkkkkwwwwwkkmk..
+    ..kmkkkwwwwwwkkkkkkwwwwwwkkkmk..
+    ..kmkkkkwwkkwkkkkkkwwkkwkkkkmk..`,
+  dizzy: `
+    ..kmkkkwwkkwwkkkkkkwwkkwwkkkmk..
+    ..kmkkkkkwwkkkkkkkkkkwwkkkkkmk..
+    ..kmkkkwwkkwwkkkkkkwwkkwwkkkmk..`,
+  asleep: `
+    ..kmkkkkkkkkkkkkkkkkkkkkkkkkmk..
+    ..kmkkwwwwwwkkkkkkkkwwwwwwkkmk..
+    ..kmkkkkkkkkkkkkkkkkkkkkkkkkmk..`,
+};
 const TEETH = `
   kwkmkwwkwwkwwkwwkwwkwwkwwkwkmkwk
   kwkmkwwkwwkwwkwwkwwkwwkwwkwkmkwk`;
@@ -300,6 +424,41 @@ const gate = (open) => both([
   }),
   'kkkkkkkkkkkkkkkk',
 ]);
+
+const valve = (wheel) => both([...lines(`
+  kkkkkkkk
+  kwwwwwww
+  kwkkkkkk`), ...lines(wheel), ...lines(`
+  kwkkkkkk
+  kwwwwwww
+  kbbbbbbb
+  kbbbbbbb
+  kkkkkkkk`)]);
+
+/** Münze, 14 × 14, mit einem Zeichen von 12 × 6; ohne rechte Hälfte wird die linke gespiegelt. */
+const medal = (left, right) => {
+  const [l, r] = [lines(left), right ? lines(right) : null];
+  const sign = l.map((row, y) => row + (r ? r[y] : [...row].reverse().join('')));
+  const coin = both(lines(`
+    ....kkk
+    ..kkyyy
+    .kyyyyy
+    .kyyyyy
+    kyyyyyy
+    kyyyyyy
+    kyyyyyy
+    kyyyyyy
+    kyyyyyy
+    kyyyyyy
+    .kyyyyy
+    .koyyyy
+    ..kkooo
+    ....kkk`));
+  return {
+    colors: { y: '#ffd23f', o: '#e0803a' },
+    frames: [coin.map((row, y) => [...row].map((c, x) => (sign[y - 4]?.[x - 1] === 'k' ? 'k' : c)).join(''))],
+  };
+};
 
 export const ART = {
   hero: { colors: { y: '#ffd23f', p: '#ffc9a3' }, frames: Object.values(HERO_FRAMES) },
@@ -349,6 +508,72 @@ export const ART = {
       ..kmkkkkkkkkkkkkkkkkkkkkkkkkmk..
       ..kmkkwwwwwkkkkkkkkkwwwwwkkkmk..
       ..kmkkkkkkkkkkkkkkkkkkkkkkkkmk..`, ZZZ, WHEELS[0])] },
+
+  // Aus dem Ausbau
+  hopper: { colors: { t: '#7a7cf0', w: CREAM }, frames: [
+    lines(`
+      .......kk.......
+      ......kttk......
+      ..kkkkkkkkkkkk..
+      .kttttttttttttk.
+      .kttkkkkkkkkkkk.
+      .kttkwwkkwwkkkk.
+      .kttkwkkkwkkkkk.
+      .kttttttttttttk.
+      ..kkkkkkkkkkkk..
+      ....kwwwwwwk....
+      .....kkkkkk.....
+      ..kkkkkkkkkkkk..
+      .kwwwwwwwwwwwwk.
+      .kkwkkwkkwkkwkk.`),
+    lines(`
+      .......kk.......
+      ......kttk......
+      ..kkkkkkkkkkkk..
+      .kttttttttttttk.
+      .kttkkkkkkkkkkk.
+      .kttkwwkkwwkkkk.
+      .kttkwkkkwkkkkk.
+      .kttttttttttttk.
+      ..kkkkkkkkkkkk..
+      ....kwwk........
+      .....kwwk.......
+      ......kwwk......
+      .......kwwk.....
+      ......kwwk......
+      ..kkkkkkkkkkkk..
+      .kwwwwwwwwwwwwk.
+      .kkwkkwkkwkkwkk.`)] },
+  drone: { colors: { w: '#dfe8f2', r: '#ff4f4f' }, frames: [
+    lines(`
+      kkkkkkkkkkkkkkkk
+      .......kk.......
+      ..kkkkkkkkkkkk..
+      .kwwwwwwwwwwwwk.
+      kwwkkkkkkkkkkwwk
+      kwwkrrkkkkrrkwwk
+      kwwkkkkkkkkkkwwk
+      .kwwwwwwwwwwwwk.
+      ..kkkkkkkkkkkk..
+      ...kwkwkkwkwk...
+      ...kkkkkkkkkk...`),
+    lines(`
+      ....kkkkkkkk....
+      .......kk.......
+      ..kkkkkkkkkkkk..
+      .kwwwwwwwwwwwwk.
+      kwwkkkkkkkkkkwwk
+      kwwkrrkkkkrrkwwk
+      kwwkkkkkkkkkkwwk
+      .kwwwwwwwwwwwwk.
+      ..kkkkkkkkkkkk..
+      ...kkwkwwkwkk...
+      ...kkkkkkkkkk...`)] },
+  hedger: { colors: { w: '#d3dce8', o: '#f0953a' }, frames: [
+    hedger('.kwwk.kwwk.kwwk.', '.kwkk.kwkk.kwkk.', '..kookwwkkwwkkww'), hedger('.kwkk.kwkk.kwkk.', '.kwwk.kwwk.kwwk.', '..kookkwwkkwwkkw')] },
+  plough: { colors: { m: '#ff8a3a', w: CREAM }, frames: [
+    plough(EYES.roll, DRUM[0], TRACKS[0]), plough(EYES.roll, DRUM[1], TRACKS[1]),
+    plough(EYES.dizzy, DRUM[0], TRACKS[0]), plough(EYES.asleep, DRUM[0], TRACKS[0])] },
 
   // --- Dinge -----------------------------------------------------------------------------
   radish: { colors: { r: '#f2476a', g: '#5fd04a' }, frames: [
@@ -525,6 +750,140 @@ export const ART = {
         .........kk.........
         .........kk.........`),
     ]] },
+  // Aus dem Ausbau
+  snow: { colors: { e: '#ffffff', d: '#a9d8f0' }, frames: [
+    lines(`
+      ..kkkk..
+      .keeeek.
+      keeeeedk
+      keeeeedk
+      keeeeddk
+      .kddddk.
+      ..kkkk..`)] },
+  pumpkin: { colors: { o: '#ff8f2e', g: '#4fae4a' }, frames: [
+    both(lines(`
+      .....k
+      ....kg
+      ..kkkk
+      .kooko
+      kookoo
+      kookoo
+      kookoo
+      kookoo
+      kookoo
+      .kooko
+      ..kkkk`))] },
+  hatch: { colors: { b: '#d9813a', w: '#ffd9a0' }, frames: [
+    both(lines(`
+      .kkkkkkk
+      kwwwwwwk
+      kbbbbkbk
+      kbbbbbbk
+      kkkkkkkk`)),
+    both(lines(`
+      kkk.....
+      kwbk....
+      kwbk....
+      kwbbk...
+      kwbbkkkk
+      kwbbkkkk
+      kkkkkkkk`))] },
+  arrow: { colors: { y: '#ffe14d' }, frames: [
+    lines(`
+      ..kkkkk..
+      ..kyyyk..
+      kkkyyykkk
+      kyyyyyyyk
+      .kyyyyyk.
+      ..kyyyk..
+      ...kyk...
+      ....k....`)] },
+  // Wasserhahn mit Handrad: aus, an
+  valve: { colors: { w: '#dfe8f2', r: '#f2476a', b: '#8598ab' }, frames: [
+    valve(`
+      kwkkrrrr
+      kwkrkkkr
+      kwkrkkkr
+      kwkrrrrr
+      kwkrrrrr
+      kwkrkkkr
+      kwkrkkkr
+      kwkkrrrr`),
+    valve(`
+      kwkkrrrr
+      kwkrrkkk
+      kwkrkrkk
+      kwkrkkrr
+      kwkrkkrr
+      kwkrkrkk
+      kwkrrkkk
+      kwkkrrrr`)] },
+  rush: { colors: { g: '#6fe04a', w: '#eaffd0' }, frames: [
+    both(lines(`
+      ....kk
+      ....kw
+      ...kkk
+      ..kggg
+      .kgggw
+      .kggww
+      .kgwww
+      .kwwww
+      .kgggw
+      .kgggw
+      .kgggg
+      ..kkkk`))] },
+  boots: { colors: { r: '#ff5fa2', w: CREAM }, frames: [
+    lines(`
+      ..kkkkk.....
+      ..krrrk.....
+      ..krrrk.....
+      ..krrrkkkk..
+      ..krrrrrrrk.
+      ..kwwwwwwwk.
+      ..kkkkkkkkk.
+      ...kwk.kwk..
+      ..kwk.kwk...
+      ...kwk.kwk..
+      ..kkkkkkkkk.`)] },
+  magnet: { colors: { r: '#f2476a', w: '#eef4fb' }, frames: [
+    lines(`
+      .kkkk..kkkk.
+      .kwwk..kwwk.
+      .kwwk..kwwk.
+      .krrk..krrk.
+      .krrk..krrk.
+      .krrrkkrrrk.
+      .krrrrrrrrk.
+      ..krrrrrrk..
+      ...kkkkkk...`)] },
+  // Medaillen: Zwerge, Zielzeit, ohne Kratzer
+  'medal-gnomes': medal(`
+      .....k
+      ....kk
+      ...kkk
+      ...kkk
+      ..kkkk
+      ......`),
+  'medal-time': medal(`
+      .....k
+      .....k
+      .....k
+      .....k
+      ......
+      ......`, `
+      ......
+      ......
+      ......
+      kkk...
+      ......
+      ......`),
+  'medal-clean': medal(`
+      ....kk
+      .k..kk
+      .kkkkk
+      ..kkkk
+      ...kkk
+      ..kk..`),
   heart: { colors: { r: '#f2476a', w: CREAM }, frames: [
     lines(`
       ..kkk.kkk..
@@ -671,6 +1030,200 @@ export const TILE_ART = {
     bkbbbbbbbbbbbkbk
     bbbbbbbbbbbbbbbk
     kkkkkkkkkkkkkkkk`),
+  // Gewächshaus: Fliesen über Ziegeln, Träger aus Eisen
+  tileTop: lines(`
+    kkkkkkkkkkkkkkkk
+    aaaaaaakaaaaaaak
+    aaaaaaakaaaaaaak
+    aaaaaaakaaaaaaak
+    aaaaaaakaaaaaaak
+    kkkkkkkkkkkkkkkk
+    bbbkbbbbbbbbbbbb
+    kkkkkkkkkkkkkkkk
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    bbbbbbbbbbbkbbbb
+    kkkkkkkkkkkkkkkk`),
+  beam: lines(`
+    kkkkkkkkkkkkkkkk
+    kaaaaaaaaaaaaaak
+    kakaaaaaaaaaakak
+    kaaaaaaaaaaaaaak
+    kaakkkkkkkkkkaak
+    kaakbbbbbbbbkaak
+    kaakbbbbbbbbkaak
+    kaakbbbbbbbbkaak
+    kaakbbbbbbbbkaak
+    kaakbbbbbbbbkaak
+    kaakbbbbbbbbkaak
+    kaakkkkkkkkkkaak
+    kaaaaaaaaaaaaaak
+    kakaaaaaaaaaakak
+    kaaaaaaaaaaaaaak
+    kkkkkkkkkkkkkkkk`),
+  // Kühlhaus: Schnee auf Kühlplatten
+  snowTop: lines(`
+    kkkkkkkkkkkkkkkk
+    aaaaaaaaaaaaaaaa
+    aaaaaaaaaaaaaaaa
+    aaaaaaaaaaaaaaaa
+    aakkaaaaakaaaaaa
+    kkbbkaakkbkaakka
+    bbbbbkkbbbbkkbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    kkkkkkkkkkkkkkkk`),
+  coldWall: lines(`
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbkkkkkkkkkbbbk
+    bbbbbbbbbbbbbbbk
+    bbbkkkkkkkkkbbbk
+    bbbbbbbbbbbbbbbk
+    bbbkkkkkkkkkbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    bbbbbbbbbbbbbbbk
+    kkkkkkkkkkkkkkkk`),
+  ice: lines(`
+    kkkkkkkkkkkkkkkk
+    aaaaaaaaaaaaaaaa
+    aaaaaaaaaaaaaaaa
+    bbbbbbbaabbbbbbb
+    bbbbbbaabbbbbbab
+    bbbbbaabbabbbabb
+    bbbbaabbabbbabbb
+    bbbaabbabbbbbbbb
+    bbaabbabbbbbbbaa
+    baabbabbbbbbbaab
+    aabbabbbbbbbaabb
+    bbbabbbbabbaabba
+    bbabbbbabbaabbab
+    bbbbbbabbaabbabb
+    bbbbbabbaabbabbb
+    kkkkkkkkkkkkkkkk`),
+  // Förderband: Pfeile oben laufen mit (Zeilen 1 bis 5), darunter Rollen
+  belt: lines(`
+    kkkkkkkkkkkkkkkk
+    bbaaaaaabbaaaaaa
+    abbaaaaaabbaaaaa
+    aabbaaaaaabbaaaa
+    abbaaaaaabbaaaaa
+    bbaaaaaabbaaaaaa
+    kkkkkkkkkkkkkkkk
+    cckkkkcccckkkkcc
+    ckcccckcckcccckc
+    ckckkckcckckkckc
+    ckckkckcckckkckc
+    ckcccckcckcccckc
+    cckkkkcccckkkkcc
+    cccccccccccccccc
+    cccccccccccccccc
+    kkkkkkkkkkkkkkkk`),
+  // Bricht nur unter einem Stampfer oder Kürbis: Risse, und als Wand ein Kürbis darauf
+  slab: lines(`
+    kkkkkkkkkkkkkkkk
+    kaaaaakaaaaaaaak
+    kaaaaakkaaaaaabk
+    kaaaaaakaaaaaabk
+    kaaaakkaaakaaabk
+    kkaakaaaakkaaabk
+    kakkkaaaakaaaabk
+    kaaakkaakkkkaabk
+    kaaaakkkkaaakkbk
+    kaaaaakaaaaaakkk
+    kaaaakkaaaaaaabk
+    kaaaakaaakkaaabk
+    kaaakkaakkakaabk
+    kaaakaaakaaakkbk
+    kbbbkbbbkbbbbbbk
+    kkkkkkkkkkkkkkkk`),
+  slabWall: both(lines(`
+    kkkkkkkk
+    kaaaaaaa
+    kakaaaak
+    kaakkkkk
+    kaakccck
+    kakccckc
+    kakcckcc
+    kakcckcc
+    kakcckcc
+    kakcckcc
+    kaakccck
+    kaaakkkk
+    kakaaaaa
+    kkaaaaka
+    kbbbbbkb
+    kkkkkkkk`)),
+  // Vom Wasserhahn geschaltet: gefüllt oder nur als Umriss
+  tankFull: both(lines(`
+    kkkkkkkk
+    kaaaaaaa
+    kabbbbbb
+    kabbbbbk
+    kabbbbkc
+    kabbbbkc
+    kabbbkcc
+    kabbbkcc
+    kabbkccc
+    kabbkccc
+    kabbkccc
+    kabbbkcc
+    kabbbbkk
+    kabbbbbb
+    kaaaaaaa
+    kkkkkkkk`)),
+  tankEmpty: both(lines(`
+    aaaaa..a
+    akkkk..k
+    ak......
+    ak......
+    ak.....k
+    ......ka
+    ......ka
+    ak...kaa
+    ak...kaa
+    .....kaa
+    ......kk
+    ak......
+    ak......
+    ak......
+    akkkk..k
+    aaaaa..a`)),
+  rotten: lines(`
+    kkkkkkkkkkkkkkkk
+    aaakaaaaakaaaaaa
+    aak.kaaakbaakkaa
+    bbbkbbkk.kbbbkbb
+    kkkkkk...kkkkkkk`),
+  cactus: [...empty(4), ...lines(`
+    ...cc......cc...
+    ..kcck....kcck..
+    ..kaak.cc.kaak..
+    .kkaakkcckkaakk.
+    kakaakkaakkaakak
+    kaaaakkaakkaaaak
+    kkaaakkaakkaaakk
+    .kkaakkaakkaakk.
+    kakaakaaaakaakak
+    kaaaakaaaakaaaak
+    kbbbbbbbbbbbbbbk
+    kkkkkkkkkkkkkkkk`)],
   // Einzelner Steinblock in Garten und Moor
   stone: lines(`
     .kkkkkkkkkkkkkk.
@@ -801,6 +1354,20 @@ export const TILE_ART = {
 
 const CRATE = ['crate', { a: '#ffc861', b: '#e0803a' }];
 const CHEST = ['chest', { a: '#e2375a', b: CREAM }];
+/** Zeilen 1 bis 5 des Förderbands laufen; n Punkte nach rechts verschoben. */
+export const rollBelt = (rows, n) => rows.map((row, y) => (y < 1 || y > 5 ? row : row.slice(16 - n) + row.slice(0, 16 - n)));
+TILE_ART.beltLeft = TILE_ART.belt.map((row, y) => (y < 1 || y > 5 ? row : [...row].reverse().join('')));
+
+/** In allen Welten gleich: was die neuen Regeln trägt, soll man sofort wiedererkennen. a und b sind leere Hahn-Blöcke. */
+const COMMON = {
+  K: CRATE, T: CHEST,
+  Q: ['slab', { a: '#d9b58a', b: '#a87f58' }], q: ['slabWall', { a: '#d9b58a', b: '#a87f58', c: '#ff8f2e' }],
+  '-': ['rotten', { a: '#c4a06c', b: '#80603f' }],
+  I: ['ice', { a: '#ffffff', b: '#8fe0fa' }],
+  '(': ['beltLeft', { a: '#4d5674', b: '#ffe27a', c: '#93a5cf' }], ')': ['belt', { a: '#4d5674', b: '#ffe27a', c: '#93a5cf' }],
+  A: ['tankFull', { a: '#a8e6ff', b: '#2f86e0', c: '#ffffff' }], a: ['tankEmpty', { a: '#5cc4ff' }],
+  B: ['tankFull', { a: '#ffd3a8', b: '#e8703a', c: '#ffffff' }], b: ['tankEmpty', { a: '#ff9a5c' }],
+};
 const STONE = ['stone', { a: '#c3cfdb', b: '#8598ab' }];
 
 /**
@@ -811,7 +1378,7 @@ export const LOOKS = {
   garden: {
     sky: '#8fe0ff',
     tiles: {
-      '#': ['grassTop', { a: '#62d14e', b: '#b87043' }, 'soil'], S: STONE, K: CRATE, T: CHEST,
+      '#': ['grassTop', { a: '#62d14e', b: '#b87043' }, 'soil'], S: STONE, ...COMMON,
       '=': ['plank', { a: '#ffc861', b: '#d9782e' }], '^': ['thorns', { a: '#2fa866', b: '#1f7a4d' }],
       '~': ['water', { a: '#c9f3ff', b: '#3a96e8' }, 'deep'],
     },
@@ -819,7 +1386,7 @@ export const LOOKS = {
   woods: {
     sky: '#c4f0dc',
     tiles: {
-      '#': ['grassTop', { a: '#2fc08a', b: '#8a5aa8' }, 'soil'], S: ['stone', { a: '#a9c4b8', b: '#6d9488' }], K: CRATE, T: CHEST,
+      '#': ['grassTop', { a: '#2fc08a', b: '#8a5aa8' }, 'soil'], S: ['stone', { a: '#a9c4b8', b: '#6d9488' }], ...COMMON,
       '=': ['plank', { a: '#c98a5a', b: '#8f5636' }], '^': ['thorns', { a: '#d05a9a', b: '#93316e' }],
       '~': ['water', { a: '#a5f0c8', b: '#2f8f8a' }, 'deep'],
     },
@@ -827,7 +1394,7 @@ export const LOOKS = {
   roofs: {
     sky: '#c9c2ff',
     tiles: {
-      '#': ['roofTop', { a: '#f0604a', b: '#f3cfae' }, 'wall'], S: ['roofTop', { a: '#f0604a', b: '#f3cfae' }, 'wall'], K: CRATE, T: CHEST,
+      '#': ['roofTop', { a: '#f0604a', b: '#f3cfae' }, 'wall'], S: ['roofTop', { a: '#f0604a', b: '#f3cfae' }, 'wall'], ...COMMON,
       '=': ['plank', { a: '#7ad0e8', b: '#3a86d8' }], '^': ['blades', { a: '#dfe8f0', b: '#8598ab' }],
       '~': ['water', { a: '#c9f3ff', b: '#3a96e8' }, 'deep'],
     },
@@ -835,12 +1402,32 @@ export const LOOKS = {
   factory: {
     sky: '#5a5fa8',
     tiles: {
-      '#': ['steelTop', { a: '#5fe0d0', b: '#93a5cf' }, 'plate'], S: ['steelTop', { a: '#5fe0d0', b: '#93a5cf' }, 'plate'], K: CRATE, T: CHEST,
+      '#': ['steelTop', { a: '#5fe0d0', b: '#93a5cf' }, 'plate'], S: ['steelTop', { a: '#5fe0d0', b: '#93a5cf' }, 'plate'], ...COMMON,
       '=': ['grate', { a: '#ff9f5a', b: '#c95f3a' }], '^': ['blades', { a: '#f4f8ff', b: '#a3b3cf' }],
       '~': ['water', { a: '#e0ff8a', b: '#7ac943' }, 'deep'],
     },
   },
+  glass: {
+    sky: '#d4f5ec', tone: '#4fa27c',
+    tiles: {
+      '#': ['tileTop', { a: '#f2f7ee', b: '#c46f52' }, 'wall'], S: ['beam', { a: '#4fa27c', b: '#357a5c' }], ...COMMON,
+      '=': ['plank', { a: '#e9b98a', b: '#b57a4e' }], '^': ['cactus', { a: '#4fb36a', b: '#b06a48', c: '#ff6fa5' }],
+      '~': ['water', { a: '#c4fff0', b: '#2aa5a0' }, 'deep'],
+    },
+  },
+  frost: {
+    sky: '#5f9fd0', tone: '#8fe0fa',
+    tiles: {
+      '#': ['snowTop', { a: '#f7fdff', b: '#5a80b8' }, 'coldWall'], S: ['snowTop', { a: '#f7fdff', b: '#5a80b8' }, 'coldWall'], ...COMMON,
+      '=': ['plank', { a: '#d9c8b0', b: '#93836f' }], '^': ['blades', { a: '#f4fdff', b: '#7cc8ee' }],
+      '~': ['water', { a: '#d8f4ff', b: '#27639c' }, 'deep'],
+    },
+  },
 };
+
+/** Dieter mit Sprungstiefeln: Die Sohlen, also der Umriss der untersten Zeilen, sind bunt. */
+export const bootsOn = (rows) => rows.map((row, y) => (y < 14 ? row : row.replace(/k/g, 'r')));
+export const BOOT = ART.boots.colors.r;
 
 export function paint(rows, colors) {
   const canvas = document.createElement('canvas');

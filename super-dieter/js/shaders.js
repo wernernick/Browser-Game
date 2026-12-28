@@ -48,8 +48,10 @@ out vec3 vNormal;
 out vec4 vColor;
 out vec2 vUv;
 flat out int vLayer;
+flat out int vMove;
 void main() {
   vPos = placed();
+  vMove = int(aTex.w + 0.5);
   vNormal = turned(aNormal * vec3(1.0, sign(uTurn.w), 1.0));
   vColor = aColor;
   vUv = aTex.xy;
@@ -62,13 +64,16 @@ in vec3 vNormal;
 in vec4 vColor;
 in vec2 vUv;
 flat in int vLayer;
+flat in int vMove;
+uniform float uRoll;              // so weit ist das Förderband gelaufen, Bildpunkte
 uniform highp sampler2DArray uTiles;
 uniform highp sampler2DShadow uShade;
 uniform vec3 uSun, uLight, uSky, uGround;
 uniform vec4 uFog;               // Farbe, Stärke
 uniform vec4 uLamp[${LAMPS}];    // Ort, Reichweite
 uniform vec3 uGlow[${LAMPS}];
-uniform float uShaded, uWhite;
+uniform float uShaded;
+uniform vec4 uFlash;              // Treffer und Düngerrausch: Farbe, Stärke
 out vec4 color;
 
 float sunlit(vec3 n) {
@@ -87,6 +92,7 @@ void main() {
   float edge = 0.0;
   if (vLayer < 255) {
     ivec2 at = clamp(ivec2(vUv), 0, 15);
+    if (vMove > 0 && at.y > 0 && at.y < 6) at.x = int(mod(floor(vUv.x + (vMove == 1 ? uRoll : -uRoll)), 16.0));
     vec4 texel = texelFetch(uTiles, ivec3(at, vLayer), 0);
     // Pixel neben einem Umriss bekommen eine Kante: oben und links hell, unten und rechts dunkel
     if (texel.a > 0.5) {
@@ -108,7 +114,7 @@ void main() {
   }
   vec3 lit = base * mix(light, vec3(1.25), vColor.a) * (1.0 + edge);
   lit = mix(lit, uFog.rgb, uFog.a * clamp(-vPos.z / 16.0, 0.0, 1.0));
-  color = vec4(mix(lit, vec3(1.0), uWhite), 1.0);
+  color = vec4(mix(lit, uFlash.rgb, uFlash.a), 1.0);
 }`,
 };
 

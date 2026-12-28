@@ -5,7 +5,7 @@
        play, resume-run, levels, hats, settings, help, back, pause, resume, restart, quit,
        next, again, retry, level (id), hat (id),
        set (data-id = Einstellung, data-value = Wert als JSON)
-     Tasten: [data-key="left|right|jump|action"]. -->
+     Tasten: [data-key="left|right|down|jump|action"]; #slide ist das Pad beim Wischen. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -59,14 +59,16 @@
     <!-- Je Darstellung eine Leinwand, main.js zeigt eine davon; ihre Größe setzt resize() in render3d.js und render.js -->
     <div id="stage" class="stage"><canvas id="game3d" aria-label="Spielbild" hidden></canvas><canvas id="game" aria-label="Spielbild" hidden></canvas></div>
 
-    <!-- .is-swapped tauscht die Seiten, .has-can zeigt die Gießkanne, --scale vergrößert -->
+    <!-- .is-swapped tauscht die Seiten, .has-act zeigt die Aktionstaste, .is-slide das Pad statt der festen Tasten, --scale vergrößert -->
     <div id="controls" class="controls" hidden>
       <div class="pad pad-move">
         <div class="key" data-key="left"><i data-icon="left"></i></div>
         <div class="key" data-key="right"><i data-icon="right"></i></div>
+        <div class="key key-down" data-key="down"><i data-icon="down"></i></div>
+        <div class="slide" id="slide"><i data-icon="left"></i><i data-icon="right"></i><i data-icon="down"></i><b></b></div>
       </div>
       <div class="pad pad-act">
-        <div class="key key-action" data-key="action"><i data-icon="can"></i></div>
+        <div class="key key-action" data-key="action"><i id="act-icon" data-icon="water"></i></div>
         <div class="key key-jump" data-key="jump"><i data-icon="jump"></i></div>
       </div>
     </div>
@@ -95,6 +97,7 @@
         <div class="head">
           <h2>Level</h2>
           <span class="purse"><i data-icon="gnome"></i><span id="levels-gnomes"></span></span>
+          <span class="purse"><i data-icon="medal-time"></i><span id="levels-medals"></span></span>
           <button type="button" class="btn btn-icon" data-action="back" aria-label="Zurück"><i data-icon="close"></i></button>
         </div>
         <div class="body" id="level-list"></div>
@@ -135,14 +138,23 @@
           <p>Die Roboter der Firma Blitzblank haben Dieters Gemüse eingesaugt. Hol es zurück und lauf in jedem Level zum Gartentor.</p>
           <ul>
             <li><i data-icon="jump"></i><span><b>Springen:</b> kurz tippen für kleine, halten für hohe Sprünge.</span></li>
-            <li><i data-icon="mower"></i><span>Spring den meisten Gegnern auf den Kopf. Den Laubbläser besiegt nur Wasser.</span></li>
+            <li><i data-icon="dieter-wall"></i><span><b>Wandsprung:</b> In der Luft gegen eine Wand drücken, dann springen. Zwischen zwei Wänden geht es so hinauf.</span></li>
+            <li><i data-icon="dieter-pound"></i><span><b>Stampfer:</b> In der Luft die Taste nach unten drücken. Er zerbricht Kisten und rissige Platten.</span></li>
+            <li><i data-icon="hatch"></i><span><b>Kellerluke:</b> Auf der Luke nach unten drücken. Auf Brettern fällt Dieter damit durch.</span></li>
+            <li><i data-icon="pumpkin"></i><span><b>Kürbis:</b> Die Aktionstaste hebt ihn auf und wirft ihn. Er trifft Gegner, Platten und Hähne. Wände mit Kürbisbild öffnet nur er.</span></li>
+            <li><i data-icon="valve"></i><span><b>Wasserhahn:</b> Von unten anspringen. Blöcke mit Tropfen werden fest oder leer.</span></li>
+            <li><i data-icon="mower"></i><span>Spring den meisten Gegnern auf den Kopf. Den Laubbläser besiegt nur Wasser, die Heckenschere hat oben Stacheln.</span></li>
             <li><i data-icon="barrel"></i><span><b>Regentonne:</b> Hier geht es nach einem Sturz weiter.</span></li>
             <li><i data-icon="coffee"></i><span><b>Thermoskanne:</b> Dieter rennt schneller.</span></li>
             <li><i data-icon="can"></i><span><b>Gießkanne:</b> spritzt Wasser auf Gegner.</span></li>
             <li><i data-icon="umbrella"></i><span><b>Regenschirm:</b> Springen halten, um zu gleiten.</span></li>
+            <li><i data-icon="boots"></i><span><b>Sprungstiefel:</b> In der Luft noch einmal springen.</span></li>
+            <li><i data-icon="magnet"></i><span><b>Magnet:</b> Radieschen fliegen herbei.</span></li>
+            <li><i data-icon="rush"></i><span><b>Düngerrausch:</b> Acht Sekunden lang kann Dieter kaum etwas passieren.</span></li>
             <li><i data-icon="gnome"></i><span>In jedem Level stecken drei <b>Gartenzwerge</b>.</span></li>
+            <li><i data-icon="medal-time"></i><span><b>Medaillen</b> gibt es für alle Zwerge, für die Zielzeit und für ein Level ohne Kratzer.</span></li>
           </ul>
-          <p class="note">Tastatur: Pfeile oder A und D, Leertaste springt, X oder Umschalt spritzt, Esc macht Pause.</p>
+          <p class="note">Tastatur: Pfeile oder A, D und S, Leertaste springt, X oder Umschalt ist die Aktionstaste, Esc macht Pause.</p>
         </div>
       </div>
     </section>
@@ -163,7 +175,10 @@
       <div class="panel panel-small">
         <h2 id="won-title">Geschafft!</h2>
         <p class="note" id="won-level"></p>
-        <div class="gnomes" id="won-gnomes" role="img"></div>
+        <div class="won-top">
+          <div class="gnomes" id="won-gnomes" role="img"></div>
+          <div class="medals" id="won-medals"></div>
+        </div>
         <dl class="stats" id="won-stats"></dl>
         <button type="button" class="btn btn-main" id="won-next" data-action="next"><i data-icon="right"></i>Nächstes Level</button>
         <div class="row">
