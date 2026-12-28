@@ -274,6 +274,16 @@ bleiben, wie sie sind. Geister tragen `look`; alte Geister fahren wie ab Werk we
 5. **Zusammenbau:** `garage.tried = { part, option }` in main.js, neue Aktionen, Klänge, `look` an `startRace` und an den Geist im
    Arbeitsspeicher (`trialLap`, dort als Kopie mit `createLook(look)`, sonst wechselt der Geist beim Umbauen mit), Speichern nach jedem Kauf, `?v=7`.
 
+**Festgelegt in Paket 3** (nur config.js; mit Testfahrern simuliert, niemand hat es von Hand gespielt)
+- **Preise** kosten für alle Autos gleich: 250 bis 2.000 je Teil. Ein Satz aus allen zehn Teilen kostet 4.400 bis 10.200, im Mittel 7.200, der Dachs 7.000.
+  Alles für ein Auto zusammen: 21.950.
+- **Tempo der Karriere**, 12 Läufe (schwacher Fahrer auf „Leicht“, mittlerer auf „Normal“): Das erste Teil gibt es nach dem ersten Rennen. Wer zuerst den Falter für
+  6.300 ausbaut, hat den Dachs 10 bis 22 Minuten später, alle sechs Autos aber zur gleichen Zeit (Unterschiede im Rahmen des Zufalls, höchstens 20 Minuten).
+  Wer jedes Auto vor allem anderen ausbaut, hat alle sechs 20 bis 66 Minuten später. Jeder Lauf bekam alle Autos.
+- **Gegner:** Alle sieben haben ein eigenes `look`, Oda und Jonte schlicht, Salka und Tarek auffällig. Kein Unterbodenlicht, das gibt es nur am eigenen Auto.
+  Die beiden Dachse (Jonte, Bruno) brauchen nun getrennte Netze: sieben Gegnerformen statt sechs. Rennen verlaufen genau wie vorher.
+- **Für Paket 4:** Die Zusammenstellungen hat noch niemand im Bild gesehen. Passt eine nicht zur Karosserie, darf Paket 4 sie in `DRIVERS` ändern.
+
 **Prüfpunkte für Thread Q:** alte Stände behalten Geld, Autos, Lacke, Tuning, Pokale, Bestzeiten und Geister; ohne Zutun sieht jedes Auto aus wie vorher (außer
 Glas) und jedes Rennen verläuft gleich; kein Teil ohne Kauf montiert, nichts doppelt bezahlt; jede Kombination an jedem Auto ohne Fehler; flüssig wie v=6.
 
