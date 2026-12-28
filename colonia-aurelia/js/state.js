@@ -14,6 +14,7 @@
 //     events: [{ type, until, target }], // laufend bis vor Monat `until`; target: Gebäude-id | null
 //     raids: { next, coming: { from, arrives, strength } | null, repelled },   // siehe RAIDS; next wie nextEvent
 //     rank,                              // Index in RANKS, sinkt nie
+//     offerHazards, offerDangers,        // alte Stadt: Regler noch einmal anbieten, danach false
 //     buildings: [{ id, type, x, y, level, residents, progress, burning, cracked, sick }] }
 //   x, y = linke obere Ecke. level/residents gelten für Häuser;
 //   level zählt beim Monument die fertigen Abschnitte, residents in Kasernen Soldaten. progress:
@@ -41,16 +42,16 @@ const MIGRATIONS = {
     ? { ...raw, city: { ...raw.city, settings: { events: 'off' } } } : raw),
   // Städte von vor den Bränden bleiben davon verschont; einschalten geht jederzeit.
   // Für die nächste Stadt gilt die Vorgabe des bisher gewählten Schwierigkeitsgrads.
-  2: (raw) => withNewSettings(raw, ['hazards']),
+  2: (raw) => withNewSettings(raw, ['hazards'], 'offerHazards'),
   // Ebenso weitere Gefahren und Überfälle, auch wenn Brände schon eingeschaltet sind.
-  3: (raw) => withNewSettings(raw, ['dangers', 'raids']),
+  3: (raw) => withNewSettings(raw, ['dangers', 'raids'], 'offerDangers'),
 };
 
-/** Neue Regler: in vorhandenen Städten 'off', in der Vorgabe wie der passende Schwierigkeitsgrad. */
-function withNewSettings(raw, ids) {
+/** Neue Regler: in vorhandenen Städten 'off' samt Merker `offer` für das einmalige Angebot, in der Vorgabe wie der passende Schwierigkeitsgrad. */
+function withNewSettings(raw, ids, offer) {
   const off = Object.fromEntries(ids.map((id) => [id, 'off']));
   const quiet = (city) => (isObject(city)
-    ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), ...off } } : city);
+    ? { ...city, [offer]: true, settings: { ...(isObject(city.settings) ? city.settings : {}), ...off } } : city);
   const next = { ...raw, city: quiet(raw.city), parked: quiet(raw.parked) };
   if (isObject(raw.prefs) && isObject(raw.prefs.city)) {
     const chosen = raw.prefs.city;
@@ -377,6 +378,8 @@ export function startLevel(state, level, settings = state.prefs.city) {
     events: [],
     raids: { next: 0, coming: null, repelled: 0 },
     rank: 0,
+    offerHazards: false,
+    offerDangers: false,
     buildings: [],
   };
   return state.city;
@@ -492,6 +495,8 @@ function sanitizeCity(raw) {
     events: sanitizeEvents(raw.events, month, buildings),
     raids: sanitizeRaids(raw.raids, month),
     rank: int(raw.rank, 0, 0, RANKS.length - 1),
+    offerHazards: raw.offerHazards === true,
+    offerDangers: raw.offerDangers === true,
     buildings,
   };
 }

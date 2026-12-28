@@ -463,7 +463,8 @@ Auch im 3D-Rundgang.
 
 ### Paket 5 – Zusammenbau
 Aquädukt und Mauer ziehen wie Straßen, alle drei Regler im Startfenster und im Spiel, `safe` und `peaceful` nicht in `prefs.city` übernehmen, Monument-Fest, `?v=9`.
-Vorhandenen Städten einmal anbieten, Gefahren und Überfälle einzuschalten (eigenes `prefs`-Feld neben `hazardsOffered`, dann in `sanitizeState()` ergänzen).
+Vorhandenen Städten einmal anbieten, Gefahren und Überfälle einzuschalten: `city.offerDangers` ist nach der
+Migration 3 → 4 true und wird nach der Antwort false, wie `city.offerHazards` bei den Bränden. Sind beide true, ein gemeinsames Fenster zeigen.
 
 ### Zusätzliche Prüfpunkte für Thread Q
 - Städte aus v=7 und v=8 verlaufen ohne Zutun gleich, auch mit eingeschalteten Bränden und auch wenn dort Paläste stehen.
