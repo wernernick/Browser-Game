@@ -30,7 +30,7 @@ import {
   FREE_LEVEL_ID, UNDO,
 } from './config.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const STORAGE_KEY = 'colonia-aurelia-save';
 export const BACKUP_KEY = 'colonia-aurelia-backup';
 
@@ -39,25 +39,28 @@ const MIGRATIONS = {
   // Städte von vor den Ereignissen laufen ohne sie weiter; einschalten geht jederzeit.
   1: (raw) => (isObject(raw.city)
     ? { ...raw, city: { ...raw.city, settings: { events: 'off' } } } : raw),
-  // Städte von vor den Gefahren und Überfällen bleiben davon verschont; einschalten geht jederzeit.
+  // Städte von vor den Bränden bleiben davon verschont; einschalten geht jederzeit.
   // Für die nächste Stadt gilt die Vorgabe des bisher gewählten Schwierigkeitsgrads.
-  2: (raw) => ({
-    ...raw,
-    city: withoutHazards(raw.city),
-    parked: withoutHazards(raw.parked),
-    prefs: isObject(raw.prefs) ? { ...raw.prefs, city: withPresetHazards(raw.prefs.city) } : raw.prefs,
-  }),
+  2: (raw) => withNewSettings(raw, ['hazards']),
+  // Ebenso weitere Gefahren und Überfälle, auch wenn Brände schon eingeschaltet sind.
+  3: (raw) => withNewSettings(raw, ['dangers', 'raids']),
 };
 
-const withoutHazards = (city) => (isObject(city)
-  ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), hazards: 'off', raids: 'off' } } : city);
-
-function withPresetHazards(settings) {
-  if (!isObject(settings)) return settings;
-  const fits = Object.keys(DIFFICULTIES).map(difficultySettings)
-    .find((preset) => Object.keys(SETTINGS).every((id) => id === 'hazards' || id === 'raids' || preset[id] === settings[id]));
-  const { hazards, raids } = fits ?? difficultySettings('normal');
-  return { ...settings, hazards, raids };
+/** Neue Regler: in vorhandenen Städten 'off', in der Vorgabe wie der passende Schwierigkeitsgrad. */
+function withNewSettings(raw, ids) {
+  const off = Object.fromEntries(ids.map((id) => [id, 'off']));
+  const quiet = (city) => (isObject(city)
+    ? { ...city, settings: { ...(isObject(city.settings) ? city.settings : {}), ...off } } : city);
+  const next = { ...raw, city: quiet(raw.city), parked: quiet(raw.parked) };
+  if (isObject(raw.prefs) && isObject(raw.prefs.city)) {
+    const chosen = raw.prefs.city;
+    // Verglichen wird nur, was dieser Stand schon kannte.
+    const fits = Object.keys(DIFFICULTIES).map(difficultySettings)
+      .find((preset) => Object.keys(SETTINGS).every((id) => !has(chosen, id) || preset[id] === chosen[id]))
+      ?? difficultySettings('normal');
+    next.prefs = { ...raw.prefs, city: { ...chosen, ...Object.fromEntries(ids.map((id) => [id, fits[id]])) } };
+  }
+  return next;
 }
 
 /** Höhere Gebäude-IDs gelten als beschädigt. */
@@ -345,8 +348,8 @@ export function switchCity(state) {
 }
 
 /**
- * level: { id, size, terrain, money?, safe?, peaceful? } aus levels.js; safe = ohne Gefahren und
- * Überfälle (Einführung), peaceful = nur ohne Überfälle; freies Spiel hat die id
+ * level: { id, size, terrain, money?, safe?, peaceful? } aus levels.js; safe = ohne Brände, Gefahren
+ * und Überfälle (Einführung), peaceful = nur ohne Überfälle; freies Spiel hat die id
  * FREE_LEVEL_ID. settings: Regler, sonst die zuletzt gewählten. Ersetzt die Stadt
  * derselben Art; die andere (Mission oder freies Spiel) bleibt abgelegt erhalten.
  */
@@ -355,7 +358,7 @@ export function startLevel(state, level, settings = state.prefs.city) {
   if (state.city && isFree(state.city) !== free) state.parked = state.city;
   const rules = createSettings(settings);
   state.prefs.city = { ...rules };
-  if (level?.safe === true) Object.assign(rules, { hazards: 'off', raids: 'off' });
+  if (level?.safe === true) Object.assign(rules, { hazards: 'off', dangers: 'off', raids: 'off' });
   if (level?.peaceful === true) rules.raids = 'off';
   const size = int(level?.size, MAP.defaultSize, MAP.minSize, MAP.maxSize);
   state.city = {

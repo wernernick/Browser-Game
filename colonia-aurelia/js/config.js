@@ -190,7 +190,9 @@ export const SETTINGS = Object.freeze({
     [[0.75, 'knapp'], [1, 'normal'], [1.5, 'viel'], [3, 'sehr viel']]),
   events: setting('Ereignisse', 'Feuer, Dürre, Feste und mehr.', 'normal',
     [['off', 'aus'], ['rare', 'selten'], ['normal', 'normal'], ['often', 'häufig']]),
-  hazards: setting('Gefahren', 'Brände, Einstürze, Seuchen und Diebstahl, wenn der Schutz fehlt.', 'normal',
+  hazards: setting('Brände', 'Gebäude können abbrennen, wenn keine Feuerwache in der Nähe ist.', 'normal',
+    [['off', 'aus'], ['low', 'gering'], ['normal', 'normal'], ['high', 'hoch']]),
+  dangers: setting('Weitere Gefahren', 'Einstürze, Seuchen und Diebstahl, wenn der Schutz fehlt.', 'normal',
     [['off', 'aus'], ['low', 'gering'], ['normal', 'normal'], ['high', 'hoch']]),
   raids: setting('Überfälle', 'Räuber greifen an. Kasernen und Mauern schützen.', 'normal',
     [['off', 'aus'], ['rare', 'selten'], ['normal', 'normal'], ['often', 'häufig']]),
@@ -198,9 +200,9 @@ export const SETTINGS = Object.freeze({
 
 /** Schwierigkeitsgrade: Voreinstellungen; Fehlendes steht auf Standard. */
 export const DIFFICULTIES = Object.freeze({
-  easy:   Object.freeze({ name: 'Leicht', settings: Object.freeze({ patience: 4, growth: 2, appetite: 0.75, taxes: 1.25, upkeep: 0.75, startMoney: 1.5, events: 'rare', hazards: 'low', raids: 'rare' }) }),
+  easy:   Object.freeze({ name: 'Leicht', settings: Object.freeze({ patience: 4, growth: 2, appetite: 0.75, taxes: 1.25, upkeep: 0.75, startMoney: 1.5, events: 'rare', hazards: 'low', dangers: 'low', raids: 'rare' }) }),
   normal: Object.freeze({ name: 'Normal', settings: Object.freeze({}) }),
-  hard:   Object.freeze({ name: 'Schwer', settings: Object.freeze({ patience: 1, appetite: 1.25, upkeep: 1.25, startMoney: 0.75, events: 'often', hazards: 'high', raids: 'often' }) }),
+  hard:   Object.freeze({ name: 'Schwer', settings: Object.freeze({ patience: 1, appetite: 1.25, upkeep: 1.25, startMoney: 0.75, events: 'often', hazards: 'high', dangers: 'high', raids: 'often' }) }),
 });
 
 /** Monate zwischen zwei Ereignissen [min, max] je Einstellung; null = keine. */
@@ -232,12 +234,13 @@ export const EVENTS = Object.freeze({
   gift:     event({ name: 'Geschenk des Senats', text: 'Rom belohnt den Fleiß deiner Bürger.', good: true, effect: Object.freeze({ gift: 0.1 }) }),
 });
 
-/** Faktor auf die Gefahr je Einstellung `hazards`; 0 = keine Gefahren. */
+/** Faktor auf die Gefahr je Einstellung von `hazards` und `dangers`; 0 = keine. */
 export const HAZARD_PACE = Object.freeze({ off: 0, low: 0.5, normal: 1, high: 1.6 });
 
 /**
  * Gefahren für einzelne Gebäude. rates: Chance je Monat, bei Häusern je Stufe; andere
  * Typen sind sicher. guards: schützender Dienst -> Faktor auf die Chance.
+ * setting: Regler, der sie steuert.
  * field: Feld am Gebäude, das die Monate mit diesem Schaden zählt (0 = keiner); höchstens
  * months bzw. burnMonths. Jedes Gebäude hat höchstens einen Schaden zugleich, siehe afflict().
  * Abgestimmt mit simulierten Partien, siehe PLAN.md „Festgelegt in Paket 3“.
@@ -245,6 +248,7 @@ export const HAZARD_PACE = Object.freeze({ off: 0, low: 0.5, normal: 1, high: 1.
 export const HAZARDS = Object.freeze({
   fire: Object.freeze({
     name: 'Brand',
+    setting: 'hazards',
     field: 'burning',
     rates: Object.freeze({
       house: Object.freeze([0.0012, 0.0012, 0.001, 0.0008, 0.0006, 0.0005, 0.0004, 0.0004, 0.0003, 0.0003]),
@@ -261,6 +265,7 @@ export const HAZARDS = Object.freeze({
   // Risse: Das Gebäude arbeitet weiter. Eine Bauhütte repariert, sonst stürzt es ein.
   collapse: Object.freeze({
     name: 'Einsturz',
+    setting: 'dangers',
     field: 'cracked',
     rates: Object.freeze({
       house: Object.freeze([0, 0, 0.0002, 0.0003, 0.0003, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004]),
@@ -275,6 +280,7 @@ export const HAZARDS = Object.freeze({
   // Kranke Häuser: Niemand arbeitet, jeden Monat gehen `lost` Bewohner verloren.
   plague: Object.freeze({
     name: 'Seuche',
+    setting: 'dangers',
     field: 'sick',
     rates: Object.freeze({
       house: Object.freeze([0.0012, 0.001, 0.0009, 0.0008, 0.0007, 0.0005, 0.0005, 0.0004, 0.0004, 0.0004]),
@@ -290,6 +296,7 @@ export const HAZARDS = Object.freeze({
   // Diebstahl geschieht auf einmal und beschädigt nichts, darum ohne field.
   crime: Object.freeze({
     name: 'Diebstahl',
+    setting: 'dangers',
     field: null,
     rates: Object.freeze({
       house: Object.freeze([0.002, 0.0018, 0.0014, 0.001, 0.0007, 0.0005, 0.0004, 0.0004, 0.0003, 0.0003]),

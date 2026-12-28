@@ -360,11 +360,11 @@ Nick hat alles außer dem Amphitheater gewählt. Regeln und Aufteilung stehen in
 Gewählt: Präfektur, Baumeister, Arzt und Hospital, Öl und Wein, Schule und Bibliothek, Aquädukt, Kaserne mit Mauern
 und Überfällen, Senat mit Rängen und Monument. Nicht gewählt: Amphitheater.
 
-**Reihenfolge:** Teil B durchläuft 1 → 2 → 3 auf dem Stand von Teil A (Feuerwehr). Danach führt Thread 4 seinen Zweig
-zu den Bränden damit zusammen und ergänzt die Bilder, dann Paket 5. Alles kommt gemeinsam auf `main` (`?v=8`).
+**Reihenfolge 1 → 2 → 3 → 4 → 5.** Teil A (Feuerwehr) erscheint vorher allein als `?v=8`, Teil B gemeinsam nach Paket 5
+als `?v=9`. Paket 1 baut auf Paket 4 von Teil A auf (4b6655a); wer weiterarbeitet, führt vorher `main` zusammen, sobald v=8 dort liegt.
 
-**Grundregeln:** ids nie umbenennen, Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nicht ändern. Alte Städte
-starten mit Gefahren und Überfällen „aus“; ohne Zutun des Spielers verlaufen sie wie in v=7. Zufall hängt nur von `city.seed`,
+**Grundregeln:** ids nie umbenennen, Hausstufen nur hinten anfügen, Bedürfnisse alter Stufen nicht ändern. In vorhandenen
+Städten stehen „Weitere Gefahren“ und „Überfälle“ auf „aus“, auch wenn Brände an sind; ohne Zutun des Spielers verlaufen sie wie in v=8. Zufall hängt nur von `city.seed`,
 Monat und Gebäude-id ab, mit eigenen Fragen-Nummern je Regel. Zahlen in `config.js` sind Startwerte für Paket 3.
 „Erreicht“ heißt wie bei der Feuerwache: tätig, im Umkreis, selbes Straßennetz.
 
@@ -375,7 +375,8 @@ Auf jedem Feld liegt weiterhin genau **ein** Gebäude, `createIndex()` bleibt. B
 entfernt nur das Aquädukt bzw. die Mauer. **Überall, wo heute `type === 'road'` steht** (engine, advisor, render, walkers,
 tour, tour-path, ui), gilt jetzt `isRoad(type)` aus state.js, denn Tor und Kreuzung gehören zum Straßennetz.
 
-### Gefahren (Regler „Gefahren“, `HAZARDS`)
+### Gefahren (Regler „Weitere Gefahren“, `settings.dangers`)
+Der bisherige Regler `hazards` heißt jetzt „Brände“ und gilt nur noch dafür; `HAZARDS[id].setting` nennt den zuständigen Regler.
 Start wie beim Brand: Chance `rate` × `HAZARD_PACE` × `guards`, `graceMonths`, `maxStarts` je Gefahr. Beginn nur mit
 `afflict(city, b, id)`. Ein Gebäude hat höchstens einen Schaden; brennende, rissige und kranke Gebäude fangen nichts Neues.
 Reihenfolge am Monatsende: Brand, Einsturz, Seuche, Diebstahl, dann Überfall.
@@ -386,7 +387,7 @@ Reihenfolge am Monatsende: Brand, Einsturz, Seuche, Diebstahl, dann Überfall.
   einer bleibt), dann springt sie mit `spread` auf ein zufälliges angrenzendes gesundes, bewohntes Haus ohne Arzt oder Hospital
   über, dann steigt `sick`; über `months` (mit Arzt über `monthsWithDoctor`) ist das Haus gesund.
 - **Diebstahl:** `loot.share` der Kasse, höchstens `loot.max`, abgerundet; bei leerer Kasse oder Schulden geschieht nichts.
-- Solange Gefahren an sind, entfällt das Ereignis „Fieber“ (wie schon „Feuer“). Beim Ausschalten enden Schäden sofort.
+- Solange „Weitere Gefahren“ an sind, entfällt das Ereignis „Fieber“ (wie „Feuer“ bei Bränden). Beim Ausschalten enden Schäden sofort.
 
 ### Öl und Wein
 Vier Betriebe über `PRODUCTION`, vier Waren mit je `goodsCapacity` Lagerplatz und Handel im Hafen. Der Markt verteilt Öl und Wein
@@ -431,7 +432,7 @@ Eigener Regler, weil nicht jeder kämpfen möchte. `city.raids = { next, coming,
 - Das fertige Monument ist das Endziel im freien Spiel und in der letzten Mission. Danach geht es ohne Ende weiter.
 
 ### Paket 1 – Daten und Speichern
-Fertig: alles Obige in `config.js` und `state.js`, weiterhin Speicherstand 3 (er war noch nie auf `main`). Neu: `isRoad()`, `afflict()`,
+Fertig: alles Obige in `config.js` und `state.js`, Speicherstand 4 mit Migration 3 → 4, Regler `dangers` und `raids`. Neu: `isRoad()`, `afflict()`,
 `collapse()`, `city.raids`, `city.rank`, Felder `cracked` und `sick`, `buildProblem()` meldet auch `'single'` und `'rank'`.
 
 ### Paket 2 – Simulation (`engine.js`)
@@ -461,9 +462,10 @@ Einfallsort heran, Soldaten stehen vor der Kaserne; keine Darstellung von Blut o
 Auch im 3D-Rundgang.
 
 ### Paket 5 – Zusammenbau
-Aquädukt und Mauer ziehen wie Straßen, beide Regler im Startfenster und im Spiel, `safe` und `peaceful` nicht in `prefs.city` übernehmen, Monument-Fest, `?v=8`.
+Aquädukt und Mauer ziehen wie Straßen, alle drei Regler im Startfenster und im Spiel, `safe` und `peaceful` nicht in `prefs.city` übernehmen, Monument-Fest, `?v=9`.
+Vorhandenen Städten einmal anbieten, Gefahren und Überfälle einzuschalten (eigenes `prefs`-Feld neben `hazardsOffered`, dann in `sanitizeState()` ergänzen).
 
 ### Zusätzliche Prüfpunkte für Thread Q
-- Städte aus v=7 verlaufen ohne Zutun gleich, auch wenn dort Paläste stehen.
+- Städte aus v=7 und v=8 verlaufen ohne Zutun gleich, auch mit eingeschalteten Bränden und auch wenn dort Paläste stehen.
 - Kein Geld durch Kreuzungen, Rückgängig, Abriss beschädigter Gebäude, wiederholte Ränge oder das Monument.
 - Kein Zustand, aus dem man wegen Schäden, Seuche oder Überfall nicht mehr herauskommt.
