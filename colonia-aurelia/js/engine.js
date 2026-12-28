@@ -34,7 +34,7 @@ import {
   RAIDS, RAID_PACE, RANKS, MONUMENT_STAGES,
 } from './config.js';
 import { afflict, burnDown, collapse, ignite, isRoad } from './state.js';
-import { goalStatus } from './levels.js';
+import { goalStatus, rankGoals } from './levels.js';
 
 /** Längste angerechnete Pause je Aufruf in Sekunden (Tab-Wechsel, Ruckler). */
 export const MAX_FRAME_DT = 1;
@@ -461,26 +461,8 @@ export function analyze(city) {
     for (const service of entry.reachedBy) if (service !== 'food' && NEEDS.has(service)) entry.supplies.add(service);
   }
 
-  // Vorräte reichen in Baureihenfolge der Häuser, damit nicht alle gleichzeitig hungern.
-  const consumption = { grain: 0, pottery: 0, oil: 0, wine: 0 };
-  const appetite = ruleOf(city, 'appetite');
-  const hand = (house, need, good, perResident) => {
-    if (!markets.has(house.id) || !wantsOf(house).includes(need)) return;
-    const amount = residentsOf(house) * perResident * appetite;
-    const left = stockOf(city, good) - consumption[good];
-    if (left <= 0 || amount > left + EPS) return;
-    consumption[good] += amount;
-    info.get(house.id).supplies.add(need);
-  };
-  let income = 0;
-  for (const house of houses) {
-    hand(house, 'food', 'grain', RULES.grainPerResident);
-    hand(house, 'goods', 'pottery', RULES.potteryPerResident);
-    hand(house, 'oil', 'oil', RULES.oilPerResident);
-    hand(house, 'wine', 'wine', RULES.winePerResident);
-    if (info.get(house.id).taxed) income += residentsOf(house) * HOUSE_LEVELS[house.level].tax;
-  }
-
+  const income = houses.reduce((sum, house) =>
+    sum + (info.get(house.id).taxed ? residentsOf(house) * HOUSE_LEVELS[house.level].tax : 0), 0);
   const taxes = Math.round(income * ruleOf(city, 'taxes') * effectOf(events, 'taxes'));
   const defence = countSoldiers(city);
   const raidsOn = Boolean(RAID_PACE[ruleOf(city, 'raids')]);
@@ -488,18 +470,38 @@ export function analyze(city) {
   const upkeep = Math.round(ruleOf(city, 'upkeep') * (running + (raidsOn ? defence * RAIDS.soldierPay : 0)));
   let balance = finite(city.money) + taxes - upkeep;
 
-  // Das Monument nimmt Material nach den Häusern und vor dem Handel, alles oder nichts.
+  // Das Monument nimmt sein Material zuerst, alles oder nichts: Die Häuser einer großen Stadt
+  // verbrauchen sonst das ganze Lager, und der Bau käme nie voran.
   let construction = null;
   const site = list.find((b) => b.type === 'monument');
   if (site && info.get(site.id).active && !isFinished(site)) {
     const step = monumentStep(site);
-    const enough = balance >= step.money && Object.entries(step.goods)
-      .every(([good, amount]) => stockOf(city, good) - (consumption[good] ?? 0) >= amount - EPS);
+    const enough = balance >= step.money
+      && Object.entries(step.goods).every(([good, amount]) => stockOf(city, good) >= amount - EPS);
     if (enough) {
       construction = step;
       balance -= step.money;
     } else info.get(site.id).problem = 'input';
   }
+
+  // Vorräte reichen in Baureihenfolge der Häuser, damit nicht alle gleichzeitig hungern.
+  const consumption = { grain: 0, pottery: 0, oil: 0, wine: 0 };
+  const appetite = ruleOf(city, 'appetite');
+  const hand = (house, need, good, perResident) => {
+    if (!markets.has(house.id) || !wantsOf(house).includes(need)) return;
+    const amount = residentsOf(house) * perResident * appetite;
+    const left = stockOf(city, good) - (construction?.goods[good] ?? 0) - consumption[good];
+    if (left <= 0 || amount > left + EPS) return;
+    consumption[good] += amount;
+    info.get(house.id).supplies.add(need);
+  };
+  for (const house of houses) {
+    hand(house, 'food', 'grain', RULES.grainPerResident);
+    hand(house, 'goods', 'pottery', RULES.potteryPerResident);
+    hand(house, 'oil', 'oil', RULES.oilPerResident);
+    hand(house, 'wine', 'wine', RULES.winePerResident);
+  }
+
   const trade = planTrade(city, {
     harbours: countActive('harbour'),
     granaries: list.filter((b) => b.type === 'granary').length,
@@ -523,7 +525,7 @@ export function analyze(city) {
   };
   const rankIndex = city.rank ?? 0;
   const next = rankIndex + 1 < RANKS.length ? rankIndex + 1 : null;
-  result.rank = { index: rankIndex, next, goals: next === null ? [] : goalStatus(RANKS[next], city, result) };
+  result.rank = { index: rankIndex, next, goals: next === null ? [] : goalStatus({ goals: rankGoals(next, size) }, city, result) };
   return result;
 }
 
@@ -833,6 +835,9 @@ function loseSoldiers(city, count) {
   }
 }
 
+/** Verschont: Einmalige Bauten und das Forum, ohne das eine Stadt nicht mehr zu Geld käme. */
+const SPARED = ['forum', 'senate', 'monument'];
+
 /** Der Überfall trifft ein. Rückgabe für report.raid, null ohne Einfallsort. */
 function fight(city, { from, strength }) {
   const index = createIndex(city);
@@ -859,7 +864,7 @@ function fight(city, { from, strength }) {
     return Math.max(b.x - entry.x, 0, entry.x - b.x - last) + Math.max(b.y - entry.y, 0, entry.y - b.y - last);
   };
   const targets = city.buildings.filter((b) => isKnown(b) && (exposed.size > 0
-    ? exposed.has(b.id) && b.type !== 'senate' && b.type !== 'monument' : BUILDINGS[b.type].blocks));
+    ? exposed.has(b.id) && !SPARED.includes(b.type) : BUILDINGS[b.type].blocks));
   for (const b of targets.sort((a, c) => steps(a) - steps(c) || a.id - c.id).slice(0, count)) {
     if (collapse(city, b)) result.destroyed.push(note(b));
   }

@@ -53,9 +53,9 @@ export const BUILDINGS = Object.freeze({
   theatre: building({ name: 'Theater',    description: 'Schauspiel für die Nachbarschaft.', cost: 450, size: 2, workers: 8, upkeep: 12, service: 'culture', radius: 7 }),
   firehouse: building({ name: 'Feuerwache', description: 'Verhütet Brände im Umkreis und löscht sie.', cost: 180, workers: 5, upkeep: 5, service: 'fire', radius: 7 }),
   harbour: building({ name: 'Hafen',      description: 'Kauft und verkauft Waren per Schiff.', cost: 300, size: 2, workers: 8, upkeep: 6, nextTo: 'water' }),
-  prefecture: building({ name: 'Präfektur', description: 'Wächter halten Diebe fern.', cost: 160, workers: 5, upkeep: 5, service: 'order', radius: 7 }),
-  engineer: building({ name: 'Bauhütte', description: 'Baumeister bessern Risse aus, bevor etwas einstürzt.', cost: 140, workers: 4, upkeep: 4, service: 'repair', radius: 8 }),
-  doctor:  building({ name: 'Arzt', description: 'Beugt Krankheiten vor und heilt langsam.', cost: 200, workers: 4, upkeep: 6, service: 'doctor', radius: 5 }),
+  prefecture: building({ name: 'Präfektur', description: 'Wächter halten Diebe fern.', cost: 130, workers: 4, upkeep: 3, service: 'order', radius: 8 }),
+  engineer: building({ name: 'Bauhütte', description: 'Baumeister bessern Risse aus, bevor etwas einstürzt.', cost: 120, workers: 3, upkeep: 2, service: 'repair', radius: 9 }),
+  doctor:  building({ name: 'Arzt', description: 'Beugt Krankheiten vor und heilt langsam.', cost: 160, workers: 4, upkeep: 4, service: 'doctor', radius: 6 }),
   hospital: building({ name: 'Hospital', description: 'Heilt Kranke sofort, auch weiter entfernt.', cost: 500, size: 2, workers: 10, upkeep: 14, service: 'hospital', radius: 9 }),
   olivegrove: building({ name: 'Olivenhain', description: 'Liefert Oliven für die Ölmühle.', cost: 160, size: 2, workers: 6, upkeep: 3 }),
   oilpress: building({ name: 'Ölmühle', description: 'Presst Oliven zu Öl.', cost: 220, workers: 6, upkeep: 4 }),
@@ -66,7 +66,7 @@ export const BUILDINGS = Object.freeze({
   reservoir: building({ name: 'Quellhaus', description: 'Speist Aquädukte mit Wasser.', cost: 250, size: 2, workers: 4, upkeep: 6, nextTo: 'water' }),
   aqueduct: building({ name: 'Aquädukt', description: 'Leitet Wasser vom Quellhaus zum Brunnenhaus.', cost: 12, road: false, carries: Object.freeze(['water']), on: Object.freeze(['grass', 'fertile', 'water', 'rock']) }),
   fountain: building({ name: 'Brunnenhaus', description: 'Fließendes Wasser für ein ganzes Viertel.', cost: 180, workers: 2, upkeep: 4, service: 'water', extra: 'running', radius: 7 }),
-  barracks: building({ name: 'Kaserne', description: 'Bildet Soldaten aus, die Überfälle abwehren.', cost: 600, size: 2, workers: 6, upkeep: 12, garrison: 16 }),
+  barracks: building({ name: 'Kaserne', description: 'Bildet Soldaten aus, die Überfälle abwehren.', cost: 400, size: 2, workers: 6, upkeep: 8, garrison: 20 }),
   wall:    building({ name: 'Mauer', description: 'Hält Angreifer auf, wenn sie die Stadt ringsum schließt.', cost: 10, road: false, blocks: true }),
   senate:  building({ name: 'Senat', description: 'Verleiht der Stadt höhere Ränge.', cost: 1200, size: 3, workers: 16, upkeep: 25, single: true }),
   monument: building({ name: 'Säule der Aurelia', description: 'Das Wahrzeichen der Stadt, gebaut in Abschnitten.', cost: 2000, size: 3, workers: 20, upkeep: 0, single: true, rank: 4 }),
@@ -141,8 +141,8 @@ export const RULES = Object.freeze({
   granaryCapacity: 200,      // Getreide je besetztem Speicher
   goodsCapacity: 100,        // je Ware außer Getreide, stadtweit
   /** Wer bei Arbeitermangel zuerst Leute bekommt. */
-  workPriority: Object.freeze(['farm', 'granary', 'market', 'reservoir', 'fountain', 'firehouse', 'barracks', 'doctor', 'prefecture', 'engineer',
-    'forum', 'temple', 'claypit', 'pottery', 'olivegrove', 'oilpress', 'vineyard', 'winery', 'harbour', 'baths', 'hospital', 'theatre', 'school', 'library', 'senate', 'monument']),
+  workPriority: Object.freeze(['farm', 'granary', 'market', 'reservoir', 'fountain', 'firehouse', 'forum', 'barracks', 'doctor', 'prefecture', 'engineer',
+    'temple', 'claypit', 'pottery', 'olivegrove', 'oilpress', 'vineyard', 'winery', 'harbour', 'baths', 'hospital', 'theatre', 'school', 'library', 'senate', 'monument']),
 });
 
 /**
@@ -263,17 +263,18 @@ export const HAZARDS = Object.freeze({
     spread: 0.15,
   }),
   // Risse: Das Gebäude arbeitet weiter. Eine Bauhütte repariert, sonst stürzt es ein.
+  // Das Forum ist sicher: Ohne Steuern käme eine arme Stadt nie wieder auf die Beine.
   collapse: Object.freeze({
     name: 'Einsturz',
     setting: 'dangers',
     field: 'cracked',
     rates: Object.freeze({
       house: Object.freeze([0, 0, 0.0002, 0.0003, 0.0003, 0.0004, 0.0004, 0.0004, 0.0004, 0.0004]),
-      granary: 0.0008, market: 0.0005, temple: 0.0006, forum: 0.0006, baths: 0.0008, theatre: 0.0008,
+      granary: 0.0008, market: 0.0005, temple: 0.0006, baths: 0.0008, theatre: 0.0008,
       harbour: 0.0005, hospital: 0.0006, school: 0.0005, library: 0.0006, reservoir: 0.0006, senate: 0.0004,
     }),
     guards: Object.freeze({ repair: 0.1 }),
-    graceMonths: 18,
+    graceMonths: 30,           // die Gefahren setzen nacheinander ein
     maxStarts: 1,
     months: 4,
   }),
@@ -283,10 +284,10 @@ export const HAZARDS = Object.freeze({
     setting: 'dangers',
     field: 'sick',
     rates: Object.freeze({
-      house: Object.freeze([0.0012, 0.001, 0.0009, 0.0008, 0.0007, 0.0005, 0.0005, 0.0004, 0.0004, 0.0004]),
+      house: Object.freeze([0.0008, 0.0008, 0.0008, 0.0007, 0.0006, 0.0005, 0.0005, 0.0004, 0.0004, 0.0004]),
     }),
     guards: Object.freeze({ doctor: 0.2, hospital: 0.4, bath: 0.6 }),
-    graceMonths: 12,
+    graceMonths: 24,
     maxStarts: 1,
     months: 4,                  // danach ist das Haus von selbst gesund
     monthsWithDoctor: 2,
@@ -302,7 +303,7 @@ export const HAZARDS = Object.freeze({
       house: Object.freeze([0.002, 0.0018, 0.0014, 0.001, 0.0007, 0.0005, 0.0004, 0.0004, 0.0003, 0.0003]),
     }),
     guards: Object.freeze({ order: 0.1, culture: 0.6 }),
-    graceMonths: 12,
+    graceMonths: 18,
     maxStarts: 1,
     loot: Object.freeze({ share: 0.05, max: 300 }),   // Anteil der Kasse, höchstens so viele Denare
   }),
@@ -310,28 +311,28 @@ export const HAZARDS = Object.freeze({
 
 /** Monate zwischen zwei Überfällen [min, max] je Einstellung; null = keine. */
 export const RAID_PACE = Object.freeze({
-  off: null, rare: Object.freeze([40, 60]), normal: Object.freeze([26, 40]), often: Object.freeze([16, 26]),
+  off: null, rare: Object.freeze([40, 60]), normal: Object.freeze([26, 40]), often: Object.freeze([20, 32]),
 });
 
-/** Überfälle (city.raids), Regeln in PLAN.md „Teil B“. Startwerte, Paket 3 stimmt ab. */
+/** Überfälle (city.raids), Regeln in PLAN.md „Teil B“. Abgestimmt mit simulierten Partien. */
 export const RAIDS = Object.freeze({
   sides: Object.freeze(['north', 'east', 'south', 'west']),   // Kartenrand: y = 0, x = max, y = max, x = 0
-  graceMonths: 30,
-  minPopulation: 250,
+  graceMonths: 48,
+  minPopulation: 400,
   warnMonths: 4,             // so lange vorher melden Späher den Angriff
   strength: Object.freeze({ base: 6, perResident: 0.012, spread: 0.3, max: 80 }),
   wallFactor: 0.5,           // auf die Stärke, wenn die Mauer alle Gebäude einschließt; sonst anteilig
   recruits: 2,               // neue Soldaten je tätiger Kaserne und Monat
-  soldierPay: 0.5,           // Denare je Soldat und Monat
+  soldierPay: 0.25,          // Denare je Soldat und Monat
   losses: Object.freeze({ won: 0.25, lost: 0.6 }),            // Anteil gefallener Soldaten
   loot: Object.freeze({ share: 0.12, perStrength: 12 }),      // Anteil der Kasse, höchstens Angriff × Denare
   perBuilding: 8,            // je so viel Übermacht ein zerstörtes Gebäude
-  maxDestroyed: 4,
+  maxDestroyed: 3,
 });
 
 /**
  * Ränge (city.rank = Index, sinkt nie). Bedingungen wie bei Missionszielen; gift: Denare,
- * einmalig. Verliehen nur, solange ein Senat tätig ist, höchstens einer je Monat.
+ * einmalig. Auf kleinen Karten wird weniger verlangt, siehe rankGoals() in levels.js. Verliehen nur, solange ein Senat tätig ist, höchstens einer je Monat.
  */
 const rank = (name, gift = 0, goals = {}) => Object.freeze({ name, gift, goals: Object.freeze(goals) });
 const homes = (level, count) => Object.freeze({ level, count });

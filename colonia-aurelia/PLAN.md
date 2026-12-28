@@ -392,7 +392,7 @@ Start wie beim Brand: Chance `rate` × `HAZARD_PACE` × `guards`, `graceMonths`,
 `afflict(city, b, id)`. Ein Gebäude hat höchstens einen Schaden; brennende, rissige und kranke Gebäude fangen nichts Neues.
 Auch beim Übergreifen werden nur Gebäude ohne jeden Schaden ausgewählt; `canIgnite()` in engine.js muss dafür `cracked` und `sick` mitprüfen.
 Reihenfolge am Monatsende: Brand, Einsturz, Seuche, Diebstahl, dann Überfall.
-- **Einsturz** (`cracked`): Das Gebäude arbeitet mit Rissen normal weiter. Erreicht eine Bauhütte es, ist es zum nächsten Monatsende
+- **Einsturz** (`cracked`, nie das Forum): Das Gebäude arbeitet mit Rissen normal weiter. Erreicht eine Bauhütte es, ist es zum nächsten Monatsende
   repariert (0). Sonst steigt `cracked`; über `months` folgt `collapse()`: Schutt, Bewohner fort.
 - **Seuche** (`sick`, nur Häuser): Bewohner zählen als Einwohner, arbeiten und zahlen nicht, verbrauchen aber; Zuzug, Stufe
   und `progress` ruhen. Am Monatsende: Ein erreichendes Hospital heilt sofort. Sonst gehen `lost` Bewohner verloren (mindestens
@@ -436,7 +436,7 @@ Eigener Regler, weil nicht jeder kämpfen möchte. `city.raids = { next, coming,
    `losses.won` der Soldaten (aufgerundet). Sonst: Verlust `losses.lost` (aufgerundet), Beute `loot.share` der
    Kasse, höchstens Angriff × `loot.perStrength`, abgerundet und nie bei Schulden, und je `perBuilding` Übermacht (aufgerundet) wird
    ein Gebäude mit `collapse()` zu Schutt, höchstens `maxDestroyed`: die ungeschützten, die dem Einfallsort am nächsten liegen; gibt es keine,
-   Mauerstücke und Tore. Senat und Monument bleiben verschont.
+   Mauerstücke und Tore. Forum, Senat und Monument bleiben verschont.
    Sind weniger ungeschützte Gebäude da als zu zerstören wären, trifft es nur diese; Mauerstücke nur, wenn gar keines ungeschützt ist. Nähe: kleinste
    Zahl von Schritten (waagerecht plus senkrecht) vom Einfallsort zum nächsten Feld des Gebäudes, bei Gleichstand die kleinere id.
    Soldaten fallen einzeln, jeweils aus der Kaserne mit den meisten, bei Gleichstand der kleineren id. Danach `coming = null`, `next` neu.
@@ -450,7 +450,7 @@ Eigener Regler, weil nicht jeder kämpfen möchte. `city.raids = { next, coming,
   Runden(Summe × (k − 1) / `months`), danach ist `progress` = k / `months`; bei k = `months` stattdessen `level` + 1 und `progress` 0. So stimmen die
   Summen genau, und es bleibt kein Rest. Fehlt etwas, ruht der Bau
   (`problem: 'input'`) und nimmt nichts. Fertig ist es bei `level === MONUMENT_STAGES.length`; dann braucht es keine Arbeiter mehr.
-  Baumaterial wird nach dem Verbrauch der Häuser genommen, vor dem Handel.
+  Baumaterial wird vor dem Verbrauch der Häuser und vor dem Handel genommen.
 - Das fertige Monument ist das Endziel im freien Spiel und in der letzten Mission. Danach geht es ohne Ende weiter.
 
 ### Paket 1 – Daten und Speichern
@@ -468,7 +468,7 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
 `raid` (`{ from, entry, attack, defence, won, soldiersLost, loot, destroyed: [{ id, type, x, y }] }`), `promoted` (Rang), `stageDone`.
 
 **Festgelegt in Paket 2** (genaue Felder am Kopf von `analyze()` und `stepMonth()`):
-- Reihenfolge im Monat: Verbrauch, Baumaterial, Handel, Gebäude (Häuser, Betriebe, Monument, Ausbildung), Monat + 1, Ereignisse, Gefahren, Überfall,
+- Reihenfolge im Monat: Baumaterial, Verbrauch, Handel, Gebäude (Häuser, Betriebe, Monument, Ausbildung), Monat + 1, Ereignisse, Gefahren, Überfall,
   Rang. Alles rechnet mit dem angezeigten Stand vor dem Monatsschritt. Ausnahme ist der Kampf: Er zählt die Soldaten und Mauern bei der Ankunft, also
   auch die eben ausgebildeten. `defence` in `analyze()` ist der heutige Stand.
 - `chances` gilt wie `fireChance` schon in der Schonzeit und ist 0 bei jedem Gebäude mit einem Schaden. Beschädigte Gebäude werden auch nicht bestohlen.
@@ -480,10 +480,10 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
 - Ein trockenes Brunnenhaus behält seine Arbeiter. Fehlt dem Monument Geld, meldet es ebenfalls `'input'`; geprüft wird die Kasse nach
   Steuern und Unterhalt, vor dem Handel. `construction` in `analyze()` und im Bericht nennt den Bauschritt, `null` = es wird nicht gebaut.
 - `raid` ist `null`, wenn die Seite keinen Einfallsort mehr hat; ein solcher Überfall entfällt bei der Ankunft ohne Meldung.
-- Sind nur Senat oder Monument ungeschützt, wird nichts zerstört. Mauerstücke schließen `gate` und `wallduct` ein.
+- Sind nur Forum, Senat oder Monument ungeschützt, wird nichts zerstört. Mauerstücke schließen `gate` und `wallduct` ein.
 - Rang: `promoted` ist der neue Index, das Geschenk ist dann schon in der Kasse. `stageDone` ist die Zahl fertiger Abschnitte.
-- Für Paket 3: Eine Stadt ohne Soldaten verliert je Überfall bis zu vier Gebäude und 12 % der Kasse. Eine Kaserne ist nach acht Monaten voll (16 Soldaten);
-  die Warnung kommt nur vier Monate vorher, wer erst dann baut, hat höchstens acht. Berater und Handbuch sollten das sagen.
+- Für Paket 3 (Zahlen inzwischen angepasst): Eine Stadt ohne Soldaten verliert je Überfall bis zu drei Gebäude und 12 % der Kasse. Eine Kaserne ist nach zehn Monaten voll
+  (20 Soldaten); die Warnung kommt nur vier Monate vorher, wer erst dann baut, hat höchstens acht. Berater und Handbuch sollten das sagen.
 - Für Paket 4 und 5: `analyze()` kostet bei 40 × 40 und 870 Gebäuden am PC etwa 3 ms (vorher 1,3); nur nach Änderungen und Monatswechseln aufrufen.
 
 ### Paket 3 – Inhalt und Balancing (`levels.js`, `advisor.js`, Werte)
@@ -495,6 +495,31 @@ Berichte melden `cracked`, `repaired`, `collapsed`, `sickened`, `healed`, `robbe
 - Mit simulierten Partien belegen: Alle Gefahren zusammen überfordern eine gut versorgte Stadt auf „Normal“ nicht; `spread` × `months` bleibt
   deutlich unter 1; Öl und Wein sind keine Gelddruckmaschine, auch mit Händlerflotte; ein verlorener Überfall ist aufholbar; Ränge und
   Monument sind im freien Spiel auf jeder Kartengröße erreichbar oder die Bedingungen passen sich an.
+
+**Festgelegt in Paket 3** (alles nur mit simulierten Partien geprüft, niemand hat es von Hand gespielt):
+- **Regeln geändert** (`engine.js`): Das Monument nimmt sein Material vor den Häusern, sonst verbrauchen große Städte das ganze Lager und der Bau
+  steht still. Räuber verschonen auch das Forum, und es bekommt keine Risse: Ohne Steuern käme eine arme Stadt nie wieder hoch. Ränge
+  verlangen auf Karten unter 28 × 28 weniger (`rankGoals(index, size)` in levels.js, benutzt von `analyze()`); Anzeigen lesen `info.rank.goals`, nicht `RANKS`.
+- **Werte:** Gefahren setzen nacheinander ein (Brand 12, Diebstahl 18, Seuche 24, Einsturz 30, Überfälle 48 Monate). Präfektur, Bauhütte, Arzt
+  und Kaserne sind billiger, das Forum bekommt vor ihnen Arbeiter. `spread` × `months` der Seuche ist 0,48.
+- **Missionen:** 2 bis 11 sind `peaceful`, Ziele unverändert. Neu: `fieberland` (Schutz), `oelberg` (Öl, Wein), `wasserweg` (Aquädukt), `grenzland`
+  (Überfälle), `wahrzeichen` (Monument). Neue Ziele: `secured` (Häuser mit Feuerwache, Präfektur, Bauhütte und Arzt oder Hospital), `wine` (Wein im
+  Lager), `repelled`, `rank`, `monument`. `repelled` entfällt, solange Überfälle „aus“ sind; dann zählt nur der Rest.
+- **Verluste je Jahr auf „Normal“**, zehn Jahre ohne Eingriff, 50 bis 85 Gebäude: ohne Schutz etwa 0,4 Brände, 0,15 Einstürze, 0,3 Seuchen und 0,35 Diebstähle,
+  mit Schutz zusammen unter 0,2. Mit Schutz sank die Einwohnerzahl nie unter 93 %, ohne im schlimmsten Fall auf 29 %.
+- **Partien:** alle 16 Missionen, je 12 Partien. Leicht und Normal immer gewonnen, Schwer 186 von 192. Mit je 36 Partien auf Schwer: `quelltal` 31,
+  `handelsbucht` 27, `trockenhuegel` 34, `seenland` 36. Die angesehenen Niederlagen waren zugebaute oder hungernde Städte; über „Mission neu starten“ kommt man heraus.
+- **Freies Spiel, 40 Jahre, „Normal“:** auf 20 × 20 (24 Städte) erreichten 22 mindestens Rang 4 und 19 das fertige Monument, auf 28 und 36 (16 Städte) alle beides.
+  Der erste Überfall geht meist verloren (höchstens drei Gebäude je Partie), danach halten die Kasernen fast immer.
+- **Freies Spiel, „Schwer“:** 20 × 20 ist sehr hart: Nur 7 von 24 Städten bekamen einen Rang, keine das Monument, und Überfälle kosteten im Mittel 30 Gebäude in
+  40 Jahren. Keine ging unter (Kasse nie unter -70, mindestens 699 Einwohner). Auf 28 × 28 schafften 3 von 8 das Monument.
+- **Handel:** Olivenhain mit Ölmühle bringt im Verkauf 12 Denare im Monat (mit Händlerflotte 17) für 380 Denare Baukosten, Weinberg mit Kelterei 10 (15) für 460,
+  Tongrube mit Töpferei 14 (19) für 320. Rohstoffe kaufen und verarbeiten macht Verlust; nur Ton bringt während der Händlerflotte 2 Denare, weniger als der Hafen kostet.
+- **Berater, neue ids:** `cracks`, `plague` (Schaden, Hilfe noch möglich; dringend wie `fire`), `aqueduct` (`building` = trockenes Brunnenhaus), `buy-…`/`stop-…` je Ware.
+  Zum Abreißen (`rebuild`) rät er nur, wenn der Neubau sofort bezahlbar ist und danach noch gebraucht wird, sonst rückt endlos ein Haus nach. In 240 Partien
+  über 40 Jahre traf es dasselbe Haus höchstens 11-mal, sonst höchstens 4-mal. Bei Schulden nennt er jetzt immer zuerst Entbehrliches (`cut`).
+  Gebäude heißen wie ihr Typ. `ruin` meint auch Schutt. Zu Arzt, Bauhütte und Präfektur rät er nur bei gutem Überschuss. Mauern empfiehlt er
+  nur im Text, wo eine zweite Kaserne nötig wäre; das Spielprogramm hat keine gebaut, ihr Nutzen ist also nicht in Partien geprüft.
 
 ### Paket 4 – Grafik, Oberfläche, Ton
 Bilder für alle neuen Gebäude (Senat und Monument 3 × 3, das Monument in jedem Bauabschnitt), drei Hausstufen, Schutt, die drei Kreuzungen;

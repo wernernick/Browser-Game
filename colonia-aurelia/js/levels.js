@@ -9,12 +9,18 @@
 //
 // goals: population, houses { level, count }, money, trade (Verkaufserlös im nächsten
 // Monat), grain (Getreide im Lager), guarded (bewohnte Häuser, die eine tätige Feuerwache
-// erreicht, auch bei Gefahren „aus“). Alle Ziele müssen gleichzeitig erfüllt sein.
-// safe: true hält Gefahren aus dieser Mission heraus (startLevel in state.js).
+// erreicht, auch bei Gefahren „aus“), secured (bewohnte Häuser mit Feuerwache, Präfektur, Bauhütte
+// und Arzt oder Hospital), wine (Wein im Lager), repelled (abgewehrte Überfälle; entfällt bei
+// Überfällen „aus“), rank (Index in RANKS), monument (fertige Bauabschnitte). Alle Ziele müssen
+// gleichzeitig erfüllt sein.
+// safe: true hält Brände, Gefahren und Überfälle aus dieser Mission heraus, peaceful: true nur
+// Überfälle (startLevel in state.js).
 //
 // Karten: eine Zeile je Kartenzeile, Zeichen siehe TERRAIN in config.js.
 
-import { HOUSE_LEVELS, MAP, FREE, FREE_LEVEL_ID } from './config.js';
+import { HOUSE_LEVELS, MAP, FREE, FREE_LEVEL_ID, RANKS } from './config.js';
+
+const RANK_SIZE = 28;            // ab dieser Kantenlänge gelten die vollen Bedingungen aus RANKS
 
 const level = ({ rows, ...def }) => Object.freeze({
   ...def, size: rows.length, terrain: rows.join(''), goals: Object.freeze(def.goals),
@@ -49,7 +55,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'kornfeld', name: 'Brot für die Siedlung', money: 1600,
+    id: 'kornfeld', name: 'Brot für die Siedlung', money: 1600, peaceful: true,
     text: 'Am Fluss liegt gutes Ackerland. Ein Hof erntet, ein Speicher lagert, ein Markt verteilt. Ein Forum zieht die Steuern ein, eine Feuerwache schützt vor Bränden.',
     goals: { population: 300, houses: { level: 2, count: 16 } },
     rows: [
@@ -76,7 +82,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'suedufer', name: 'Tempel am Südufer', money: 1600,
+    id: 'suedufer', name: 'Tempel am Südufer', money: 1600, peaceful: true,
     text: 'Die Menschen wollen mehr als Brot. Wo ein Tempel steht, wachsen Stadthäuser.',
     goals: { population: 450, houses: { level: 3, count: 12 }, money: 500 },
     rows: [
@@ -107,7 +113,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'toepferviertel', name: 'Das Töpferviertel', money: 1800,
+    id: 'toepferviertel', name: 'Das Töpferviertel', money: 1800, peaceful: true,
     text: 'Villen verlangen Geschirr und Gärten. Grabe Ton am Wasser und baue eine Töpferei.',
     goals: { population: 600, houses: { level: 4, count: 10 }, money: 1000 },
     rows: [
@@ -138,7 +144,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'seenland', name: 'Die Provinzstadt', money: 2000,
+    id: 'seenland', name: 'Die Provinzstadt', money: 2000, peaceful: true,
     text: 'Zwei Gewässer, weites Land. Mehrere Viertel brauchen jeweils eigene Dienste.',
     goals: { population: 1200, houses: { level: 4, count: 25 }, money: 2500 },
     rows: [
@@ -173,7 +179,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'aurelia', name: 'Colonia Aurelia', money: 2500,
+    id: 'aurelia', name: 'Colonia Aurelia', money: 2500, peaceful: true,
     text: 'Der Senat erwartet eine Stadt, die ihren Namen verdient.',
     goals: { population: 1800, houses: { level: 4, count: 55 }, money: 20000 },
     rows: [
@@ -212,7 +218,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'felsenhafen', name: 'Der Felsenhafen', money: 3600,
+    id: 'felsenhafen', name: 'Der Felsenhafen', money: 3600, peaceful: true,
     text: 'Zwischen Klippen und Meer wächst kein Halm. Baue einen Hafen und einen Speicher und lass Getreide einkaufen.',
     goals: { population: 550, houses: { level: 3, count: 14 } },
     rows: [
@@ -243,7 +249,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'quelltal', name: 'Das Tal der Quellen', money: 2400,
+    id: 'quelltal', name: 'Das Tal der Quellen', money: 2400, peaceful: true,
     text: 'Fels von beiden Seiten, in der Mitte ein Bach: Platz ist knapp. Mit einer Therme werden Villen zum Domus.',
     goals: { population: 450, houses: { level: 5, count: 8 } },
     rows: [
@@ -274,7 +280,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'handelsbucht', name: 'Die Handelsbucht', money: 2200,
+    id: 'handelsbucht', name: 'Die Handelsbucht', money: 2200, peaceful: true,
     text: 'Rom will Waren sehen. Verkaufe Überschüsse über den Hafen und halte einen Vorrat für schlechte Zeiten.',
     goals: { population: 400, trade: 40, grain: 600 },
     rows: [
@@ -309,7 +315,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'spieleinsel', name: 'Die Insel der Spiele', money: 3000,
+    id: 'spieleinsel', name: 'Die Insel der Spiele', money: 3000, peaceful: true,
     text: 'Künstler aus allen Provinzen kommen auf die Insel. Theater und Thermen sollen Paläste entstehen lassen.',
     goals: { population: 1000, houses: { level: 6, count: 12 }, money: 3000 },
     rows: [
@@ -348,7 +354,7 @@ export const LEVELS = Object.freeze([
     ],
   }),
   level({
-    id: 'trockenhuegel', name: 'Die trockenen Hügel', money: 2600,
+    id: 'trockenhuegel', name: 'Die trockenen Hügel', money: 2600, peaceful: true,
     text: 'Heißer Wind, viele Töpferöfen: Hier wird aus einem Funken schnell ein Brand. Stelle die Viertel unter den Schutz von Feuerwachen, damit deine Villen stehen bleiben.',
     goals: { population: 1100, houses: { level: 4, count: 30 }, guarded: 45, money: 4000 },
     rows: [
@@ -382,6 +388,195 @@ export const LEVELS = Object.freeze([
       'rrttt~~~~~~~~~~~~~~~~..tttrr',
     ],
   }),
+  level({
+    id: 'fieberland', name: 'Zwischen den Sümpfen', money: 2800, peaceful: true,
+    text: 'Schlechte Luft, morsche Balken, dunkle Gassen. Ein Arzt hält Seuchen fern, eine Bauhütte bessert Risse aus, eine Präfektur vertreibt Diebe.',
+    goals: { population: 900, houses: { level: 5, count: 10 }, secured: 35 },
+    rows: [
+      '..............t.............',
+      '............tttt............',
+      '............ttt.......t.....',
+      '.....................ttt....',
+      '.....................ttt....',
+      '......................tt...f',
+      '.tt.................~~~~.fff',
+      'tttt...............~~~~~.fff',
+      '..tt.~~............~~~~~~fff',
+      'ffff~~~~...........~~~~~ffff',
+      'fff~~~~~............~~~..fff',
+      'fft~~~~~.................ttt',
+      'fttt~~~~................tttt',
+      'ffftt~...................tt.',
+      'ff...................fff....',
+      '...................fffff....',
+      '...................ffffff...',
+      '...................ffffff...',
+      '.r......f.ff.......fffff....',
+      '.rr.....fffff......fffff....',
+      '........fffff.....ff...f.rr.',
+      '.......ffffffffffffff...trrt',
+      '.......ffffffff~~~~ffft.tttt',
+      '.......f.tttff~~~~~ftttt....',
+      '.........ttftt~~~~~rtttt....',
+      '.........ttfttt~~~~fr.t.....',
+      '.........t..fttf~ffrr.......',
+      '...............ffffff.......',
+    ],
+  }),
+  level({
+    id: 'oelberg', name: 'Öl und Wein', money: 3000, peaceful: true,
+    text: 'Die Hänge tragen Oliven und Reben. Residenzen verlangen Öl und einen Arzt, und Rom hofft auf gut gefüllte Weinkeller.',
+    goals: { population: 1000, houses: { level: 7, count: 6 }, wine: 50 },
+    rows: [
+      '..................~~........',
+      '...............r..~~........',
+      '...............rr..~~.......',
+      '...........f...f...~~.......',
+      '...........ffffff..~~.tt....',
+      '..........ffffff...~~..tt...',
+      'ff.....rr.fffffff...~~tttt..',
+      'fff.....r.fffffff...~~tt....',
+      'ffff.f.ff.ffffff.....~~.....',
+      'fff...ffff...ff......~~...tt',
+      'ftf..fffff...........~~..ttt',
+      'ttttfffffff..........~~..ttt',
+      '.ttt.fffff............~~....',
+      '..t..ffff.............~~....',
+      '...fffffff............~~rr..',
+      '...fffffff...........~~.rr..',
+      '...ffffff............~~.r...',
+      '....ffff.............~~.....',
+      '......ff............~~......',
+      '....................~~......',
+      '....................~~t.....',
+      '...ttt.............~~ttt....',
+      '...ttttt...........~~ttt....',
+      '....tt.ttt.....t...~~t......',
+      '.......ttt.t..tttt~~........',
+      '........rttt...ttt~~........',
+      '.......rrrtt....tt~~........',
+      '.................tt~~.......',
+    ],
+  }),
+  level({
+    id: 'wasserweg', name: 'Der Weg des Wassers', money: 3200, peaceful: true,
+    text: 'Vornehme Häuser wollen fließendes Wasser. Baue ein Quellhaus am Ufer und führe ein Aquädukt bis zum Brunnenhaus. Dazu braucht es Schulen.',
+    goals: { population: 1200, houses: { level: 8, count: 8 } },
+    rows: [
+      '......ffffff....................',
+      '......fffffff...................',
+      '...fffffffffff..................',
+      '..fffffffffff....t..............',
+      '.ffffffrrfff....ttt.............',
+      '.fffffffff.f....tttt....t.ttt...',
+      '.fffffff..........t....tt.ttt...',
+      '..fffff................ttt.tt...',
+      '...ffff................tt....rr.',
+      '....................ffffff......',
+      '..tt..ffff..........fffffff.....',
+      '.ttt.fffff..........fffffff.....',
+      '.ttfffffff...........fffffff....',
+      '.tttfffffff..........fffff......',
+      '.tttfffffff...........fff.......',
+      '...t.fffff......................',
+      '......fff..................ttt..',
+      '...........................tttt.',
+      '............................tt..',
+      '..t..t..........................',
+      '.tt.tt..........................',
+      'tt.tttt.........................',
+      '..t.tt.......................t..',
+      '....r.........................tt',
+      '...rr........................ttt',
+      '...r............~~~...t......tt.',
+      '........rrr.t~~~~~~~~~tt........',
+      '~~.......rt~~~~~~~~~~~~~........',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+  }),
+  level({
+    id: 'grenzland', name: 'An der Grenze', money: 3200,
+    text: 'Jenseits der Hügel sammeln sich Räuber. Bilde rechtzeitig Soldaten aus, denn eine Kaserne braucht Monate. Eine ringsum geschlossene Mauer halbiert den Angriff.',
+    goals: { population: 900, houses: { level: 4, count: 25 }, repelled: 2 },
+    rows: [
+      '...............fffffff.~~.....',
+      '..............ttfffff...~~....',
+      '.............ttt.fff....~~....',
+      '.............tttttff....~~....',
+      '.......ttt.....tttt.....~~....',
+      '....rr..ttt....ttt......r~~...',
+      '.........tt.............r~~...',
+      '....tt...................~~...',
+      '.t..ttt.................~~tttt',
+      '.tttttt.................~~.ttt',
+      'ttttt...................~~.ttt',
+      'tttt...................~~...t.',
+      '.......................~~....r',
+      '.......................~~...rr',
+      '......fffff...........~~......',
+      '.....fffffff..........~~......',
+      '...rr.ffffff..........~~......',
+      '...rrfffffff..........~~......',
+      '.....ffffff.......ff.~~.......',
+      '......fffffff..ffffff~~.......',
+      '.........ffffffffffff.~~......',
+      '...........ffffffffff.~~......',
+      '..........ffffffffffff~~......',
+      '..........fffffffffff.~~......',
+      '...........fffffffff...~~.t...',
+      '...........ff.ff.......~~tt...',
+      '.......................~~tt...',
+      '................t......t~~....',
+      '..............ttt.......~~....',
+      '..............tttttt....~~....',
+    ],
+  }),
+  level({
+    id: 'wahrzeichen', name: 'Die Säule der Aurelia', money: 5000,
+    text: 'Alles, was du gelernt hast, für ein Bauwerk: Führe die Stadt mit einem Senat zur Provinzhauptstadt und vollende ihr Wahrzeichen.',
+    goals: { population: 1800, houses: { level: 7, count: 10 }, monument: 4 },
+    rows: [
+      '............ttrrrttt................',
+      '............tttrttt.................',
+      '..........f..t...tt.................',
+      '........f.ffff~~~~..................',
+      '........ffftt~~~~~~tt...............',
+      '........ffftt~~~~~~tt.........tt....',
+      '........fttf~~~~~~~t..........tt....',
+      '.......ftttff~~~~~~....f......ttt...',
+      '........fttff~~~~~~.fffff....ttttt..',
+      '.......fttffff~~...fffffff......tt..',
+      '......fffffffff....fffffff.......t..',
+      '......fffffffff...ffffffff..........',
+      '.......fffffff....fffffffff.........',
+      '.......fffffff.....fffffff..........',
+      '........fffff.......ffffff..........',
+      '..........f.........ff.f............',
+      '...r................................',
+      '...rr...............................',
+      '.ttr................................',
+      '.ttt.........................~.~....',
+      '..tt...................f..f.~~~~....',
+      '..t...................ffff~~~~~~~...',
+      '.....................ffffff~~~~~~~..',
+      '........~~...........fffffff~~~~~fff',
+      '........~~~.........ffffffff~~~~~fff',
+      '....tt.~~~~~~.......ffffffff.~ffffff',
+      '...ttt~~~~~~~.........ffffff...fffff',
+      '....tt.~~~~~~........fffffff...fffff',
+      '....tt~~~~~~...........f...tt..fffff',
+      '....tt.~~~~................ttt..ffff',
+      '....tt.....................ttt...fff',
+      '....tt..............................',
+      '........................ttt.........',
+      '........................ttt.........',
+      '...........rrr......r....t..........',
+      '....................rr..............',
+    ],
+  }),
 ]);
 
 /** Beschreibt das freie Spiel; die Karte selbst liefert freeLevel(). */
@@ -406,7 +601,7 @@ export function isUnlocked(state, index) {
  * verlangten Stufe aufwärts.
  */
 export function goalStatus(mission, city, info) {
-  const { population, houses, trade, grain, guarded, money } = mission.goals;
+  const { population, houses, trade, grain, wine, guarded, secured, repelled, rank, monument, money } = mission.goals;
   const list = [];
   const add = (id, label, have, need) => list.push({ id, label, have, need, done: have >= need });
   if (population) add('population', 'Einwohner', info.population, population);
@@ -423,8 +618,35 @@ export function goalStatus(mission, city, info) {
       && info.buildings.get(b.id)?.guarded).length;
     add('guarded', 'Wohnhäuser im Schutz der Feuerwache', safe, guarded);
   }
+  if (secured) {
+    const safe = (city.buildings ?? []).filter((b) => b.type === 'house' && b.residents > 0
+      && isSecured(info.buildings.get(b.id)?.reachedBy)).length;
+    add('secured', 'Rundum geschützte Wohnhäuser', safe, secured);
+  }
+  if (wine) add('wine', 'Wein im Lager', Math.floor(city.stock.wine ?? 0), wine);
+  // Wer nicht kämpfen möchte, schaltet Überfälle ab; dann entfällt das Ziel.
+  if (repelled && city.settings?.raids !== 'off') add('repelled', 'Abgewehrte Überfälle', city.raids?.repelled ?? 0, repelled);
+  if (rank) add('rank', `Rang: ${RANKS[rank].name}`, city.rank ?? 0, rank);
+  if (monument) {
+    const site = (city.buildings ?? []).find((b) => b.type === 'monument');
+    add('monument', 'Bauabschnitte am Wahrzeichen', site?.level ?? 0, monument);
+  }
   if (money) add('money', 'Denare in der Kasse', Math.floor(city.money), money);
   return list;
+}
+
+/** Feuerwache, Präfektur, Bauhütte und ein Arzt oder Hospital erreichen das Haus. */
+const isSecured = (reachedBy) => Boolean(reachedBy) && ['fire', 'order', 'repair'].every((s) => reachedBy.has(s))
+  && (reachedBy.has('doctor') || reachedBy.has('hospital'));
+
+/** Bedingungen für einen Rang. Auf Karten unter der mittleren Größe ist weniger Platz, darum weniger verlangt. */
+export function rankGoals(index, size) {
+  const { population, houses } = RANKS[index].goals;
+  const share = Math.min(1, (size / RANK_SIZE) ** 2);
+  return {
+    ...(population && { population: Math.round(population * share / 10) * 10 }),
+    ...(houses && { houses: { level: houses.level, count: Math.max(1, Math.round(houses.count * share)) } }),
+  };
 }
 
 export const isWon = (goals) => goals.length > 0 && goals.every((g) => g.done);
