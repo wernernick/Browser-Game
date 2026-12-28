@@ -193,12 +193,14 @@ Es bleibt bei **einem Daumen links, einem rechts**. Neu ist nur „runter“ (`d
 - `Q` Platte: bricht nur unter einem Stampfer oder Kürbis, kommt in `taken`. `-` morsches Brett: fällt `ROTTEN.hold` nach dem Betreten, kommt nach `back` wieder, aber nie in Dieter hinein.
 - `I` Eis, `(` `)` Förderbänder nach links und rechts, beide auch für Gegner und Kürbisse.
 - `H` Wasserhahn schaltet beim Anspringen von unten, durch Stampfer, Wasser oder Kürbis `A` und `B` um. Er ist fest wie Stein. Wird ein Feld fest, in dem jemand
-  steckt, wartet genau dieses Feld, bis es frei ist. Der Zustand (`valve`) steht im Haltepunkt.
+  steckt, wartet genau dieses Feld, bis es frei ist. Der Zustand (`valve`) steht im Haltepunkt;
+  nach Sturz oder Teich gilt wieder der vom letzten Halt (ohne Halt: aus).
 - `1` `2` `3` Kellerluken, je Ziffer genau zwei auf der Karte: „runter“ auf der einen führt zur anderen (kurze Blende, nicht verletzbar, Uhr läuft). Beide stehen auf festem
   Boden. So entstehen geheime Räume in derselben Karte.
+  Ein getragener Kürbis kommt mit.
 - `P` Kürbis: tragen, werfen, abstellen („runter“ und Aktion). Er trifft Gegner, Kisten, Platten und Hähne und zerplatzt dabei. Nach 5 Sekunden wächst er am
   alten Platz nach, also kann sich niemand den Weg verbauen. Ein Treffer lässt ihn fallen. Nie im Spielstand.
-- `r` Düngerrausch (`RUSH`): acht Sekunden unverwundbar, Berührung besiegt Gegner außer Endgegnern. Teich, Abgrund bleiben gefährlich. Kommt nach einem Neustart am Halt wieder.
+- `r` Düngerrausch (`RUSH`): acht Sekunden unverwundbar, Berührung besiegt Gegner außer Endgegnern. Auch Dornen schaden dann nicht, Teich und Abgrund bleiben gefährlich. Kommt nach einem Neustart am Halt wieder.
 - **Hilfsmittel** wie bisher eines zur Zeit: `boots` (ein zweiter Sprung je Flug) und `magnet` (Radieschen im Umkreis fliegen zu, auch durch Wände).
 - **Gegner:** `hopper` springt in Dieters Richtung, sobald er in Sicht ist. `drone` hängt oben, stürzt herab, wenn Dieter darunter ist, und steigt wieder auf; am Boden ist sie
   leicht zu treffen. `hedger` läuft, oben gepanzert: Draufspringen prallt nur ab. `plough` ist der zweite Endgegner: rollt, wirft Schnee und stampft; nur Stampfer im benommenen Zustand oder Kürbisse schaden ihr.
@@ -250,7 +252,7 @@ Hilfe mit den neuen Bewegungen. Eigene Musik für zwei Welten. „Kühlhaus Nord
 
 ### Paket 5a und 5b – Anschluss
 - 5a: Auswahl der Darstellung, Option „Bild“, `?v=4`, Import-Map, neues Bild in `covers/`.
-- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve`; Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
+- 5b: `down` und `slide` in `input.js`; Aktionstaste nach `game.canAct`; `persistRun` speichert auch `hits` und `valve` (ohne `hits` gilt der Lauf nicht als sauber); Meldungen (auch `locked` ohne festen Namen des Endgegners); kurze Hinweise beim ersten Mal, wenn eine neue
   Bewegung gebraucht wird; `?v=5`.
 
 ### Zusätzliche Prüfpunkte für Thread Q

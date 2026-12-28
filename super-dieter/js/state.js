@@ -112,10 +112,12 @@ export const runFor = (state, level) =>
 /**
  * Merkt den Stand an einer Regentonne. progress: { checkpoint, time, hearts,
  * power, radishes, gnomes, taken, hits, valve } aus der Engine; wird kopiert.
+ * Fehlt hits, hat niemand gezählt: Dann gilt der Lauf nicht als „ohne Kratzer“.
  */
 export function saveCheckpoint(state, progress) {
   if (!state.run) return false;
-  const run = sanitizeRun({ ...state.run, ...progress });
+  const hits = progress.hits ?? Math.max(1, state.run.hits);
+  const run = sanitizeRun({ ...state.run, ...progress, hits });
   if (!run) return false;
   state.run = run;
   return true;
